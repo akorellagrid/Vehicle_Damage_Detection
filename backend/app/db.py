@@ -10,19 +10,22 @@ and a plain synchronous SQLAlchemy session is safe and simple here.
 """
 
 import os
-from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# Load .env from repo root (two levels up from this file: backend/app/db.py)
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+# Searches upward from CWD for a .env file — works as long as uvicorn is
+# started from the repo root, which is the standard invocation. Copy
+# .env.example → .env and fill in your DATABASE_URL before first run.
+load_dotenv()
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql+psycopg2://localhost:5432/veh_dmg_db",
-)
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL is not set. Copy .env.example to .env and fill in your "
+        "PostgreSQL connection string, then restart the server."
+    )
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, future=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
