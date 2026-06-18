@@ -103,14 +103,83 @@ def persist_images_activity(job_id: str, result: AssessResult) -> str | None:
 
 
 @activity.defn(name="persist_report")
-def persist_report_activity(job_id: str, result: AssessResult) -> None:
+def persist_report_activity(job_id: str, result: AssessResult, session_id: str | None = None) -> None:
     """
-    MVP: log completion only. The report lives in Temporal state for 72h.
-    Post-MVP: INSERT INTO assessment_results (job_id, report_json, created_at).
+    Upsert the AssessmentJob row with the finished report so it shows up on
+    the admin dashboard. status is "pending_review" when escalated (updated
+    again by update_job_status_activity once HITL resolves/expires), else
+    "complete".
     """
+    from backend.app.db import SessionLocal
+    from backend.app.models import AssessmentJob
+
+    report = result.report
+    status = "pending_review" if result.approval_decision == "ESCALATE_TO_HUMAN" else "complete"
+
+    db = SessionLocal()
+    try:
+        row = db.get(AssessmentJob, job_id)
+        if row is None:
+            row = AssessmentJob(job_id=job_id)
+            db.add(row)
+        row.status = status
+        row.approval_decision = result.approval_decision
+        row.total_min = report.get("total_min")
+        row.total_max = report.get("total_max")
+        row.report = report
+        row.session_id = session_id
+        row.completed_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
     logger.info(
         f"Job {job_id}: report finalised — "
         f"approval={result.approval_decision} "
-        f"total_min={result.report.get('total_min')} "
-        f"total_max={result.report.get('total_max')} INR"
+        f"total_min={report.get('total_min')} "
+        f"total_max={report.get('total_max')} INR"
     )
+
+
+@activity.defn(name="update_job_status")
+def update_job_status_activity(
+    job_id: str,
+    status: str,
+    report: dict[str, Any] | None = None,
+    error: str | None = None,
+) -> None:
+    """
+    Update the AssessmentJob row's terminal state — used for: early pipeline
+    failures (get_image/init_conversation/finalize_report), HITL resolution
+    (status=complete with human_decision merged into report), and HITL
+    72h expiry (status=review_expired). No-op if the row doesn't exist.
+    """
+    from backend.app.db import SessionLocal
+    from backend.app.models import AssessmentJob
+
+    db = SessionLocal()
+    try:
+        row = db.get(AssessmentJob, job_id)
+        if row is None:
+            return
+        row.status = status
+        if report is not None:
+            row.report = report
+            row.approval_decision = report.get("approval_decision", row.approval_decision)
+            row.total_min = report.get("total_min", row.total_min)
+            row.total_max = report.get("total_max", row.total_max)
+        if error is not None:
+            row.error = error
+        if status in ("complete", "failed", "review_expired"):
+            row.completed_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+    logger.info(f"Job {job_id}: status updated to {status}")

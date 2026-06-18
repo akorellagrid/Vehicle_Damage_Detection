@@ -150,6 +150,82 @@ def init_conversation_activity(job_id: str, image_path: str) -> None:
     logger.info(f"Job {job_id}: conversation initialised (vlm_img={Path(vlm_img).name})")
 
 
+# ── Activity 2b: seed conversation from admin corrections ────────────────────
+
+@activity.defn(name="init_conversation_with_corrections")
+def init_conversation_with_corrections_activity(
+    job_id: str, image_path: str, corrections: list[dict],
+) -> None:
+    """
+    Seeds the VLM conversation with reviewer-confirmed corrections from a prior
+    admin review, instead of the generic "assess from scratch" prompt used by
+    init_conversation_activity. The VLM is told these are human-confirmed but
+    is still free to use tools to verify and to adjust/add/drop items in its
+    final Terminate call — it is never forced to blindly accept them, which
+    preserves the anti-hallucination contract (visual confirmation required).
+    """
+    from PIL import Image as PILImage
+    from backend.app.core import config as app_config
+    from models.vlm_reasoning.pi_agent import (
+        PiAgent, CODEACT_SYSTEM_PROMPT, _resize_for_vlm,
+    )
+    from models.vlm_reasoning.ollama_client import encode_image
+
+    cfg = app_config.load_config()
+    agent = PiAgent(cfg)
+
+    vlm_img = _resize_for_vlm(image_path, agent.max_dim)
+    img_b64 = encode_image(vlm_img)
+
+    with PILImage.open(image_path) as img:
+        img_w, img_h = img.size
+
+    lines = []
+    for c in corrections:
+        bbox = c.get("bbox") or [0, 0, 0, 0]
+        x1, y1, x2, y2 = (float(v) for v in bbox)
+        bbox_pct = [
+            round(x1 / img_w * 100, 1), round(y1 / img_h * 100, 1),
+            round(x2 / img_w * 100, 1), round(y2 / img_h * 100, 1),
+        ]
+        lines.append(
+            f"- {c.get('damage_type')} on {c.get('part')} "
+            f"(severity: {c.get('severity')}, bbox_pct: {bbox_pct})"
+        )
+    corrections_text = "\n".join(lines) if lines else "(reviewer found no damage)"
+
+    user_prompt = (
+        "A human reviewer has corrected a prior AI assessment of this vehicle photo. "
+        "Reviewer-confirmed damage:\n"
+        f"{corrections_text}\n\n"
+        "Visually verify these against the image. Use any tools you want "
+        "(zoom_region, run_damage_detection, detect_part) if you need to double-check "
+        "a region, or none if the corrections already match what you see. Then call "
+        "Terminate with your final damage_items (each with a bbox_pct) — you may keep, "
+        "adjust, add, or remove items based on what you actually observe in the image. "
+        "Output ONLY the JSON object."
+    )
+
+    messages: list[dict] = [
+        {"role": "system", "content": CODEACT_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt, "images": [img_b64]},
+    ]
+
+    state: dict[str, Any] = {
+        "messages": messages,
+        "vlm_detections": [],
+        "annotated_image_path": None,
+        "tool_calls": 0,
+        "warnings": [],
+        "tool_steps": [],
+    }
+    _save_state(job_id, state)
+    logger.info(
+        f"Job {job_id}: conversation initialised with {len(corrections)} "
+        f"admin-corrected detection(s)"
+    )
+
+
 # ── Activity 3: single VLM inference turn ─────────────────────────────────────
 
 @activity.defn(name="vlm_turn")

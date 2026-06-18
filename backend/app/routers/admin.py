@@ -12,6 +12,7 @@ Endpoints:
   GET  /admin/jobs/{job_id}/reasoning — structured VLM reasoning for the job
   GET  /admin/jobs/{job_id}/image/{image_type} — serve image from DB
   POST /admin/jobs/{job_id}/correct — save admin correction (5-type per detection)
+  POST /admin/jobs/{job_id}/rerun  — re-run the pipeline seeded with saved corrections
   POST /admin/jobs/{job_id}/reasoning_comments — save admin comments on VLM reasoning
   GET  /admin/jobs/{job_id}/reasoning_comments — get existing reasoning comments
   GET  /admin/corrections         — list all saved corrections
@@ -22,6 +23,7 @@ Endpoints:
 import json
 import logging
 import re
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -32,8 +34,10 @@ from sqlalchemy.orm import Session as DBSession
 from ..auth import hash_password, new_token, verify_password
 from ..auth_admin import current_admin
 from ..db import get_db
-from ..models import AdminCorrection, AdminReasoningComment, AdminSession, AdminUsers, ClaimImage
-from .. import state
+from ..models import (
+    AdminCorrection, AdminReasoningComment, AdminSession, AdminUsers,
+    AssessmentJob, ClaimImage,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -149,38 +153,39 @@ def list_jobs(
     admin: AdminUsers = Depends(current_admin),
 ):
     """
-    List all VLM jobs from in-memory state.
+    List all inspection pipeline jobs from the assessment_jobs table.
     Returns summary rows including correction status from DB.
     """
     corrected_ids = {
         row.job_id for row in db.query(AdminCorrection.job_id).all()
     }
 
+    jobs = db.query(AssessmentJob).order_by(AssessmentJob.created_at.desc()).all()
+
     rows = []
-    for job_id, job in state.jobs.items():
-        already_corrected = job_id in corrected_ids
+    for job in jobs:
+        already_corrected = job.job_id in corrected_ids
         if uncorrected_only and already_corrected:
             continue
 
-        result = job.get("result", {})
-        report = result.get("report", result) if isinstance(result, dict) else {}
+        report = job.report or {}
 
         rows.append({
-            "job_id": job_id,
-            "status": job.get("status"),
-            "created_at": job.get("created_at"),
-            "completed_at": job.get("completed_at"),
-            "claim_id": report.get("claim_id") or result.get("claim_id"),
+            "job_id": job.job_id,
+            "status": job.status,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "claim_id": job.claim_id,
+            "parent_job_id": job.parent_job_id,
             "detection_count": len(report.get("detections_with_bbox", [])),
             "damage_count": len(report.get("damage_part_map", [])),
-            "approval_decision": report.get("approval_decision"),
-            "total_min": report.get("total_min"),
-            "total_max": report.get("total_max"),
+            "approval_decision": job.approval_decision,
+            "total_min": job.total_min,
+            "total_max": job.total_max,
             "corrected": already_corrected,
-            "session_id": result.get("session_id"),
+            "session_id": job.session_id,
         })
 
-    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
     return {"jobs": rows, "total": len(rows)}
 
 
@@ -191,18 +196,15 @@ def get_job_detail(
     admin: AdminUsers = Depends(current_admin),
 ):
     """Return full job detail including report, detections, image types, and reasoning."""
-    if job_id not in state.jobs:
+    job_row = db.get(AssessmentJob, job_id)
+    if job_row is None:
         raise HTTPException(status_code=404, detail="Job not found")
-
-    job = dict(state.jobs[job_id])
-    job.pop("_tmp_path", None)
 
     # List available image types in DB
     image_types = [
         row.image_type
         for row in db.query(ClaimImage.image_type).filter(ClaimImage.job_id == job_id).all()
     ]
-    job["available_images"] = image_types
 
     # Existing correction
     correction = (
@@ -211,7 +213,24 @@ def get_job_detail(
         .order_by(AdminCorrection.created_at.desc())
         .first()
     )
-    job["existing_correction"] = correction.correction_data if correction else None
+
+    job = {
+        "job_id": job_row.job_id,
+        "status": job_row.status,
+        "claim_id": job_row.claim_id,
+        "vehicle_id": job_row.vehicle_id,
+        "parent_job_id": job_row.parent_job_id,
+        "approval_decision": job_row.approval_decision,
+        "total_min": job_row.total_min,
+        "total_max": job_row.total_max,
+        "report": job_row.report,
+        "session_id": job_row.session_id,
+        "error": job_row.error,
+        "created_at": job_row.created_at.isoformat() if job_row.created_at else None,
+        "completed_at": job_row.completed_at.isoformat() if job_row.completed_at else None,
+        "available_images": image_types,
+        "existing_correction": correction.correction_data if correction else None,
+    }
 
     # Extract structured VLM reasoning and attach it
     job["vlm_reasoning"] = _extract_vlm_reasoning(job)
@@ -234,11 +253,11 @@ def get_job_reasoning(
     - Per-detection descriptions (from detections_with_bbox + vlm_detections)
     - Warnings from the pipeline
     """
-    if job_id not in state.jobs:
+    job_row = db.get(AssessmentJob, job_id)
+    if job_row is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    job = state.jobs[job_id]
-    reasoning = _extract_vlm_reasoning(job)
+    reasoning = _extract_vlm_reasoning({"report": job_row.report})
 
     # Also load existing admin reasoning comments for this job
     existing_comments = (
@@ -273,16 +292,12 @@ def _extract_vlm_reasoning(job: dict) -> dict:
     3. detections_with_bbox — each detection can have a description from run_damage_detection
     4. warnings         — pipeline warnings
     """
-    result = job.get("result", {})
-    if isinstance(result, dict):
-        report = result.get("report", result)
-    else:
-        report = {}
+    report = job.get("report") or {}
 
-    raw_vlm = report.get("raw_vlm_response") or result.get("raw_vlm_response") or ""
-    iterations = report.get("iterations") or result.get("iterations") or []
-    warnings = report.get("warnings") or result.get("warnings") or []
-    detections = report.get("detections_with_bbox") or result.get("detections_with_bbox") or []
+    raw_vlm = report.get("raw_vlm_response") or ""
+    iterations = report.get("iterations") or []
+    warnings = report.get("warnings") or []
+    detections = report.get("detections_with_bbox") or []
 
     # Parse VLM final thought from raw_vlm_response JSON
     final_thought = ""
@@ -395,12 +410,11 @@ def save_admin_correction(
     admin: AdminUsers = Depends(current_admin),
 ):
     """Save admin correction for a VLM job. Each detection gets one of 5 correction types."""
-    if job_id not in state.jobs:
+    job_row = db.get(AssessmentJob, job_id)
+    if job_row is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    job = state.jobs[job_id]
-    result = job.get("result", {})
-    report = result.get("report", result) if isinstance(result, dict) else {}
+    report = job_row.report or {}
 
     enriched = []
     for c in body.corrections:
@@ -419,7 +433,7 @@ def save_admin_correction(
         "admin_id": admin.id,
         "admin_name": admin.name,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "claim_id": report.get("claim_id"),
+        "claim_id": job_row.claim_id,
         "approval_decision": report.get("approval_decision"),
         "corrections": enriched,
         "notes": body.notes,
@@ -442,13 +456,129 @@ def save_admin_correction(
     db.add(AdminCorrection(
         job_id=job_id,
         admin_id=admin.id,
-        claim_id=report.get("claim_id"),
+        claim_id=job_row.claim_id,
         correction_data=correction_record,
     ))
     db.commit()
 
     logger.info(f"Admin correction saved: job={job_id} admin={admin.name} detections={len(body.corrections)}")
     return {"status": "saved", "job_id": job_id, "summary": correction_record["summary"]}
+
+
+# ── Re-run pipeline with corrections ────────────────────────────────────────────
+
+def _resolve_corrected_items(correction_data: dict) -> list[dict]:
+    """
+    Flatten a saved AdminCorrection record into a list of confirmed detections
+    ({bbox, damage_type, part, severity}) to seed the VLM re-run with. Per
+    correction type: T1 keeps the original as-is; T2/T3/T4 apply whichever of
+    bbox/classification the admin overrode, falling back to the original for
+    the rest; T5 (missed/admin-drawn) has no original — uses the corrected
+    fields directly.
+    """
+    items = []
+    for c in correction_data.get("corrections", []):
+        original = c.get("original") or {}
+        bbox = c.get("corrected_bbox") or original.get("bbox")
+        damage = c.get("corrected_damage") or original.get("damage")
+        part = c.get("corrected_part") or original.get("part")
+        severity = c.get("corrected_severity") or original.get("severity")
+        if not bbox or not damage or not part:
+            continue
+        items.append({
+            "bbox": [float(v) for v in bbox],
+            "damage_type": damage,
+            "part": part,
+            "severity": severity or "moderate",
+        })
+    return items
+
+
+@router.post("/jobs/{job_id}/rerun")
+async def rerun_with_corrections(
+    job_id: str,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """
+    Start a NEW pipeline run seeded with this job's saved admin corrections.
+    The VLM treats the corrected detections as reviewer-confirmed ground
+    truth — it may still call tools to verify and can adjust/add/drop items
+    before finalizing (anti-hallucination contract preserved).
+
+    Creates a new job_id linked via parent_job_id; the original job's report
+    is left untouched so both the pre- and post-correction runs stay visible.
+    """
+    parent = db.get(AssessmentJob, job_id)
+    if parent is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    correction = (
+        db.query(AdminCorrection)
+        .filter(AdminCorrection.job_id == job_id)
+        .order_by(AdminCorrection.created_at.desc())
+        .first()
+    )
+    if correction is None:
+        raise HTTPException(
+            status_code=400,
+            detail="No saved corrections for this job — save corrections first.",
+        )
+
+    seed_items = _resolve_corrected_items(correction.correction_data)
+
+    original_image = (
+        db.query(ClaimImage)
+        .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == "original")
+        .first()
+    )
+    if original_image is None:
+        raise HTTPException(status_code=404, detail="Original image not found for this job.")
+
+    new_job_id = uuid.uuid4().hex
+    db.add(ClaimImage(
+        job_id=new_job_id,
+        image_type="original",
+        mime_type=original_image.mime_type,
+        data=original_image.data,
+    ))
+    db.add(AssessmentJob(
+        job_id=new_job_id,
+        claim_id=parent.claim_id,
+        vehicle_id=parent.vehicle_id,
+        parent_job_id=job_id,
+        status="processing",
+    ))
+    db.commit()
+
+    from temporalio.exceptions import WorkflowAlreadyStartedError
+    from ..temporal.client import get_temporal_client
+    from ..temporal.shared import AssessInput, TASK_QUEUE
+    from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
+
+    try:
+        client = await get_temporal_client()
+        await client.start_workflow(
+            ClaimAssessmentWorkflow.run,
+            AssessInput(
+                job_id=new_job_id,
+                claim_id=parent.claim_id,
+                vehicle_id=parent.vehicle_id,
+                corrections=seed_items,
+            ),
+            id=new_job_id,
+            task_queue=TASK_QUEUE,
+        )
+    except WorkflowAlreadyStartedError:
+        logger.warning(f"Re-run workflow already started for {new_job_id}")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to start re-run workflow: {exc}")
+
+    logger.info(
+        f"Admin re-run started: parent={job_id} new_job={new_job_id} "
+        f"seed_items={len(seed_items)} admin={admin.name}"
+    )
+    return {"new_job_id": new_job_id, "status": "processing", "parent_job_id": job_id}
 
 
 # ── Reasoning comment endpoints ────────────────────────────────────────────────
@@ -468,7 +598,7 @@ def save_reasoning_comments(
     - a specific detection's description
     Existing comments for this admin+job are replaced (upsert by job+admin).
     """
-    if job_id not in state.jobs:
+    if db.get(AssessmentJob, job_id) is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
     if not body.comments:

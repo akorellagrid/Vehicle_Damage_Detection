@@ -116,6 +116,100 @@ CREATE INDEX IF NOT EXISTS idx_claim_images_job_id ON claim_images (job_id);
 CREATE INDEX IF NOT EXISTS idx_claim_images_job_type ON claim_images (job_id, image_type);
 
 -- =====================================================
+-- ASSESSMENT JOBS
+-- One row per inspection pipeline run (Temporal workflow). Source of truth
+-- for the admin dashboard — created with status='processing' when /assess
+-- is called, then updated by the workflow's persistence activities as the
+-- run progresses (finalize, HITL resolve/expire, or failure).
+-- =====================================================
+CREATE TABLE IF NOT EXISTS assessment_jobs (
+    job_id              VARCHAR PRIMARY KEY,
+    claim_id            VARCHAR,
+    vehicle_id          VARCHAR,
+    parent_job_id       VARCHAR,
+    status              VARCHAR(20) NOT NULL DEFAULT 'processing',
+    approval_decision   VARCHAR(30),
+    total_min           INTEGER,
+    total_max           INTEGER,
+    report              JSONB,
+    session_id          VARCHAR,
+    error               TEXT,
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+    completed_at        TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_assessment_jobs_claim_id ON assessment_jobs (claim_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_jobs_created_at ON assessment_jobs (created_at);
+CREATE INDEX IF NOT EXISTS idx_assessment_jobs_parent_job_id ON assessment_jobs (parent_job_id);
+
+-- =====================================================
+-- ADMIN USERS
+-- Separate auth table from `users` — admins log in with phone + password
+-- via /admin/login, distinct from the regular customer-facing accounts.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS adminusers (
+    id              SERIAL PRIMARY KEY,
+    name            VARCHAR NOT NULL,
+    phone           VARCHAR NOT NULL,
+    password_hash   VARCHAR NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT uq_adminusers_phone UNIQUE (phone)
+);
+
+CREATE INDEX IF NOT EXISTS idx_adminusers_phone ON adminusers (phone);
+
+-- =====================================================
+-- ADMIN SESSIONS
+-- token is a random hex string issued on admin login/signup.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS adminsession (
+    token       VARCHAR PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES adminusers(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_adminsession_user_id ON adminsession (user_id);
+
+-- =====================================================
+-- ADMIN CORRECTIONS
+-- One row per admin review of a job's VLM detections (5-type correction
+-- per detection). correction_data holds the full correction JSON, used
+-- to export training data for GEPA.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS admin_corrections (
+    id                  SERIAL PRIMARY KEY,
+    job_id              VARCHAR NOT NULL,
+    admin_id            INTEGER NOT NULL REFERENCES adminusers(id) ON DELETE CASCADE,
+    claim_id            VARCHAR,
+    correction_data     JSONB NOT NULL,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_corrections_job_id ON admin_corrections (job_id);
+CREATE INDEX IF NOT EXISTS idx_admin_corrections_admin_id ON admin_corrections (admin_id);
+
+-- =====================================================
+-- ADMIN REASONING COMMENTS
+-- Admin annotations on VLM reasoning quality (per detection or overall job),
+-- used to build a feedback loop for prompt/reasoning improvement.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS admin_reasoning_comments (
+    id                  SERIAL PRIMARY KEY,
+    job_id              VARCHAR NOT NULL,
+    admin_id            INTEGER NOT NULL REFERENCES adminusers(id) ON DELETE CASCADE,
+    detection_index     INTEGER,
+    reasoning_layer     VARCHAR(40) NOT NULL DEFAULT 'overall',
+    vlm_reasoning_text  VARCHAR,
+    admin_comment       VARCHAR NOT NULL,
+    reasoning_quality   VARCHAR(20),
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_reasoning_comments_job_id ON admin_reasoning_comments (job_id);
+CREATE INDEX IF NOT EXISTS idx_admin_reasoning_comments_admin_id ON admin_reasoning_comments (admin_id);
+
+-- =====================================================
 -- VECTOR INDEX for future similarity search
 -- =====================================================
 -- Example (uncomment when you build the embeddings feature):

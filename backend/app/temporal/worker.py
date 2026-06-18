@@ -36,13 +36,18 @@ from .client import get_temporal_client
 from .activities.vlm_loop import (
     get_image_activity,
     init_conversation_activity,
+    init_conversation_with_corrections_activity,
     vlm_turn_activity,
     run_damage_detection_activity,
     zoom_region_activity,
     detect_part_activity,
     finalize_report_activity,
 )
-from .activities.persistence import persist_images_activity, persist_report_activity
+from .activities.persistence import (
+    persist_images_activity,
+    persist_report_activity,
+    update_job_status_activity,
+)
 from .activities.notify import notify_activity
 from .workflows.claim_assessment import ClaimAssessmentWorkflow, TASK_QUEUE
 
@@ -95,6 +100,7 @@ async def start_worker() -> None:
         activities=[
             get_image_activity,
             init_conversation_activity,
+            init_conversation_with_corrections_activity,
             vlm_turn_activity,
             run_damage_detection_activity,
             zoom_region_activity,
@@ -102,6 +108,7 @@ async def start_worker() -> None:
             finalize_report_activity,
             persist_images_activity,
             persist_report_activity,
+            update_job_status_activity,
             notify_activity,
         ],
         workflow_runner=_sandbox_runner(),
@@ -150,6 +157,7 @@ async def _main() -> None:
         activities=[
             get_image_activity,
             init_conversation_activity,
+            init_conversation_with_corrections_activity,
             vlm_turn_activity,
             run_damage_detection_activity,
             zoom_region_activity,
@@ -157,6 +165,7 @@ async def _main() -> None:
             finalize_report_activity,
             persist_images_activity,
             persist_report_activity,
+            update_job_status_activity,
             notify_activity,
         ],
         workflow_runner=_sandbox_runner(),

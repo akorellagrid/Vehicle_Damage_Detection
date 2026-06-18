@@ -11,7 +11,7 @@ timestamps) are promoted out for indexing and ordering.
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint #type: ignore
+from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint, Text #type: ignore
 from sqlalchemy.dialects.postgresql import JSONB #type: ignore
 from sqlalchemy.orm import Mapped, mapped_column, relationship #type: ignore
 
@@ -102,6 +102,35 @@ class ClaimImage(Base):
     mime_type: Mapped[str] = mapped_column(String(20), nullable=False)
     data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AssessmentJob(Base):
+    """
+    One row per inspection pipeline run (Temporal workflow). This is the
+    durable source of truth for the admin dashboard — state.jobs is in-memory
+    only and is never populated by the Temporal path, so without this table
+    every job run through the pipeline would be invisible to /admin/jobs.
+    Written at job start (status=processing) and updated by the workflow's
+    persistence activities as the run progresses (finalize, HITL resolve/
+    expire, or failure).
+    """
+    __tablename__ = "assessment_jobs"
+
+    job_id: Mapped[str] = mapped_column(String, primary_key=True)
+    claim_id: Mapped[str] = mapped_column(String, nullable=True, index=True)
+    vehicle_id: Mapped[str] = mapped_column(String, nullable=True)
+    # Set when this job is a correction-driven re-run — points back at the
+    # original job whose admin corrections seeded this run's VLM context.
+    parent_job_id: Mapped[str] = mapped_column(String, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="processing")
+    approval_decision: Mapped[str] = mapped_column(String(30), nullable=True)
+    total_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    total_max: Mapped[int] = mapped_column(Integer, nullable=True)
+    report: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    session_id: Mapped[str] = mapped_column(String, nullable=True)
+    error: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AdminUsers(Base):

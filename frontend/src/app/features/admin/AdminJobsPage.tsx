@@ -142,6 +142,11 @@ export function AdminJobsPage({ onSelectJob, adminName, onLogout }: Props) {
                 >
                   <td style={styles.td}>
                     <code style={styles.jobIdCode}>{job.job_id.slice(0, 12)}…</code>
+                    {job.parent_job_id && (
+                      <div style={styles.rerunTag} title={`Re-run of ${job.parent_job_id}`}>
+                        🔄 re-run of {job.parent_job_id.slice(0, 8)}…
+                      </div>
+                    )}
                   </td>
                   <td style={styles.td}>{job.claim_id ?? <span style={styles.muted}>—</span>}</td>
                   <td style={styles.td}>
@@ -368,6 +373,12 @@ const styles: Record<string, React.CSSProperties> = {
     background: "rgba(255,255,255,0.05)",
     padding: "2px 6px",
     borderRadius: "4px",
+  },
+  rerunTag: {
+    marginTop: "4px",
+    fontSize: "10px",
+    color: "#c084fc",
+    fontStyle: "italic",
   },
   badge: {
     display: "inline-block",

@@ -25,6 +25,7 @@ import {
   fetchJobImage,
   saveAdminCorrection,
   saveReasoningComments,
+  rerunWithCorrections,
   JobDetail,
   DetectionWithBBox,
   DetectionCorrection,
@@ -108,6 +109,11 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
   const [saving,  setSaving]  = useState(false);
   const [saved,   setSaved]   = useState(false);
 
+  // ── Re-run state ─────────────────────────────────────────────────────────────
+  const [rerunning,   setRerunning]   = useState(false);
+  const [rerunJobId,  setRerunJobId]  = useState<string | null>(null);
+  const [rerunError,  setRerunError]  = useState("");
+
   // ── Reasoning comments ──────────────────────────────────────────────────────
   const [reasoningComments, setReasoningComments] = useState<Record<string, ReasoningCommentDraft>>({});
   const [overallComment,    setOverallComment]    = useState<ReasoningCommentDraft>({ admin_comment: "", reasoning_quality: "" });
@@ -138,15 +144,11 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
 
   // ── Derived: VLM detections ─────────────────────────────────────────────────
   const detections = useMemo<DetectionWithBBox[]>(() => {
-    const result = job?.result ?? {};
-    const report = (result as { report?: unknown }).report ?? result;
-    return (report as { detections_with_bbox?: DetectionWithBBox[] })?.detections_with_bbox ?? [];
+    return job?.report?.detections_with_bbox ?? [];
   }, [job]);
 
   const damageMap = useMemo(() => {
-    const result = job?.result ?? {};
-    const report = (result as { report?: unknown }).report ?? result;
-    return (report as { damage_part_map?: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }> })?.damage_part_map ?? [];
+    return job?.report?.damage_part_map ?? [];
   }, [job]);
 
   const availableTabs = useMemo(() => (job?.available_images ?? []) as ImageTab[], [job]);
@@ -532,6 +534,22 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
     }
   }
 
+  // ── Re-run pipeline with saved corrections ──────────────────────────────────
+
+  async function handleRerun() {
+    setRerunning(true);
+    setRerunError("");
+    setRerunJobId(null);
+    try {
+      const result = await rerunWithCorrections(jobId);
+      setRerunJobId(result.new_job_id);
+    } catch (err) {
+      setRerunError(err instanceof Error ? err.message : "Re-run failed");
+    } finally {
+      setRerunning(false);
+    }
+  }
+
   // ── Save reasoning comments ─────────────────────────────────────────────────
 
   async function handleSaveReasoningComments() {
@@ -594,6 +612,12 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                 style={{ ...S.saveBtn, ...(saving ? S.saveBtnOff : {}), ...(saved ? S.saveBtnOk : {}) }}>
                 {saving ? "Saving…" : saved ? "✓ Saved!" : "Save Corrections"}
               </button>
+              <button id="admin-rerun-btn" onClick={handleRerun}
+                disabled={rerunning || !(saved || job?.existing_correction)}
+                title={!(saved || job?.existing_correction) ? "Save corrections first" : "Re-run the pipeline with these corrections"}
+                style={{ ...S.rerunBtn, ...((rerunning || !(saved || job?.existing_correction)) ? S.saveBtnOff : {}) }}>
+                {rerunning ? "Starting…" : "🔄 Re-run Pipeline"}
+              </button>
             </>
           ) : (
             <button id="admin-save-reasoning-btn" onClick={handleSaveReasoningComments} disabled={savingComments}
@@ -603,6 +627,22 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
           )}
         </div>
       </div>
+
+      {/* ── Re-run result / error banner ──────────────────────────────────── */}
+      {(rerunJobId || rerunError) && (
+        <div style={rerunError ? S.rerunBannerErr : S.rerunBannerOk}>
+          {rerunError ? (
+            <span>⚠️ {rerunError}</span>
+          ) : (
+            <>
+              <span>✓ Re-run started — new job <code style={S.headerJobId}>{rerunJobId!.slice(0, 16)}…</code></span>
+              <span style={S.rerunHint}>The VLM is re-assessing with your corrections as confirmed context. Go to the jobs list and refresh to track progress.</span>
+              <button onClick={onBack} style={S.rerunGoBtn}>Go to Jobs List</button>
+            </>
+          )}
+          <button onClick={() => { setRerunJobId(null); setRerunError(""); }} style={S.bannerClose}>✕</button>
+        </div>
+      )}
 
       <div style={S.workspace}>
 
@@ -1083,6 +1123,12 @@ const S: Record<string, React.CSSProperties> = {
   saveBtn:        { background: "linear-gradient(135deg,#6366f1,#8b5cf6)", color: "#fff", border: "none", borderRadius: 8, padding: "7px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" },
   saveBtnOff:     { opacity: 0.5, cursor: "not-allowed" },
   saveBtnOk:      { background: "linear-gradient(135deg,#22c55e,#16a34a)" },
+
+  rerunBtn:       { background: "rgba(168,85,247,0.15)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.35)", borderRadius: 8, padding: "7px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" },
+  rerunBannerOk:  { display: "flex", alignItems: "center", gap: 12, padding: "9px 16px", background: "rgba(168,85,247,0.1)", borderBottom: "1px solid rgba(168,85,247,0.25)", fontSize: 12, color: "#e9d5ff", flexWrap: "wrap" },
+  rerunBannerErr: { display: "flex", alignItems: "center", gap: 12, padding: "9px 16px", background: "rgba(239,68,68,0.1)", borderBottom: "1px solid rgba(239,68,68,0.25)", fontSize: 12, color: "#fca5a5", flexWrap: "wrap" },
+  rerunHint:      { color: "rgba(255,255,255,0.45)", fontSize: 11 },
+  rerunGoBtn:     { marginLeft: "auto", background: "rgba(168,85,247,0.2)", border: "1px solid rgba(168,85,247,0.35)", borderRadius: 6, color: "#c084fc", fontSize: 11, padding: "4px 10px", cursor: "pointer", fontWeight: 600 },
 
   workspace:      { display: "flex", flex: 1, overflow: "hidden", height: "calc(100vh - 56px)" },
 

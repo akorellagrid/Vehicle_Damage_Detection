@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session as DBSession
 from .. import state
 from ..core import config
 from ..db import get_db
-from ..models import ClaimImage
+from ..models import ClaimImage, AssessmentJob
 from ..services.assessment import run_assessment_job
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,15 @@ async def assess_damage(
             image_type="original",
             mime_type=mime_type,
             data=image_bytes,
+        ))
+        # Row created here so the job is visible on the admin dashboard the
+        # instant it starts; the workflow's persistence activities update it
+        # as the run progresses (finalize, HITL resolve/expire, or failure).
+        db.add(AssessmentJob(
+            job_id=job_id,
+            claim_id=claim_id,
+            vehicle_id=vehicle_id,
+            status="processing",
         ))
         db.commit()
 

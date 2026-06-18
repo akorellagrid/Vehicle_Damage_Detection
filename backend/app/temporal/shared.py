@@ -23,6 +23,10 @@ class AssessInput:
     job_id: str
     claim_id: str | None = None
     vehicle_id: str | None = None
+    # Set for admin correction re-runs: reviewer-confirmed detections
+    # ({bbox, damage_type, part, severity}) that seed the VLM's conversation
+    # instead of the generic "assess from scratch" prompt. None for fresh uploads.
+    corrections: list[dict[str, Any]] | None = None
 
 
 @dataclass

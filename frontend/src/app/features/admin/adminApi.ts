@@ -74,6 +74,7 @@ export interface JobSummary {
   created_at: string | null;
   completed_at: string | null;
   claim_id: string | null;
+  parent_job_id: string | null;
   detection_count: number;
   damage_count: number;
   approval_decision: string | null;
@@ -103,22 +104,28 @@ export interface DetectionWithBBox {
 }
 
 export interface JobDetail {
+  job_id: string;
   status: string;
-  created_at: string | null;
-  completed_at: string | null;
-  result: {
-    report?: {
-      damage_part_map: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
-      detections_with_bbox: DetectionWithBBox[];
-      merged_detections: unknown[];
-      total_min: number;
-      total_max: number;
-      approval_decision: string;
-      warnings: string[];
-    };
-    session_id?: string;
+  claim_id: string | null;
+  vehicle_id: string | null;
+  parent_job_id: string | null;
+  approval_decision: string | null;
+  total_min: number | null;
+  total_max: number | null;
+  report: {
+    damage_part_map: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
+    detections_with_bbox: DetectionWithBBox[];
+    merged_detections: unknown[];
+    total_min: number;
+    total_max: number;
+    approval_decision: string;
+    warnings: string[];
     [key: string]: unknown;
   } | null;
+  session_id: string | null;
+  error: string | null;
+  created_at: string | null;
+  completed_at: string | null;
   available_images: string[];
   existing_correction: AdminCorrectionRecord | null;
 }
@@ -194,6 +201,21 @@ export async function saveAdminCorrection(
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body),
+  });
+  return handleResponse(res);
+}
+
+export interface RerunResult {
+  new_job_id: string;
+  status: string;
+  parent_job_id: string;
+}
+
+/** Starts a new pipeline run seeded with this job's saved admin corrections. */
+export async function rerunWithCorrections(jobId: string): Promise<RerunResult> {
+  const res = await fetch(`${API_BASE}/admin/jobs/${jobId}/rerun`, {
+    method: "POST",
+    headers: authHeaders(),
   });
   return handleResponse(res);
 }

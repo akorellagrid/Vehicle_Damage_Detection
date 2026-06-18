@@ -41,6 +41,7 @@ with workflow.unsafe.imports_passed_through():
     from backend.app.temporal.activities.vlm_loop import (
         get_image_activity,
         init_conversation_activity,
+        init_conversation_with_corrections_activity,
         vlm_turn_activity,
         run_damage_detection_activity,
         zoom_region_activity,
@@ -50,6 +51,7 @@ with workflow.unsafe.imports_passed_through():
     from backend.app.temporal.activities.persistence import (
         persist_images_activity,
         persist_report_activity,
+        update_job_status_activity,
     )
     from backend.app.temporal.activities.notify import notify_activity
     from backend.app.temporal.shared import (
@@ -103,19 +105,41 @@ class ClaimAssessmentWorkflow:
         except Exception as exc:
             self._status = "failed"
             self._error = f"get_image failed: {exc}"
+            await workflow.execute_activity(
+                update_job_status_activity,
+                args=[inp.job_id, "failed", None, self._error],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=_FAST_RETRY,
+            )
             return WorkflowState(status="failed", error=self._error)
 
         # ── Stage 0b: initialise conversation state ───────────────────────────
+        # Admin correction re-runs seed the VLM with reviewer-confirmed detections
+        # instead of the generic "assess from scratch" prompt.
         try:
-            await workflow.execute_activity(
-                init_conversation_activity,
-                args=[inp.job_id, image_path],
-                start_to_close_timeout=timedelta(seconds=30),
-                retry_policy=_FAST_RETRY,
-            )
+            if inp.corrections:
+                await workflow.execute_activity(
+                    init_conversation_with_corrections_activity,
+                    args=[inp.job_id, image_path, inp.corrections],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=_FAST_RETRY,
+                )
+            else:
+                await workflow.execute_activity(
+                    init_conversation_activity,
+                    args=[inp.job_id, image_path],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=_FAST_RETRY,
+                )
         except Exception as exc:
             self._status = "failed"
             self._error = f"init_conversation failed: {exc}"
+            await workflow.execute_activity(
+                update_job_status_activity,
+                args=[inp.job_id, "failed", None, self._error],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=_FAST_RETRY,
+            )
             return WorkflowState(status="failed", error=self._error)
 
         # ── Stage 1: VLM loop (one activity per turn + per tool call) ─────────
@@ -190,6 +214,12 @@ class ClaimAssessmentWorkflow:
         except Exception as exc:
             self._status = "failed"
             self._error = f"finalize_report failed: {exc}"
+            await workflow.execute_activity(
+                update_job_status_activity,
+                args=[inp.job_id, "failed", None, self._error],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=_FAST_RETRY,
+            )
             return WorkflowState(status="failed", error=self._error)
 
         result = AssessResult(
@@ -210,10 +240,10 @@ class ClaimAssessmentWorkflow:
         except Exception as exc:
             workflow.logger.warning(f"Job {inp.job_id}: image persist failed — {exc}")
 
-        # ── Log report ─────────────────────────────────────────────────────────
+        # ── Persist report (admin dashboard source of truth) ──────────────────
         await workflow.execute_activity(
             persist_report_activity,
-            args=[inp.job_id, result],
+            args=[inp.job_id, result, self._session_id],
             start_to_close_timeout=timedelta(seconds=10),
             retry_policy=RetryPolicy(maximum_attempts=3),
         )
@@ -255,6 +285,12 @@ class ClaimAssessmentWorkflow:
                 f"Job {inp.job_id}: HITL session expired after 72h without review."
             )
             self._status = "review_expired"
+            await workflow.execute_activity(
+                update_job_status_activity,
+                args=[inp.job_id, "review_expired"],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=_FAST_RETRY,
+            )
             return WorkflowState(
                 status="review_expired",
                 report=self._report,
@@ -266,6 +302,12 @@ class ClaimAssessmentWorkflow:
             **(self._report or {}),
             "human_decision": self._review_decision,
         }
+        await workflow.execute_activity(
+            update_job_status_activity,
+            args=[inp.job_id, "complete", report_with_decision],
+            start_to_close_timeout=timedelta(seconds=10),
+            retry_policy=_FAST_RETRY,
+        )
         return WorkflowState(
             status="complete",
             report=report_with_decision,
