@@ -1,0 +1,45 @@
+{
+  "trajectory_id": "fca79546340f436fa6b73aea4971a955",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_k4vqe8qr.jpg",
+  "image_width": 960,
+  "image_height": 933,
+  "created_at": "2026-06-17T09:11:34.513669+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "initial scan to identify all visible damage on this severely damaged vehicle"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "VLM damage detection failed: Ollama HTTP 400 at http://localhost:11434/api/chat. Body: b'{\"error\":\"{\\\\\"error\\\\\":{\\\\\"code\\\\\":400,\\\\\"message\\\\\":\\\\\"Failed to load image or audio file\\\\\",\\\\\"type\\\\\":\\\\\"invalid_request_error\\\\\"}}\"}'",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.187
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "Terminate",
+        "arguments": {}
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 0 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": []
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [],
+  "total_min": 0,
+  "total_max": 0,
+  "total_elapsed_s": 83.09,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

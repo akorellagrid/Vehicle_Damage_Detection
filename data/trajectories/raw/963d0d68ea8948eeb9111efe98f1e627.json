@@ -1,0 +1,161 @@
+{
+  "trajectory_id": "963d0d68ea8948eeb9111efe98f1e627",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_y586yz90.jpg",
+  "image_width": 960,
+  "image_height": 933,
+  "created_at": "2026-06-17T09:12:49.190069+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {}
+      },
+      "observation_type": "error",
+      "observation_summary": "VLM damage detection failed: Ollama HTTP 400 at http://localhost:11434/api/chat. Body: b'{\"error\":\"{\\\\\"error\\\\\":{\\\\\"code\\\\\":400,\\\\\"message\\\\\":\\\\\"Failed to load image or audio file\\\\\",\\\\\"type\\\\\":\\\\\"invalid_request_error\\\\\"}}\"}'",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.184
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            0.15,
+            437,
+            628,
+            839
+          ],
+          "reason": "front left wheel and fender area"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.001
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_left_door",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                12,
+                437,
+                628,
+                839
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "hood",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                300,
+                100,
+                500,
+                400
+              ]
+            },
+            {
+              "damage_type": "glass_shatter",
+              "part": "windshield",
+              "severity": "severe",
+              "confidence": 0.92,
+              "bbox_pct": [
+                200,
+                50,
+                600,
+                350
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 3 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_left_door",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              12,
+              437,
+              628,
+              839
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "hood",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              300,
+              100,
+              500,
+              400
+            ]
+          },
+          {
+            "damage_type": "glass_shatter",
+            "part": "windshield",
+            "severity": "severe",
+            "confidence": 0.92,
+            "bbox_pct": [
+              200,
+              50,
+              600,
+              350
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_left_door",
+      "severity": "severe",
+      "cost_min": 10000,
+      "cost_max": 30000
+    },
+    {
+      "damage": "scratch",
+      "part": "hood",
+      "severity": "moderate",
+      "cost_min": 4000,
+      "cost_max": 10000
+    },
+    {
+      "damage": "glass_shatter",
+      "part": "windshield",
+      "severity": "severe",
+      "cost_min": 20000,
+      "cost_max": 55000
+    }
+  ],
+  "total_min": 34000,
+  "total_max": 95000,
+  "total_elapsed_s": 17.42,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

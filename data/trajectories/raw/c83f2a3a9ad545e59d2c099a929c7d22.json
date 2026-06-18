@@ -1,0 +1,243 @@
+{
+  "trajectory_id": "c83f2a3a9ad545e59d2c099a929c7d22",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_vqq7pmsw.jpg",
+  "image_width": 960,
+  "image_height": 720,
+  "created_at": "2026-06-17T09:07:09.269408+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {}
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 5 damage region(s): 4× dent, 1× glass_shatter",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_0761ad56.jpg",
+      "observation_data": null,
+      "elapsed_s": 17.505
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            25,
+            40,
+            60
+          ],
+          "reason": "verify front bumper dent severity"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 25, 40, 60] (pct)",
+      "observation_image_path": "/tmp/zoom_43ccd0c3.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.013
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            38,
+            40,
+            70,
+            90
+          ],
+          "reason": "verify tire damage and glass shatter on windshield"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [38, 40, 70, 90] (pct)",
+      "observation_image_path": "/tmp/zoom_e4f4d968.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.007
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                12,
+                38,
+                42,
+                62
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "tire",
+              "severity": "severe",
+              "confidence": 0.9,
+              "bbox_pct": [
+                38,
+                40,
+                70,
+                90
+              ]
+            },
+            {
+              "damage_type": "glass_shatter",
+              "part": "windshield",
+              "severity": "moderate",
+              "confidence": 0.75,
+              "bbox_pct": [
+                25,
+                15,
+                65,
+                35
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "hood",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                45,
+                10,
+                75,
+                25
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "rear_left_door",
+              "severity": "moderate",
+              "confidence": 0.82,
+              "bbox_pct": [
+                60,
+                30,
+                90,
+                45
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 5 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              12,
+              38,
+              42,
+              62
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "tire",
+            "severity": "severe",
+            "confidence": 0.9,
+            "bbox_pct": [
+              38,
+              40,
+              70,
+              90
+            ]
+          },
+          {
+            "damage_type": "glass_shatter",
+            "part": "windshield",
+            "severity": "moderate",
+            "confidence": 0.75,
+            "bbox_pct": [
+              25,
+              15,
+              65,
+              35
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "hood",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              45,
+              10,
+              75,
+              25
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "rear_left_door",
+            "severity": "moderate",
+            "confidence": 0.82,
+            "bbox_pct": [
+              60,
+              30,
+              90,
+              45
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "dent",
+      "part": "tire",
+      "severity": "severe",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "glass_shatter",
+      "part": "windshield",
+      "severity": "moderate",
+      "cost_min": 20000,
+      "cost_max": 55000
+    },
+    {
+      "damage": "dent",
+      "part": "hood",
+      "severity": "moderate",
+      "cost_min": 12000,
+      "cost_max": 35000
+    },
+    {
+      "damage": "dent",
+      "part": "rear_left_door",
+      "severity": "moderate",
+      "cost_min": 10000,
+      "cost_max": 30000
+    }
+  ],
+  "total_min": 53000,
+  "total_max": 153000,
+  "total_elapsed_s": 59.89,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

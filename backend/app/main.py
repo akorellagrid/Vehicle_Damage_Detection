@@ -15,13 +15,13 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.concurrency import run_in_threadpool
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI #type: ignore
+from fastapi.concurrency import run_in_threadpool #type: ignore
+from fastapi.middleware.cors import CORSMiddleware #type: ignore
 
 from .core import config
 from .db import init_db
-from .routers import accounts, assessment, claims, feedback, health, images, insurance, sessions, settings, vehicles
+from .routers import accounts, assessment, claims, feedback, health, images, insurance, sessions, settings, vehicles, admin as admin_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -82,3 +82,4 @@ app.include_router(vehicles.router)
 app.include_router(claims.router)
 app.include_router(settings.router)
 app.include_router(insurance.router)
+app.include_router(admin_router.router)

@@ -1,0 +1,201 @@
+{
+  "trajectory_id": "a5058a63434a4f22a62e545a8e2e9bf3",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_g0pngt3o.jpg",
+  "image_width": 960,
+  "image_height": 720,
+  "created_at": "2026-06-18T06:44:40.696079+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {}
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_1ade845d.jpg",
+      "observation_data": null,
+      "elapsed_s": 30.93
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            150,
+            420,
+            380,
+            600
+          ],
+          "reason": "Front left corner shows massive crumpling and missing parts; need to classify damage type."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.002
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            150,
+            380,
+            260,
+            470
+          ],
+          "reason": "Left headlight area appears smashed; need to confirm if lamp_broken or just housing damage."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.0
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            580,
+            210,
+            760,
+            430
+          ],
+          "reason": "Right door is deployed at extreme angle; need to check for structural damage around hinge/frame."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.0
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                12,
+                430,
+                280,
+                600
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "hood",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                15,
+                390,
+                270,
+                450
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "left_fender",
+              "severity": "severe",
+              "confidence": 0.9,
+              "bbox_pct": [
+                16,
+                420,
+                280,
+                580
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 3 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              12,
+              430,
+              280,
+              600
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "hood",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              15,
+              390,
+              270,
+              450
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "left_fender",
+            "severity": "severe",
+            "confidence": 0.9,
+            "bbox_pct": [
+              16,
+              420,
+              280,
+              580
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "scratch",
+      "part": "hood",
+      "severity": "moderate",
+      "cost_min": 4000,
+      "cost_max": 10000
+    },
+    {
+      "damage": "dent",
+      "part": "left_fender",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 20000
+    }
+  ],
+  "total_min": 20000,
+  "total_max": 55000,
+  "total_elapsed_s": 127.92,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

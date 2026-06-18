@@ -11,11 +11,11 @@ import hashlib
 import hmac
 import secrets
 
-from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy.orm import Session as DBSession
+from fastapi import Depends, Header, HTTPException, status #type: ignore
+from sqlalchemy.orm import Session as DBSession #type: ignore
 
 from .db import get_db
-from .models import Session, User
+from .models import Session, User, AdminSession, AdminUsers
 
 _ITERATIONS = 120_000
 
@@ -50,5 +50,8 @@ def current_user(
     token = authorization.split(" ", 1)[1].strip()
     session = db.get(Session, token)
     if not session:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+        session = db.get(AdminSession, token)
+        if not session:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+        return session.user
     return session.user

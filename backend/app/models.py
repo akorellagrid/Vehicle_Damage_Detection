@@ -11,9 +11,9 @@ timestamps) are promoted out for indexing and ordering.
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint #type: ignore
+from sqlalchemy.dialects.postgresql import JSONB #type: ignore
+from sqlalchemy.orm import Mapped, mapped_column, relationship #type: ignore
 
 from .db import Base
 
@@ -102,3 +102,62 @@ class ClaimImage(Base):
     mime_type: Mapped[str] = mapped_column(String(20), nullable=False)
     data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AdminUsers(Base):
+    __tablename__ = "adminusers"
+    id: Mapped[int] = mapped_column(primary_key = True, autoincrement = True)
+    name: Mapped[str] = mapped_column(String, nullable = False)
+    phone: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String, nullable = False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    sessions: Mapped[list["AdminSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+class AdminSession(Base):
+    __tablename__ = "adminsession"
+    token: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("adminusers.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    user: Mapped["AdminUsers"] = relationship(back_populates="sessions")
+
+
+class AdminCorrection(Base):
+    """
+    Persists admin HITL correction records for VLM outputs.
+    Each row stores the full correction JSON for one job reviewed by an admin.
+    Written when admin submits corrections via POST /admin/jobs/{job_id}/correct.
+    """
+    __tablename__ = "admin_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("adminusers.id", ondelete="CASCADE"), index=True)
+    claim_id: Mapped[str] = mapped_column(String, nullable=True)
+    correction_data: Mapped[dict] = mapped_column(JSONB, nullable=False)  # full correction JSON
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AdminReasoningComment(Base):
+    """
+    Stores admin comments on VLM reasoning for a specific detection within a job.
+    Each row = one admin comment on one detection's VLM reasoning.
+    Used to build a feedback loop for improving VLM prompt/reasoning quality.
+    """
+    __tablename__ = "admin_reasoning_comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("adminusers.id", ondelete="CASCADE"), index=True)
+    # Which detection this comment is about (None = overall job reasoning)
+    detection_index: Mapped[int] = mapped_column(Integer, nullable=True)
+    # Which reasoning layer: "vlm_thought" | "tool_call" | "detection_description" | "overall"
+    reasoning_layer: Mapped[str] = mapped_column(String(40), nullable=False, default="overall")
+    # The original VLM reasoning text being commented on (snapshot for traceability)
+    vlm_reasoning_text: Mapped[str] = mapped_column(String, nullable=True)
+    # Admin's comment / annotation on this reasoning
+    admin_comment: Mapped[str] = mapped_column(String, nullable=False)
+    # Admin's rating of the VLM reasoning quality: "correct" | "misleading" | "wrong" | "incomplete"
+    reasoning_quality: Mapped[str] = mapped_column(String(20), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)

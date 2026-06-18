@@ -1,0 +1,47 @@
+{
+  "trajectory_id": "09361f0e554c4af593b79158459f57e4",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_s7hqwd38.jpg",
+  "image_width": 1069,
+  "image_height": 535,
+  "created_at": "2026-06-17T15:36:01.292801+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "Scanning the entire vehicle surface for visible damage."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_3745567d.jpg",
+      "observation_data": null,
+      "elapsed_s": 4.19
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": []
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 0 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": []
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [],
+  "total_min": 0,
+  "total_max": 0,
+  "total_elapsed_s": 20.25,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

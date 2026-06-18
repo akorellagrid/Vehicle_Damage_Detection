@@ -1,0 +1,265 @@
+{
+  "trajectory_id": "a6c46352ae06454081c9dd4a5ec9949d",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_z69tpbb2.jpeg",
+  "image_width": 800,
+  "image_height": 600,
+  "created_at": "2026-06-17T10:03:24.885116+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To detect and localize all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 6 damage region(s): 1× crack, 4× dent, 1× lamp_broken",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_72c7c1df.jpg",
+      "observation_data": null,
+      "elapsed_s": 19.567
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            40,
+            250,
+            830,
+            600
+          ],
+          "reason": "To verify the severe dent on hood and bumper damage."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.001
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            250,
+            400,
+            700
+          ],
+          "reason": "To verify crack and dent on front left door."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.001
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            600,
+            250,
+            930,
+            800
+          ],
+          "reason": "To verify lamp_broken and dent on headlight."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.0
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "hood",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                42,
+                260,
+                830,
+                510
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.92,
+              "bbox_pct": [
+                570,
+                480,
+                920,
+                650
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "front_left_door",
+              "severity": "moderate",
+              "confidence": 0.88,
+              "bbox_pct": [
+                10,
+                300,
+                30,
+                450
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "front_left_door",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                20,
+                320,
+                60,
+                470
+              ]
+            },
+            {
+              "damage_type": "lamp_broken",
+              "part": "headlight",
+              "severity": "moderate",
+              "confidence": 0.82,
+              "bbox_pct": [
+                750,
+                350,
+                910,
+                550
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 5 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "hood",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              42,
+              260,
+              830,
+              510
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.92,
+            "bbox_pct": [
+              570,
+              480,
+              920,
+              650
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "front_left_door",
+            "severity": "moderate",
+            "confidence": 0.88,
+            "bbox_pct": [
+              10,
+              300,
+              30,
+              450
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "front_left_door",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              20,
+              320,
+              60,
+              470
+            ]
+          },
+          {
+            "damage_type": "lamp_broken",
+            "part": "headlight",
+            "severity": "moderate",
+            "confidence": 0.82,
+            "bbox_pct": [
+              750,
+              350,
+              910,
+              550
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "hood",
+      "severity": "severe",
+      "cost_min": 12000,
+      "cost_max": 35000
+    },
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "crack",
+      "part": "front_left_door",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "dent",
+      "part": "front_left_door",
+      "severity": "moderate",
+      "cost_min": 10000,
+      "cost_max": 30000
+    },
+    {
+      "damage": "lamp_broken",
+      "part": "headlight",
+      "severity": "moderate",
+      "cost_min": 10000,
+      "cost_max": 28000
+    }
+  ],
+  "total_min": 43000,
+  "total_max": 126000,
+  "total_elapsed_s": 58.0,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

@@ -1,0 +1,166 @@
+{
+  "trajectory_id": "7912503f7db74cde8458dccc48dcde6f",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_5b0sm4g0.jpg",
+  "image_width": 960,
+  "image_height": 720,
+  "created_at": "2026-06-18T06:23:20.363320+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "assessing front-end crash damage and structural deformation"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_2165cef9.jpg",
+      "observation_data": null,
+      "elapsed_s": 31.042
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "re-evaluating front-end collision damage after initial false negative"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_7398d833.jpg",
+      "observation_data": null,
+      "elapsed_s": 26.519
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            140,
+            350,
+            280,
+            600
+          ],
+          "reason": "front bumper and headlight area shows clear crash damage"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.001
+    },
+    {
+      "turn_index": 3,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            35,
+            40,
+            65
+          ],
+          "reason": "front left crash zone showing structural deformation"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 35, 40, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_9502c4d7.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.012
+    },
+    {
+      "turn_index": 4,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.9,
+              "bbox_pct": [
+                15,
+                40,
+                35,
+                68
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "headlight",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                20,
+                45,
+                38,
+                70
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 2 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.9,
+            "bbox_pct": [
+              15,
+              40,
+              35,
+              68
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "headlight",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              20,
+              45,
+              38,
+              70
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "crack",
+      "part": "headlight",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 11000,
+  "total_max": 33000,
+  "total_elapsed_s": 193.97,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

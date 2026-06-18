@@ -7,7 +7,7 @@ vlm:
   # Qwen3.5 "Best Practices" — instruct / non-thinking sampling.
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
-  thinking: false
+  thinking: true
   temperature: 0.2               # lowered from 0.7 — high temp made the VLM drop its own findings at Terminate
   top_p: 0.8
   top_k: 20

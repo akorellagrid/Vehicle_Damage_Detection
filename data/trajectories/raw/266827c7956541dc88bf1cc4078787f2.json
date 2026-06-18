@@ -1,0 +1,127 @@
+{
+  "trajectory_id": "266827c7956541dc88bf1cc4078787f2",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_d76twp2s.webp",
+  "image_width": 1400,
+  "image_height": 933,
+  "created_at": "2026-06-17T16:03:08.855891+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "Perform a full damage detection pass on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_b9d79d24.jpg",
+      "observation_data": null,
+      "elapsed_s": 4.941
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            58,
+            42,
+            79
+          ],
+          "reason": "Inspect for minor damage on the front bumper and headlight area."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 58, 42, 79] (pct)",
+      "observation_image_path": "/tmp/zoom_9a584680.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.028
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            68,
+            58,
+            89,
+            79
+          ],
+          "reason": "Check rear quarter panel and taillight assembly for hidden defects."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [68, 58, 89, 79] (pct)",
+      "observation_image_path": "/tmp/zoom_9ddfa43b.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.014
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            42,
+            58,
+            68,
+            79
+          ],
+          "reason": "Inspect the side door panel for scratches or dents."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [42, 58, 68, 79] (pct)",
+      "observation_image_path": "/tmp/zoom_65b4dfa1.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.026
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            30,
+            42,
+            58
+          ],
+          "reason": "Check hood and windshield area for cracks or chips."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 30, 42, 58] (pct)",
+      "observation_image_path": "/tmp/zoom_cb14887b.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.013
+    },
+    {
+      "turn_index": 3,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": []
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 0 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": []
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [],
+  "total_min": 0,
+  "total_max": 0,
+  "total_elapsed_s": 32.76,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

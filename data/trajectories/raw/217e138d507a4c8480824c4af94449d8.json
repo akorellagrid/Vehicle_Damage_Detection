@@ -1,0 +1,31 @@
+{
+  "trajectory_id": "217e138d507a4c8480824c4af94449d8",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_00362qex.jpg",
+  "image_width": 960,
+  "image_height": 933,
+  "created_at": "2026-06-17T15:40:08.428076+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To detect and localize all visible damage types (dent, scratch, crack, glass_shatter, lamp_broken, tire_flat) on the vehicle."
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "VLM damage detection failed: Ollama HTTP 400 at http://localhost:11434/api/chat. Body: b'{\"error\":\"{\\\\\"error\\\\\":{\\\\\"code\\\\\":400,\\\\\"message\\\\\":\\\\\"Failed to load image or audio file\\\\\",\\\\\"type\\\\\":\\\\\"invalid_request_error\\\\\"}}\"}'",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.183
+    }
+  ],
+  "final_damage_map": [],
+  "total_min": 0,
+  "total_max": 0,
+  "total_elapsed_s": 101.02,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}
