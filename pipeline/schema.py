@@ -264,11 +264,14 @@ class TrajectoryStep(BaseModel):
     """One (action, observation) pair in a trajectory."""
     turn_index: int
     action: CodeActAction
+    thought: str = ""                   # VLM reasoning sentence for this turn
+    uncertainty: List[str] = Field(default_factory=list)  # open questions flagged by VLM
     observation_type: str               # "image" | "json" | "error"
     observation_summary: str
     observation_image_path: Optional[str] = None
     observation_data: Optional[Dict] = None
-    elapsed_s: float
+    elapsed_s: float                    # tool execution time (seconds)
+    vlm_elapsed_s: float = 0.0          # VLM inference time for this turn (seconds)
 
 
 class Trajectory(BaseModel):

@@ -114,7 +114,7 @@ processing requirement without flagging this.
 | Python | 3.10 | Hard requirement throughout |
 
 **Do not introduce:** microservices, Docker Compose multi-service, Celery,
-Redis, Kafka, Temporal, Pinecone, Weaviate, Keycloak, any paid API, any cloud
+Redis, Kafka, Pinecone, Weaviate, Keycloak, any paid API, any cloud
 storage. The technical magazine document describes an enterprise target state,
 not this MVP.
 
@@ -501,7 +501,7 @@ a warning. The config should always use dots — fix it at the source.
 These appear in the technical magazine document or early architecture discussions.
 They are explicitly out of scope for this MVP:
 
-- Temporal workflow engine
+
 - API Gateway (Kong, NGINX as dedicated service)
 - Notification service (email, SMS, push)
 - Vector store (Pinecone, Weaviate)

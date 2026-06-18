@@ -22,6 +22,8 @@ from fastapi.middleware.cors import CORSMiddleware #type: ignore
 from .core import config
 from .db import init_db
 from .routers import accounts, assessment, claims, feedback, health, images, insurance, sessions, settings, vehicles, admin as admin_router
+from .temporal.client import close_temporal_client
+from .temporal.worker import start_worker, stop_worker
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,7 +53,15 @@ async def lifespan(app: FastAPI):
             logger.warning(f"VLM pre-warm failed: {e}. Model will load on first request.")
 
     asyncio.create_task(_prewarm())
+
+    # Start the Temporal worker in the background (no-op when TEMPORAL_ENABLED=false).
+    await start_worker()
+
     yield
+
+    # ── Shutdown ──────────────────────────────────────────────────────────────
+    await stop_worker()
+    await close_temporal_client()
     logger.info("Shutting down.")
 
 

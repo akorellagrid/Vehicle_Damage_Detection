@@ -653,8 +653,11 @@ class PiAgent:
     no SAM2 in the reasoning path (SAM2 is optionally used for segment_damage).
     """
 
-    def __init__(self, config: dict) -> None:
+    def __init__(self, config: dict, progress_callback=None) -> None:
         self.config      = config
+        # Optional callable(tool, iteration, elapsed_s, summary, ok) — used by
+        # Temporal heartbeat to surface per-tool progress in the UI.
+        self._progress_cb = progress_callback
         self.vlm_cfg     = config.get("vlm", {})
         self.model       = self.vlm_cfg.get("model_id", "qwen3.5:9b")
         self.base_url    = self.vlm_cfg.get("ollama_base_url", "http://localhost:11434")
@@ -759,9 +762,12 @@ class PiAgent:
                 })
 
             # Inner retry loop: JSON parse / policy violation recovery
+            vlm_elapsed_s = 0.0
             for attempt in range(self.max_retry + 1):
                 try:
+                    t_vlm = time.time()
                     raw = self._call_model(messages, max_tokens=self.max_tok_tool)
+                    vlm_elapsed_s = round(time.time() - t_vlm, 3)
                 except Exception as e:
                     warnings.append(f"Ollama call error iter={iteration} attempt={attempt}: {e}")
                     raw = None
@@ -833,10 +839,13 @@ class PiAgent:
                     trajectory_steps.append(TrajectoryStep(
                         turn_index=iteration,
                         action=action,
+                        thought=turn.thought,
+                        uncertainty=turn.uncertainty,
                         observation_type="json",
                         observation_summary=f"Terminated with {len(damage_items)} item(s)",
                         observation_data={"damage_items": damage_items},
                         elapsed_s=round(time.time() - t_action, 3),
+                        vlm_elapsed_s=vlm_elapsed_s,
                     ))
                     logger.info(
                         f"PiAgent: Terminate called — {len(damage_items)} damage item(s)"
@@ -863,14 +872,26 @@ class PiAgent:
                     f"in {elapsed}s | {result.get('summary', '')[:120]}"
                 )
 
+                if self._progress_cb:
+                    self._progress_cb(
+                        tool=action.name,
+                        iteration=iteration,
+                        elapsed_s=elapsed,
+                        summary=result.get("summary", "")[:200],
+                        ok=result.get("type") != "error",
+                    )
+
                 trajectory_steps.append(TrajectoryStep(
                     turn_index=iteration,
                     action=action,
+                    thought=turn.thought,
+                    uncertainty=turn.uncertainty,
                     observation_type=result["type"],
                     observation_summary=result.get("summary", ""),
                     observation_image_path=result.get("image_path"),
                     observation_data=result.get("data"),
                     elapsed_s=elapsed,
+                    vlm_elapsed_s=vlm_elapsed_s,
                 ))
 
                 # Side-channel capture: the VLM's own damage detections (for the

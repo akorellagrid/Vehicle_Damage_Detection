@@ -96,6 +96,43 @@ def _sam_masks_for_boxes(image_path: str, boxes: list, h: int, w: int) -> dict:
     return out
 
 
+def _sam_masks_for_points(image_path: str, points: list, h: int, w: int) -> dict:
+    """
+    SAM2 with per-point foreground prompts (fallback when bbox prompt fails).
+    `points`: list of [x, y] pixel coordinates, one per detection.
+    Returns {point_index: bool_mask(h, w)}.
+    Each point is sent as its own prompt group so we get one mask per point.
+    """
+    import cv2
+
+    out: dict = {}
+    if not points or _sam_model is None:
+        return out
+    try:
+        # Send each [x, y] as a separate prompt group → one mask per group.
+        results = _sam_model(
+            image_path,
+            points=[[p] for p in points],
+            labels=[[1]] * len(points),
+            verbose=False,
+        )
+    except Exception as e:
+        logger.warning(f"SAM2 point predict failed: {e}")
+        return out
+
+    if not results or results[0].masks is None or results[0].masks.xy is None:
+        return out
+
+    for i, poly in enumerate(results[0].masks.xy[: len(points)]):
+        if poly is None or len(poly) < 3:
+            continue
+        m = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(m, [poly.astype(np.int32)], 1)
+        if m.sum() > 0:
+            out[i] = m.astype(bool)
+    return out
+
+
 def generate_masked_image(
     image_path: str,
     detections: list,

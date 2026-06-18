@@ -1,13 +1,18 @@
 """
 Assessment intake and job polling.
 
-  POST /assess            — save image to DB, queue async pipeline job, return job_id
-  GET  /job/{id}          — poll job status / result
+  POST /assess              — persist original image to DB, start ClaimAssessmentWorkflow
+  GET  /job/{id}            — query Temporal for status / result
   GET  /job/{id}/iterations — per-tool-call iteration log for the UI
 
-Images are stored as BYTEA in the claim_images table — no filesystem dependency.
-The pipeline still needs a file path, so we write a temp file for its duration
-and delete it once the job completes.
+Job lifecycle (Temporal-backed)
+────────────────────────────────
+POST /assess → start_workflow(job_id) → Temporal persists state
+GET  /job/id → handle.query(get_result) → WorkflowState
+
+state.jobs is no longer the source of truth. All status comes from Temporal queries.
+The TEMPORAL_ENABLED=false fallback runs the legacy asyncio.create_task path for
+local development without Docker.
 """
 
 import asyncio
@@ -32,6 +37,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["assessment"])
 
 
+def _temporal_enabled() -> bool:
+    return os.environ.get("TEMPORAL_ENABLED", "true").lower() not in ("false", "0", "no")
+
+
+# ── POST /assess ──────────────────────────────────────────────────────────────
+
 @router.post("/assess")
 async def assess_damage(
     image: UploadFile = File(...),
@@ -39,10 +50,6 @@ async def assess_damage(
     vehicle_id: str = Form(default=None),
     db: DBSession = Depends(get_db),
 ):
-    """
-    Accept a vehicle image, persist it to the DB, and immediately return a job_id.
-    The pipeline runs asynchronously — poll GET /job/{job_id} for the result.
-    """
     if image.content_type not in config.ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=415,
@@ -54,28 +61,10 @@ async def assess_damage(
 
     image_bytes = await image.read()
     mime_type = image.content_type or "image/jpeg"
-
-    # Write to a temp file — the pipeline orchestrator needs a file path.
-    suffix = Path(image.filename).suffix if image.filename else ".jpg"
-    tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix, prefix="vda_upload_")
-    try:
-        with os.fdopen(tmp_fd, "wb") as f:
-            f.write(image_bytes)
-    except Exception as e:
-        os.unlink(tmp_path)
-        logger.error(f"Failed to write temp file: {e}")
-        raise HTTPException(status_code=500, detail="Failed to prepare image for processing.")
-
-    try:
-        cfg = config.load_config()
-    except FileNotFoundError as e:
-        os.unlink(tmp_path)
-        raise HTTPException(status_code=500, detail=str(e))
-
     job_id = uuid.uuid4().hex
 
-    # Persist the original image to DB immediately so it survives independently
-    # of the temp file and the pipeline outcome.
+    # Persist original image to DB immediately — the activity reads it from here.
+    # Done before the workflow starts so the activity never races against this write.
     def _save_original():
         db.add(ClaimImage(
             job_id=job_id,
@@ -86,54 +75,158 @@ async def assess_damage(
         db.commit()
 
     await run_in_threadpool(_save_original)
+    logger.info(f"Job {job_id}: original image saved ({len(image_bytes):,} bytes)")
 
-    state.jobs[job_id] = {
-        "status": "queued",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "_tmp_path": tmp_path,   # tracked so the job runner can delete it
-    }
+    if _temporal_enabled():
+        await _start_workflow(job_id, claim_id, vehicle_id)
+    else:
+        # Fallback: write temp file + legacy asyncio path (no Temporal needed).
+        suffix = Path(image.filename).suffix if image.filename else ".jpg"
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix, prefix="vda_upload_")
+        try:
+            with os.fdopen(tmp_fd, "wb") as f:
+                f.write(image_bytes)
+        except Exception as exc:
+            os.unlink(tmp_path)
+            raise HTTPException(500, "Failed to prepare image.") from exc
+        try:
+            cfg = config.load_config()
+        except FileNotFoundError as exc:
+            os.unlink(tmp_path)
+            raise HTTPException(500, str(exc)) from exc
+        state.jobs[job_id] = {
+            "status": "queued",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "_tmp_path": tmp_path,
+        }
+        asyncio.create_task(
+            run_assessment_job(job_id, Path(tmp_path), cfg, claim_id, vehicle_id)
+        )
 
-    asyncio.create_task(
-        run_assessment_job(job_id, Path(tmp_path), cfg, claim_id, vehicle_id)
-    )
-    logger.info(
-        f"Job queued: {job_id} | original image saved to DB ({len(image_bytes):,} bytes)"
-    )
     return {"job_id": job_id, "status": "processing"}
 
+
+async def _start_workflow(job_id: str, claim_id: str | None, vehicle_id: str | None) -> None:
+    from temporalio.exceptions import WorkflowAlreadyStartedError
+    from ..temporal.client import get_temporal_client
+    from ..temporal.shared import AssessInput, TASK_QUEUE
+    from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
+
+    try:
+        client = await get_temporal_client()
+        await client.start_workflow(
+            ClaimAssessmentWorkflow.run,
+            AssessInput(job_id=job_id, claim_id=claim_id, vehicle_id=vehicle_id),
+            id=job_id,           # workflow_id == job_id → free dedup + idempotency
+            task_queue=TASK_QUEUE,
+        )
+        logger.info(f"Job {job_id}: workflow started")
+    except WorkflowAlreadyStartedError:
+        logger.warning(f"Job {job_id}: workflow already running (duplicate POST ignored)")
+    except Exception as exc:
+        logger.error(f"Job {job_id}: Temporal start failed ({exc}) — falling back to asyncio")
+        # Emergency fallback: we already have the image in the DB, but the
+        # activity reads it from there. For the asyncio path we still need a file.
+        # Log the failure and return — the job will show as "failed" on polling.
+        state.jobs[job_id] = {
+            "status": "failed",
+            "error": f"Temporal unavailable: {exc}",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+
+# ── GET /job/{job_id} ─────────────────────────────────────────────────────────
 
 @router.get("/job/{job_id}")
 async def get_job_status(job_id: str):
     """
-    Poll assessment job status. Returns one of:
-      {status: "queued" | "processing", elapsed_s: int}
-      {status: "complete", result: <FinalDamageReport or HITL session dict>}
-      {status: "failed", error: str}
+    Poll assessment job status.
+
+    When Temporal is enabled: queries the workflow's get_result handler.
+    Fallback (TEMPORAL_ENABLED=false): reads from state.jobs.
     """
-    if job_id not in state.jobs:
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    if not _temporal_enabled():
+        # Legacy path.
+        if job_id not in state.jobs:
+            raise HTTPException(404, f"Job {job_id} not found")
+        job = state.jobs[job_id]
+        if job["status"] == "processing" and "started_at" in job:
+            started = datetime.fromisoformat(job["started_at"])
+            elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+            job["elapsed_s"] = round(elapsed)
+        return job
 
-    job = state.jobs[job_id]
+    # Temporal path.
+    from temporalio.service import RPCError
+    from ..temporal.client import get_temporal_client
+    from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
 
-    if job["status"] == "processing" and "started_at" in job:
-        started = datetime.fromisoformat(job["started_at"])
-        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-        job["elapsed_s"] = round(elapsed)
-        if elapsed > 600:
-            job["status"] = "failed"
-            job["error"] = (
-                "Job timed out after 600 seconds. The VLM inference exceeded the "
-                "maximum allowed time. Restart the server and try again."
-            )
-            logger.warning(f"Job {job_id} auto-timed-out after {elapsed:.0f}s")
+    # Check legacy state.jobs first (set by the fallback path or legacy asyncio).
+    if job_id in state.jobs:
+        job = state.jobs[job_id]
+        if job.get("status") in ("failed",):
+            return job
 
-    return job
+    try:
+        client = await get_temporal_client()
+        handle = client.get_workflow_handle(job_id)
+        wf_state = await handle.query(ClaimAssessmentWorkflow.get_result)
+    except RPCError:
+        raise HTTPException(404, f"Job {job_id} not found")
+    except Exception as exc:
+        logger.warning(f"Temporal query failed for {job_id}: {exc}")
+        raise HTTPException(404, f"Job {job_id} not found")
 
+    status = wf_state.status
+
+    if status == "processing":
+        return {"status": "processing", "job_id": job_id}
+
+    if status == "pending_review":
+        return {
+            "status": "complete",
+            "result": {
+                "session_id": wf_state.session_id or job_id,
+                "report": wf_state.report,
+                "status": "pending_review",
+            },
+        }
+
+    if status == "complete":
+        return {"status": "complete", "result": wf_state.report}
+
+    if status == "failed":
+        return {"status": "failed", "error": wf_state.error}
+
+    # review_expired or unknown
+    return {"status": status, "result": wf_state.report}
+
+
+# ── GET /job/{job_id}/iterations ──────────────────────────────────────────────
 
 @router.get("/job/{job_id}/iterations")
 async def get_job_iterations(job_id: str):
     """Return the per-tool-call iteration log for the UI iteration-logs panel."""
-    report = state.get_completed_report(job_id)
+    if not _temporal_enabled():
+        report = state.get_completed_report(job_id)
+        return {
+            "iterations": report.get("iterations", []),
+            "merged_detections": report.get("merged_detections", []),
+            "approval_decision": report.get("approval_decision"),
+        }
+
+    from temporalio.service import RPCError
+    from ..temporal.client import get_temporal_client
+    from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
+
+    try:
+        client = await get_temporal_client()
+        handle = client.get_workflow_handle(job_id)
+        wf_state = await handle.query(ClaimAssessmentWorkflow.get_result)
+        report = wf_state.report or {}
+    except RPCError:
+        raise HTTPException(404, f"Job {job_id} not found")
+
     return {
         "iterations": report.get("iterations", []),
         "merged_detections": report.get("merged_detections", []),

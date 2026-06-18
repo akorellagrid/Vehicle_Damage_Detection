@@ -238,7 +238,31 @@ def _sam2_damage(image_path: str, detections: list, config: dict):
         if img is None:
             return [], None
         h, w = img.shape[:2]
+
+        # First pass: bbox-prompted SAM2.
         masks = _sam_masks_for_boxes(image_path, boxes_in, h, w)
+
+        # Point-prompt fallback: for detections that got no mask (VLM bbox was
+        # degenerate or pointed to the wrong area), retry with just the center
+        # point of the VLM bbox. A rough center is almost always in the right
+        # neighborhood even when the bbox size/position is wrong.
+        from shared.sam_mask import _sam_masks_for_points
+        missed_idx = [i for i in range(len(det_for_box)) if i not in masks]
+        if missed_idx:
+            points = [
+                [(boxes_in[i][0] + boxes_in[i][2]) // 2,
+                 (boxes_in[i][1] + boxes_in[i][3]) // 2]
+                for i in missed_idx
+            ]
+            point_masks = _sam_masks_for_points(image_path, points, h, w)
+            for slot, orig_i in enumerate(missed_idx):
+                if slot in point_masks:
+                    masks[orig_i] = point_masks[slot]
+            if point_masks:
+                logger.info(
+                    f"SAM2 point-prompt recovered {len(point_masks)} mask(s) "
+                    f"for detections with bad VLM bboxes"
+                )
 
         overlay = img.copy().astype(np.float32)
         tight = []
@@ -264,7 +288,7 @@ def _sam2_damage(image_path: str, detections: list, config: dict):
             out_dir.mkdir(parents=True, exist_ok=True)
             masked_path = str(out_dir / f"{Path(image_path).stem}_masked_{uuid.uuid4().hex[:6]}.jpg")
             cv2.imwrite(masked_path, overlay.astype(np.uint8))
-        logger.info(f"SAM2 refined {len(tight)} damage mask(s) (prompted by VLM boxes)")
+        logger.info(f"SAM2 refined {len(tight)} damage mask(s) (prompted by VLM boxes/points)")
         return tight, masked_path
     except Exception as e:
         logger.warning(f"SAM2 damage masks failed: {e} — merged union will be VLM-only")
@@ -409,13 +433,29 @@ def _build_iterations(trajectory_steps: list) -> list:
     for s in trajectory_steps:
         args = s.action.arguments or {}
         reason = args.get("reason") or args.get("part_query") or ""
+
+        # Compact output snapshot: for Terminate include damage count + types;
+        # for tool calls include the observation summary.
+        if s.action.name == "Terminate":
+            items = (s.observation_data or {}).get("damage_items", [])
+            output = f"{len(items)} damage item(s): " + ", ".join(
+                f"{i.get('damage_type', i.get('damage','?'))}@{i.get('part','?')}"
+                for i in items[:5]
+            )
+        else:
+            output = s.observation_summary or ""
+
         iters.append({
-            "turn":      s.turn_index,
-            "tool":      s.action.name,
-            "reason":    reason,
-            "summary":   s.observation_summary or "",
-            "elapsed_s": s.elapsed_s,
-            "ok":        s.observation_type != "error",
+            "turn":         s.turn_index,
+            "tool":         s.action.name,
+            "thought":      s.thought,
+            "uncertainty":  s.uncertainty,
+            "reason":       reason,
+            "output":       output,
+            "ok":           s.observation_type != "error",
+            "tool_elapsed_s": s.elapsed_s,
+            "vlm_elapsed_s":  s.vlm_elapsed_s,
+            "total_elapsed_s": round(s.elapsed_s + s.vlm_elapsed_s, 3),
         })
     return iters
 
@@ -426,6 +466,7 @@ def run(
     image_path: str,
     config: dict,
     claim_metadata: Optional[dict] = None,
+    progress_callback=None,
 ) -> dict:
     """
     Main pipeline entry point. Called by the FastAPI backend.
@@ -460,7 +501,7 @@ def run(
 
     logger.info("Stage 1: PiAgent brain loop (Qwen via Ollama, free-form tools)")
     from models.vlm_reasoning.pi_agent import PiAgent
-    agent    = PiAgent(config)
+    agent    = PiAgent(config, progress_callback=progress_callback)
     loop_out = agent.run(image_path=image_path, trajectory_steps=trajectory_steps)
     warnings_list.extend(loop_out["warnings"])
 

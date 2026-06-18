@@ -1,0 +1,73 @@
+{
+  "trajectory_id": "778ba25ce91e4d5fb61777d3384b4f54",
+  "image_path": "/var/folders/2l/lb8dfbrs73jf0x03hd1h1rf80000gn/T/vda_upload_dgp77iul.jpg",
+  "image_width": 525,
+  "image_height": 350,
+  "created_at": "2026-06-16T12:54:00.198865+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To detect and classify all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 3 damage region(s): 1× dent, 2× scratch",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_f0a8b7d6.jpg",
+      "observation_data": null,
+      "elapsed_s": 14.073
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            30,
+            20,
+            70,
+            60
+          ],
+          "reason": "To verify the dent severity and confirm it is not a scratch or crack."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [30, 20, 70, 60] (pct)",
+      "observation_image_path": "/tmp/zoom_de277f22.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.01
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 14000,
+  "total_max": 41000,
+  "total_elapsed_s": 43.76,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

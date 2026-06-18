@@ -1,0 +1,203 @@
+{
+  "trajectory_id": "d214fcda22324ce29624f1c60c0dbb5e",
+  "image_path": "/var/folders/2l/lb8dfbrs73jf0x03hd1h1rf80000gn/T/vda_assess_e2edu6s9.jpg",
+  "image_width": 800,
+  "image_height": 600,
+  "created_at": "2026-06-17T09:47:01.703435+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "Identify all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 3 damage region(s): 1× crack, 2× dent",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_27b927ed.jpg",
+      "observation_data": null,
+      "elapsed_s": 15.256
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            30,
+            60,
+            70
+          ],
+          "reason": "Verify hood dent severity and extent."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 30, 60, 70] (pct)",
+      "observation_image_path": "/tmp/zoom_29f46db3.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.02
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            40,
+            50,
+            80
+          ],
+          "reason": "Verify front bumper dent severity and extent."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 40, 50, 80] (pct)",
+      "observation_image_path": "/tmp/zoom_32c3f14e.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.007
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            40,
+            50,
+            80
+          ],
+          "reason": "Verify front bumper crack severity and location."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 40, 50, 80] (pct)",
+      "observation_image_path": "/tmp/zoom_166acec4.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.005
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "hood",
+              "severity": "moderate",
+              "confidence": 0.95,
+              "bbox_pct": [
+                10,
+                30,
+                60,
+                70
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "moderate",
+              "confidence": 0.9,
+              "bbox_pct": [
+                10,
+                40,
+                50,
+                80
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "front_bumper",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                10,
+                40,
+                50,
+                80
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 3 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "hood",
+            "severity": "moderate",
+            "confidence": 0.95,
+            "bbox_pct": [
+              10,
+              30,
+              60,
+              70
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "moderate",
+            "confidence": 0.9,
+            "bbox_pct": [
+              10,
+              40,
+              50,
+              80
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "front_bumper",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              10,
+              40,
+              50,
+              80
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "hood",
+      "severity": "moderate",
+      "cost_min": 12000,
+      "cost_max": 35000
+    },
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "crack",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 5000,
+      "cost_max": 15000
+    }
+  ],
+  "total_min": 25000,
+  "total_max": 75000,
+  "total_elapsed_s": 69.01,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

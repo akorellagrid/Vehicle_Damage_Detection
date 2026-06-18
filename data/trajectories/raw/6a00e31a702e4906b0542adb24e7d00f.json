@@ -1,0 +1,203 @@
+{
+  "trajectory_id": "6a00e31a702e4906b0542adb24e7d00f",
+  "image_path": "/var/folders/2l/lb8dfbrs73jf0x03hd1h1rf80000gn/T/vda_upload_c2euqioa.jpg",
+  "image_width": 525,
+  "image_height": 350,
+  "created_at": "2026-06-16T13:03:31.218759+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "I need to detect and classify all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 3 damage region(s): 1× dent, 2× scratch",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_ef3d5306.jpg",
+      "observation_data": null,
+      "elapsed_s": 14.557
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            30,
+            20,
+            70,
+            80
+          ],
+          "reason": "Verify dent severity and part on front bumper."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [30, 20, 70, 80] (pct)",
+      "observation_image_path": "/tmp/zoom_ea94e771.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.006
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            30,
+            20,
+            60,
+            50
+          ],
+          "reason": "Verify scratch severity and part on front bumper."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [30, 20, 60, 50] (pct)",
+      "observation_image_path": "/tmp/zoom_ccc7d224.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.005
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            40,
+            25,
+            75,
+            65
+          ],
+          "reason": "Verify second scratch severity and part on front bumper."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [40, 25, 75, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_c0add961.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.006
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "moderate",
+              "confidence": 0.95,
+              "bbox_pct": [
+                30,
+                20,
+                70,
+                80
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "front_bumper",
+              "severity": "minor",
+              "confidence": 0.9,
+              "bbox_pct": [
+                30,
+                20,
+                60,
+                50
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "front_bumper",
+              "severity": "minor",
+              "confidence": 0.85,
+              "bbox_pct": [
+                40,
+                25,
+                75,
+                65
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 3 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "moderate",
+            "confidence": 0.95,
+            "bbox_pct": [
+              30,
+              20,
+              70,
+              80
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "front_bumper",
+            "severity": "minor",
+            "confidence": 0.9,
+            "bbox_pct": [
+              30,
+              20,
+              60,
+              50
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "front_bumper",
+            "severity": "minor",
+            "confidence": 0.85,
+            "bbox_pct": [
+              40,
+              25,
+              75,
+              65
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 14000,
+  "total_max": 41000,
+  "total_elapsed_s": 64.58,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

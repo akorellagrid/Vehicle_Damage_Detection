@@ -1,0 +1,53 @@
+{
+  "trajectory_id": "15809d42685a40059a1d69e093024a11",
+  "image_path": "/var/folders/2l/lb8dfbrs73jf0x03hd1h1rf80000gn/T/vda_upload_dgp77iul.jpg",
+  "image_width": 525,
+  "image_height": 350,
+  "created_at": "2026-06-16T12:54:35.857418+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To detect and classify all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 3 damage region(s): 2× dent, 1× scratch",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_ae641fe5.jpg",
+      "observation_data": null,
+      "elapsed_s": 14.711
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "scratch",
+      "part": "left_fender",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 7000
+    },
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "minor",
+      "cost_min": 8000,
+      "cost_max": 25000
+    }
+  ],
+  "total_min": 19000,
+  "total_max": 57000,
+  "total_elapsed_s": 39.4,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

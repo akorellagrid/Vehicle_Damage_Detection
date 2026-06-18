@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session as DBSession
 
-from .. import state
 from ..db import get_db
 from ..models import ClaimImage
 
@@ -32,18 +31,15 @@ def _image_response(row: ClaimImage) -> Response:
 
 
 def _job_id_for_session(session_id: str) -> str:
-    """Resolve a session_id to its originating job_id."""
-    if session_id not in state.sessions:
-        raise HTTPException(status_code=404, detail="Session not found")
-    session = state.sessions[session_id]
-    if not session.job_id:
-        raise HTTPException(status_code=404, detail="Session has no associated job")
-    return session.job_id
-
-
-def _require_job(job_id: str) -> None:
-    if job_id not in state.jobs:
-        raise HTTPException(status_code=404, detail="Job not found")
+    """
+    Resolve a session_id to its originating job_id.
+    Temporal design: session_id == job_id — return directly.
+    Falls back to state.sessions for any legacy in-memory sessions.
+    """
+    if session_id in state.sessions:
+        session = state.sessions[session_id]
+        return session.job_id or session_id
+    return session_id
 
 
 # ── Session-scoped (HITL) ─────────────────────────────────────────────────────
@@ -83,7 +79,6 @@ async def get_masked_image(session_id: str, db: DBSession = Depends(get_db)):
 
 @router.get("/job/{job_id}/plain_image")
 async def get_job_plain_image(job_id: str, db: DBSession = Depends(get_db)):
-    _require_job(job_id)
     row = _get_image(db, job_id, "original")
     if not row:
         raise HTTPException(status_code=404, detail="Original image not in database")
@@ -92,7 +87,6 @@ async def get_job_plain_image(job_id: str, db: DBSession = Depends(get_db)):
 
 @router.get("/job/{job_id}/annotated_image")
 async def get_job_annotated_image(job_id: str, db: DBSession = Depends(get_db)):
-    _require_job(job_id)
     row = _get_image(db, job_id, "annotated") or _get_image(db, job_id, "original")
     if not row:
         raise HTTPException(status_code=404, detail="No annotated image in database")
@@ -101,7 +95,6 @@ async def get_job_annotated_image(job_id: str, db: DBSession = Depends(get_db)):
 
 @router.get("/job/{job_id}/masked_image")
 async def get_job_masked_image(job_id: str, db: DBSession = Depends(get_db)):
-    _require_job(job_id)
     row = (
         _get_image(db, job_id, "masked")
         or _get_image(db, job_id, "annotated")
@@ -114,7 +107,6 @@ async def get_job_masked_image(job_id: str, db: DBSession = Depends(get_db)):
 
 @router.get("/job/{job_id}/merged_image")
 async def get_job_merged_image(job_id: str, db: DBSession = Depends(get_db)):
-    _require_job(job_id)
     row = (
         _get_image(db, job_id, "merged")
         or _get_image(db, job_id, "annotated")

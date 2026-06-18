@@ -8,6 +8,7 @@ Human-in-the-loop (HITL) session endpoints for escalated reports.
 """
 
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -84,6 +85,24 @@ async def approve_session(session_id: str, request: ApproveRequest):
             "approval_decision": "HUMAN_APPROVED",
         }
     )
+
+    # Signal the Temporal workflow so the durable HITL timer resolves.
+    # session_id == job_id in the Temporal design — the workflow_id is the job_id.
+    if os.environ.get("TEMPORAL_ENABLED", "true").lower() not in ("false", "0", "no"):
+        try:
+            import asyncio
+            from ..temporal.client import get_temporal_client
+            from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
+
+            async def _signal():
+                client = await get_temporal_client()
+                handle = client.get_workflow_handle(session_id)
+                await handle.signal(ClaimAssessmentWorkflow.submit_review, "HUMAN_APPROVED")
+
+            asyncio.create_task(_signal())
+        except Exception as exc:
+            logger.warning(f"Temporal signal failed for session {session_id}: {exc}")
+
     return finalised
 
 

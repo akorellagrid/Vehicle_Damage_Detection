@@ -1,5 +1,7 @@
 services:
 
+  # ── Application ──────────────────────────────────────────────────────────────
+
   api:
     build:
       context: ../backend
@@ -14,17 +16,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      temporal:
+        condition: service_healthy
 
     environment:
-      DATABASE_URL: postgresql://admin:secret@postgres:5432/damage_ai
+      DATABASE_URL: postgresql+psycopg2://admin:secret@postgres:5432/damage_ai
+      TEMPORAL_HOST: temporal:7233
+      TEMPORAL_ENABLED: "true"
 
     volumes:
       - ../backend:/app
-      - ../backend/uploads:/app/uploads
       - ../models:/models
 
     networks:
       - damage-net
+
+  # ── Data ─────────────────────────────────────────────────────────────────────
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -43,8 +50,6 @@ services:
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
-      # AUTO RUN INIT.SQL FROM NEW BACKEND MIGRATIONS
       - ../backend/migrations/schema.sql:/docker-entrypoint-initdb.d/init.sql
 
     networks:
@@ -76,6 +81,70 @@ services:
 
     networks:
       - damage-net
+
+  # ── Temporal ─────────────────────────────────────────────────────────────────
+
+  temporal:
+    # auto-setup creates the temporal + temporal_visibility databases in postgres
+    # and runs schema migrations automatically on first boot.
+    image: temporalio/auto-setup:1.25.0
+
+    container_name: temporal
+
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    environment:
+      # Use the existing postgres service as Temporal's persistence backend.
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: admin
+      POSTGRES_PWD: secret
+      POSTGRES_SEEDS: postgres        # service name on the shared network
+      # Visibility backend (same postgres)
+      VISIBILITY_DBNAME: temporal_visibility
+      DEFAULT_NAMESPACE: default
+      DEFAULT_NAMESPACE_RETENTION: 72h
+
+    ports:
+      - "7233:7233"
+
+    networks:
+      - damage-net
+
+    healthcheck:
+      test: ["CMD", "tctl", "--address", "temporal:7233", "cluster", "health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  temporal-ui:
+    image: temporalio/ui:2.31.0
+
+    container_name: temporal-ui
+
+    restart: unless-stopped
+
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      # Allow CORS from the frontend dev server and any localhost port.
+      TEMPORAL_CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://localhost:8000
+
+    ports:
+      - "8080:8080"      # Temporal Web UI → http://localhost:8080
+
+    networks:
+      - damage-net
+
+# ── Volumes & networks ──────────────────────────────────────────────────────
 
 volumes:
   postgres_data:

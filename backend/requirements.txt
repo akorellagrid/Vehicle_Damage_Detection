@@ -29,3 +29,6 @@ opencv-python
 # Model runtime (used via pipeline/ and models/)
 ollama
 ultralytics
+
+# Temporal workflow SDK
+temporalio>=1.7.0
