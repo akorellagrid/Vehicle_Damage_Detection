@@ -1,60 +1,86 @@
 /**
  * AdminApp — root component for the admin portal at /admin.
  * Completely isolated from the regular user App.
- * Manages: login state, page routing between Jobs and Correction.
+ *
+ * Pages:
+ *   login        — auth gate
+ *   signup       — registration
+ *   overview     — system-wide analytics dashboard (default after login)
+ *   jobs         — assessment job list + HITL correction queue
+ *   users        — all registered users with details
+ *   claim-detail — enterprise claim inspection workspace (replaces correction)
+ *   correction   — legacy canvas correction workspace (kept for deep links)
  */
 
 import { useState } from "react";
 import { AdminAuthOut, adminLogout } from "./adminApi";
-import { AdminLoginPage } from "./AdminLoginPage";
-import { AdminSignupPage } from "./AdminSignupPage";
-import { AdminJobsPage } from "./AdminJobsPage";
-import { AdminCorrectionPage } from "./AdminCorrectionPage";
+import { AdminLoginPage }         from "./AdminLoginPage";
+import { AdminSignupPage }        from "./AdminSignupPage";
+import { AdminOverviewPage }      from "./AdminOverviewPage";
+import { AdminJobsPage }          from "./AdminJobsPage";
+import { AdminUsersPage }         from "./AdminUsersPage";
+import { AdminCorrectionPage }    from "./AdminCorrectionPage";
+import { AdminClaimDetailPage }   from "./AdminClaimDetailPage";
 
-type AdminPage = "login" | "signup" | "jobs" | "correction";
+type AdminPage = "login" | "signup" | "overview" | "jobs" | "users" | "correction" | "claim-detail";
 
 export function AdminApp() {
-  const [page, setPage] = useState<AdminPage>(() => {
-    return localStorage.getItem("admin_token") ? "jobs" : "login";
-  });
-  const [adminName, setAdminName] = useState(() => localStorage.getItem("admin_name") ?? "Admin");
+  const [page,          setPage]          = useState<AdminPage>(() =>
+    localStorage.getItem("admin_token") ? "overview" : "login"
+  );
+  const [adminName,     setAdminName]     = useState(() => localStorage.getItem("admin_name") ?? "Admin");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [returnPage,    setReturnPage]    = useState<AdminPage>("jobs");
 
   function handleAuth(auth: AdminAuthOut) {
     setAdminName(auth.name);
-    setPage("jobs");
+    setPage("overview");
   }
 
   async function handleLogout() {
-    try {
-      await adminLogout();
-    } catch {
-      // ignore — token may already be expired
-    }
+    try { await adminLogout(); } catch { /* expired token — ignore */ }
     localStorage.removeItem("admin_token");
     localStorage.removeItem("admin_name");
     setPage("login");
     setSelectedJobId(null);
   }
 
-  function handleSelectJob(jobId: string) {
+  function handleNavigate(dest: string) {
+    setPage(dest as AdminPage);
+  }
+
+  /** Primary job click handler — opens enterprise claim detail workspace. */
+  function handleSelectJob(jobId: string, from?: AdminPage) {
     setSelectedJobId(jobId);
-    setPage("correction");
+    setReturnPage(from ?? "jobs");
+    setPage("claim-detail");
   }
 
   function handleBack() {
-    setPage("jobs");
+    setPage(returnPage);
     setSelectedJobId(null);
   }
 
+  // ── Auth gates ──────────────────────────────────────────────────────────────
   if (page === "login") {
     return <AdminLoginPage onAuth={handleAuth} onSignup={() => setPage("signup")} />;
   }
-
   if (page === "signup") {
     return <AdminSignupPage onAuth={handleAuth} onBackToLogin={() => setPage("login")} />;
   }
 
+  // ── Enterprise claim detail workspace (full-screen, no sidebar) ─────────────
+  if (page === "claim-detail" && selectedJobId) {
+    return (
+      <AdminClaimDetailPage
+        jobId={selectedJobId}
+        adminName={adminName}
+        onBack={handleBack}
+      />
+    );
+  }
+
+  // ── Legacy correction workspace (full-screen, no sidebar) ──────────────────
   if (page === "correction" && selectedJobId) {
     return (
       <AdminCorrectionPage
@@ -65,11 +91,36 @@ export function AdminApp() {
     );
   }
 
+  // ── Main pages (all share sidebar) ─────────────────────────────────────────
+  if (page === "users") {
+    return (
+      <AdminUsersPage
+        adminName={adminName}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+        onSelectJob={(id) => handleSelectJob(id, "users")}
+      />
+    );
+  }
+
+  if (page === "jobs") {
+    return (
+      <AdminJobsPage
+        adminName={adminName}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+        onSelectJob={(id) => handleSelectJob(id, "jobs")}
+      />
+    );
+  }
+
+  // Default: overview
   return (
-    <AdminJobsPage
+    <AdminOverviewPage
       adminName={adminName}
-      onSelectJob={handleSelectJob}
+      onNavigate={handleNavigate}
       onLogout={handleLogout}
+      onSelectJob={(id) => handleSelectJob(id, "overview")}
     />
   );
 }

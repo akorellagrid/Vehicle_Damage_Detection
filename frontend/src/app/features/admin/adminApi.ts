@@ -3,7 +3,8 @@
  * Reads admin token from localStorage key "admin_token".
  */
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+const API_BASE: string =
+  (import.meta as any).env?.VITE_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
 
 function adminToken(): string {
   return localStorage.getItem("admin_token") ?? "";
@@ -220,6 +221,19 @@ export async function rerunWithCorrections(jobId: string): Promise<RerunResult> 
   return handleResponse(res);
 }
 
+export async function overrideDecision(
+  jobId: string,
+  decision: "ADMIN_APPROVED" | "ADMIN_REJECTED" | "AUTO_APPROVED" | "ESCALATE_TO_HUMAN",
+  notes?: string
+): Promise<{ status: string; decision: string; job_id: string }> {
+  const res = await fetch(`${API_BASE}/admin/jobs/${jobId}/decision`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify({ decision, notes }),
+  });
+  return handleResponse(res);
+}
+
 export async function listCorrections(): Promise<{ corrections: unknown[]; total: number }> {
   const res = await fetch(`${API_BASE}/admin/corrections`, { headers: authHeaders() });
   return handleResponse(res);
@@ -302,4 +316,104 @@ export async function saveReasoningComments(
 export async function getReasoningComments(jobId: string): Promise<{ comments: ReasoningComment[]; total: number }> {
   const res = await fetch(`${API_BASE}/admin/jobs/${jobId}/reasoning_comments`, { headers: authHeaders() });
   return handleResponse(res);
+}
+
+// ── System stats ──────────────────────────────────────────────────────────────
+
+export interface AdminStats {
+  users: { total: number; active: number };
+  claims: { total: number };
+  jobs: {
+    total: number;
+    by_status: Record<string, number>;
+    complete: number;
+    this_week: number;
+    last_week: number;
+  };
+  approvals: { auto_approved: number; escalated: number; rate_pct: number };
+  corrections: {
+    total: number;
+    coverage_pct: number;
+    type_breakdown: Record<string, number>;
+    reasoning_comments: number;
+  };
+  costs: { total_min: number; total_max: number; avg_min: number; avg_max: number };
+  recent_jobs: Array<{
+    job_id: string;
+    status: string;
+    claim_id: string | null;
+    approval_decision: string | null;
+    total_min: number | null;
+    total_max: number | null;
+    corrected: boolean;
+    created_at: string | null;
+  }>;
+}
+
+export async function getAdminStats(): Promise<AdminStats> {
+  const res = await fetch(`${API_BASE}/admin/stats`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+// ── User management ───────────────────────────────────────────────────────────
+
+export interface UserSummary {
+  id: string;
+  name: string;
+  phone: string;
+  created_at: string;
+  claim_count: number;
+  vehicle_count: number;
+  total_min: number;
+  total_max: number;
+}
+
+export interface UserDetail {
+  id: string;
+  name: string;
+  phone: string;
+  created_at: string;
+  claims: Array<{
+    client_id: string;
+    created_at: string;
+    status: string | null;
+    vehicle: string | null;
+    total_min: number | null;
+    total_max: number | null;
+    approval: string | null;
+    findings_count: number;
+  }>;
+  vehicles: Array<{
+    client_id: string;
+    created_at: string;
+    make: string | null;
+    model: string | null;
+    year: string | null;
+    license: string | null;
+  }>;
+  jobs: Array<{
+    job_id: string;
+    status: string;
+    claim_id: string | null;
+    approval_decision: string | null;
+    total_min: number | null;
+    total_max: number | null;
+    corrected: boolean;
+    created_at: string | null;
+    completed_at: string | null;
+  }>;
+}
+
+export async function listAdminUsers(): Promise<{ users: UserSummary[]; total: number }> {
+  const res = await fetch(`${API_BASE}/admin/users`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+export async function getAdminUser(userId: string): Promise<UserDetail> {
+  const res = await fetch(`${API_BASE}/admin/users/${userId}`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+export function getReasoningExportUrl(): string {
+  return `${API_BASE}/admin/reasoning_comments/export?token=${encodeURIComponent(adminToken())}`;
 }

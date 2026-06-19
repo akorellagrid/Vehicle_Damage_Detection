@@ -31,12 +31,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
+from sqlalchemy import func
+
 from ..auth import hash_password, new_token, verify_password
 from ..auth_admin import current_admin
 from ..db import get_db
 from ..models import (
     AdminCorrection, AdminReasoningComment, AdminSession, AdminUsers,
-    AssessmentJob, ClaimImage,
+    AssessmentJob, Claim, ClaimImage, User, Vehicle,
 )
 
 logger = logging.getLogger(__name__)
@@ -467,17 +469,108 @@ def save_admin_correction(
 
 # ── Re-run pipeline with corrections ────────────────────────────────────────────
 
+def _apply_corrections_for_sync(
+    raw_dets: list[dict],
+    correction_data: dict,
+) -> list[dict]:
+    """
+    Apply saved admin corrections to the raw AI detection list and return the
+    final corrected list that should be pushed to the user dashboard.
+
+    Type 1  → keep detection as-is
+    Type 2  → replace bbox only; keep original damage/part/severity; keep original cost
+    Type 3  → keep bbox; replace damage/part/severity; re-lookup cost
+    Type 4  with null corrected_bbox → DELETED (skip)
+    Type 4  with non-null corrected_bbox → replace both bbox AND class; re-lookup cost
+    Type 5  (negative detection_index) → human-added detection; re-lookup cost
+    """
+    from models.vlm_reasoning.cost_db import lookup_cost as _lc
+
+    corrections = correction_data.get("corrections", [])
+    # Positive indices map to AI detections; negative are human-added.
+    ai_corr: dict[int, dict] = {
+        c["detection_index"]: c
+        for c in corrections
+        if isinstance(c.get("detection_index"), int) and c["detection_index"] >= 0
+    }
+
+    out: list[dict] = []
+    for det in raw_dets:
+        idx = det.get("index", 0)
+        c   = ai_corr.get(idx)
+
+        if c is None:
+            # No admin correction recorded → keep as-is
+            out.append(det)
+            continue
+
+        ct = c.get("correction_type", 1)
+
+        if ct == 1:
+            out.append(det)
+
+        elif ct == 4 and not c.get("corrected_bbox"):
+            # Explicitly deleted by the admin — omit from the user view
+            pass
+
+        else:
+            # Types 2, 3, 4-with-correction: apply whatever was overridden
+            nd = dict(det)
+            if c.get("corrected_bbox"):
+                nd["bbox"] = c["corrected_bbox"]
+            if c.get("corrected_damage"):
+                nd["damage"] = c["corrected_damage"]
+            if c.get("corrected_part"):
+                nd["part"] = c["corrected_part"]
+            if c.get("corrected_severity"):
+                nd["severity"] = c["corrected_severity"]
+            # Re-price whenever the damage/part label changed
+            if ct in (3, 4):
+                nd["cost_min"], nd["cost_max"] = _lc(nd["damage"], nd["part"])
+            out.append(nd)
+
+    # Human-added detections (type 5 with negative index)
+    for c in corrections:
+        if isinstance(c.get("detection_index"), int) and c["detection_index"] < 0 and c.get("correction_type") == 5:
+            damage   = c.get("corrected_damage")   or "dent"
+            part     = c.get("corrected_part")      or "front_bumper"
+            severity = c.get("corrected_severity")  or "moderate"
+            cmin, cmax = _lc(damage, part)
+            out.append({
+                "index":      len(out) + 1,
+                "bbox":       c.get("corrected_bbox") or [0, 0, 100, 100],
+                "damage":     damage,
+                "part":       part,
+                "severity":   severity,
+                "confidence": 1.0,
+                "source":     "human",
+                "cost_min":   cmin,
+                "cost_max":   cmax,
+                "needs_review": False,
+            })
+
+    return out
+
+
 def _resolve_corrected_items(correction_data: dict) -> list[dict]:
     """
     Flatten a saved AdminCorrection record into a list of confirmed detections
-    ({bbox, damage_type, part, severity}) to seed the VLM re-run with. Per
-    correction type: T1 keeps the original as-is; T2/T3/T4 apply whichever of
-    bbox/classification the admin overrode, falling back to the original for
-    the rest; T5 (missed/admin-drawn) has no original — uses the corrected
-    fields directly.
+    ({bbox, damage_type, part, severity}) to seed the VLM re-run with.
+
+    Correction types:
+      T1 — confirmed as-is → include original
+      T2 — bbox edited     → include with new bbox
+      T3 — class edited    → include with new class
+      T4 — deleted         → SKIP (no corrected_bbox) OR keep with moved bbox
+      T5 — human-added     → include from corrected fields
     """
     items = []
     for c in correction_data.get("corrections", []):
+        ctype = c.get("correction_type")
+        # T4 deletion (no replacement bbox) → admin removed this detection; don't seed it
+        if ctype == 4 and not c.get("corrected_bbox"):
+            continue
+
         original = c.get("original") or {}
         bbox = c.get("corrected_bbox") or original.get("bbox")
         damage = c.get("corrected_damage") or original.get("damage")
@@ -659,6 +752,284 @@ def get_reasoning_comments(
     }
 
 
+class DecisionOverrideIn(BaseModel):
+    decision: str           # ADMIN_APPROVED or ADMIN_REJECTED
+    notes: str | None = None
+
+
+@router.patch("/jobs/{job_id}/decision")
+def override_decision(
+    job_id: str,
+    body: DecisionOverrideIn,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """
+    Admin manually overrides the AI's approval decision for a job.
+    Accepted values: ADMIN_APPROVED, ADMIN_REJECTED.
+    Updates the job row, the embedded report, and the linked claim so the
+    user dashboard reflects the decision immediately without a re-run.
+    """
+    ALLOWED = {"ADMIN_APPROVED", "ADMIN_REJECTED", "AUTO_APPROVED", "ESCALATE_TO_HUMAN"}
+    if body.decision not in ALLOWED:
+        raise HTTPException(status_code=400, detail=f"Invalid decision. Must be one of: {', '.join(ALLOWED)}")
+
+    job = db.get(AssessmentJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    job.approval_decision = body.decision
+
+    if job.report:
+        patched = dict(job.report)
+        patched["approval_decision"] = body.decision
+        job.report = patched
+
+    if job.claim_id:
+        claim = db.query(Claim).filter(Claim.client_id == job.claim_id).first()
+        if claim:
+            approved_decisions = {"AUTO_APPROVED", "ADMIN_APPROVED"}
+            status = "auto-approved" if body.decision in approved_decisions else "pending-review"
+            existing = dict(claim.data or {})
+            existing.update({
+                "approval": body.decision,
+                "status": status,
+                "humanRevised": True,
+                "adminRevisionAt": datetime.now(timezone.utc).isoformat(),
+                "adminDecision": body.decision,
+                "adminNotes": body.notes,
+                "reviewedBy": admin.name,
+            })
+            claim.data = existing
+
+    db.commit()
+    logger.info(f"Decision override: job={job_id} decision={body.decision} admin={admin.name}")
+    return {"status": "updated", "decision": body.decision, "job_id": job_id}
+
+
+@router.post("/jobs/{job_id}/sync-claim")
+def sync_claim_from_job(
+    job_id: str,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """
+    Upsert the linked user claim from this job's report so the user dashboard
+    reflects the latest detections and cost after admin review.
+
+    Resolution order for finding/creating the claim:
+      1. Exact match: claims.client_id == job.claim_id
+      2. VehicleId match: claims.data->>'vehicleId' == job.vehicle_id (JSONB)
+      3. Not found → CREATE the claim (user resolved via vehicles table)
+         Thumbnail is built from claim_images using PIL (downscaled JPEG).
+    """
+    import base64
+    import io as _io
+
+    job = db.get(AssessmentJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if not job.report:
+        raise HTTPException(status_code=400, detail="Job has no completed report yet — wait for the pipeline to finish.")
+
+    report    = job.report
+    now_iso   = datetime.now(timezone.utc).isoformat()
+
+    # ── build transformed report fields ─────────────────────────────────────
+
+    def pretty(s: str) -> str:
+        return " ".join(w.capitalize() for w in s.replace("_", " ").split())
+
+    raw_dets = list(report.get("detections_with_bbox") or [])
+    raw_map  = report.get("damage_part_map") or []
+
+    # ── Apply saved admin corrections (deleted bboxes removed, class edits
+    #    applied, human-drawn boxes added, costs re-looked up). ──────────────
+    correction_rec = (
+        db.query(AdminCorrection)
+        .filter(AdminCorrection.job_id == job_id)
+        .order_by(AdminCorrection.created_at.desc())
+        .first()
+    )
+    if correction_rec and correction_rec.correction_data:
+        raw_dets = _apply_corrections_for_sync(raw_dets, correction_rec.correction_data)
+        # Rebuild damage_part_map from corrected detections
+        raw_map = [
+            {
+                "part":     d.get("part", ""),
+                "damage":   d.get("damage", ""),
+                "severity": d.get("severity", "moderate"),
+                "cost_min": d.get("cost_min", 0),
+                "cost_max": d.get("cost_max", 0),
+            }
+            for d in raw_dets
+        ]
+
+    detections = [
+        {
+            "index":      d.get("index", i),
+            "bbox":       d.get("bbox", [0, 0, 100, 100]),
+            "damage":     d.get("damage", ""),
+            "part":       d.get("part", ""),
+            "severity":   d.get("severity", ""),
+            "confidence": d.get("confidence", 0),
+        }
+        for i, d in enumerate(raw_dets)
+    ]
+    findings = [
+        {
+            "area":       pretty(e.get("part", "")),
+            "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
+            "severity":   e.get("severity", "moderate").capitalize(),
+            "confidence": 85,
+            "costMin":    e.get("cost_min", 0),
+            "costMax":    e.get("cost_max", 0),
+        }
+        for e in raw_map
+    ]
+
+    # Prefer the live approval_decision on the job row (may have been overridden
+    # by /decision); fall back to the value embedded in the report JSON.
+    approval = job.approval_decision or report.get("approval_decision", "")
+    approved_set = {"AUTO_APPROVED", "ADMIN_APPROVED"}
+    claim_status = "auto-approved" if approval in approved_set else "pending-review"
+
+    # Totals come from the corrected detection list, not the original report
+    corrected_total_min = sum(d.get("cost_min", 0) for d in raw_dets)
+    corrected_total_max = sum(d.get("cost_max", 0) for d in raw_dets)
+
+    report_patch = {
+        "detections":     detections,
+        "findings":       findings,
+        "totalMin":       corrected_total_min or report.get("total_min", 0),
+        "totalMax":       corrected_total_max or report.get("total_max", 0),
+        "approval":       approval,
+        "status":         claim_status,
+        "humanRevised":   True,
+        "adminRevisionAt": now_iso,
+        "revisionJobId":  job_id,
+        "reviewedBy":     admin.name,
+    }
+
+    # ── locate existing claim ────────────────────────────────────────────────
+
+    claim   : Claim | None = None
+    user_id : str  | None = None
+
+    # 1. Exact client_id match — only update the claim this job is directly linked to.
+    #    Intentionally NOT doing a vehicleId JSONB match: a vehicle can have multiple
+    #    claims over time and we must never overwrite an older claim's thumbnail/data
+    #    with a different job's results.
+    if job.claim_id:
+        claim = db.query(Claim).filter(Claim.client_id == job.claim_id).first()
+        if claim:
+            user_id = claim.user_id
+
+    # 2. resolve user from vehicles table (needed when creating a new claim row)
+    if user_id is None and job.vehicle_id:
+        veh = db.query(Vehicle).filter(Vehicle.client_id == job.vehicle_id).first()
+        if veh:
+            user_id = veh.user_id
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Cannot determine the claim owner. "
+                f"Vehicle '{job.vehicle_id}' not found in the database. "
+                "Ask the user to open the app once so their vehicle is registered."
+            ),
+        )
+
+    # ── update existing claim ────────────────────────────────────────────────
+
+    if claim is not None:
+        merged = dict(claim.data or {})
+        merged.update(report_patch)
+        claim.data = merged
+        db.commit()
+        logger.info(f"Synced job {job_id} → existing claim {claim.client_id} (user {user_id}) by {admin.name}")
+        return {
+            "status":            "synced",
+            "claim_id":          claim.client_id,
+            "detections_synced": len(detections),
+            "findings_synced":   len(findings),
+            "action":            "updated",
+        }
+
+    # ── create new claim from job data ───────────────────────────────────────
+
+    # thumbnail: encode original image from claim_images with PIL
+    thumbnail = ""
+    img_w, img_h = 0, 0
+    img_rec = (
+        db.query(ClaimImage)
+        .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == "original")
+        .first()
+    )
+    if img_rec:
+        try:
+            from PIL import Image as _PIL_Image
+            pil = _PIL_Image.open(_io.BytesIO(img_rec.data))
+            img_w, img_h = pil.size
+            # downscale to max 800 px wide for thumbnail
+            if img_w > 800:
+                ratio = 800 / img_w
+                pil = pil.resize((800, int(img_h * ratio)), _PIL_Image.LANCZOS)
+            buf = _io.BytesIO()
+            pil.convert("RGB").save(buf, format="JPEG", quality=78)
+            thumbnail = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        except Exception as exc:
+            logger.warning(f"Thumbnail creation failed ({exc}); storing raw base64")
+            thumbnail = f"data:{img_rec.mime_type};base64," + base64.b64encode(img_rec.data).decode()
+
+    # vehicle label
+    veh_obj = db.query(Vehicle).filter(Vehicle.client_id == job.vehicle_id).first()
+    if veh_obj:
+        vd = veh_obj.data or {}
+        vehicle_label = f"{vd.get('year','')} {vd.get('make','')} {vd.get('model','')}".strip() or "Unknown Vehicle"
+    else:
+        vehicle_label = "Unknown Vehicle"
+
+    client_id = job.claim_id or f"CLM-{uuid.uuid4().hex[:4].upper()}"
+
+    new_claim_data: dict = {
+        "id":         client_id,
+        "createdAt":  (job.created_at.isoformat() if job.created_at else now_iso),
+        "vehicle":    vehicle_label,
+        "vehicleId":  job.vehicle_id or "",
+        "thumbnail":  thumbnail,
+        "imgW":       img_w,
+        "imgH":       img_h,
+        **report_patch,
+    }
+
+    # guard against duplicate key on a race condition
+    existing_row = db.query(Claim).filter(
+        Claim.client_id == client_id, Claim.user_id == user_id
+    ).first()
+
+    if existing_row:
+        merged2 = dict(existing_row.data or {})
+        merged2.update(report_patch)
+        existing_row.data = merged2
+        db.commit()
+        action = "updated"
+    else:
+        db.add(Claim(client_id=client_id, user_id=user_id, data=new_claim_data))
+        db.commit()
+        action = "created"
+
+    logger.info(f"Sync {action} claim {client_id} for user {user_id} from job {job_id} by {admin.name}")
+    return {
+        "status":            action,
+        "claim_id":          client_id,
+        "detections_synced": len(detections),
+        "findings_synced":   len(findings),
+        "action":            action,
+    }
+
+
 # ── Corrections listing / export ───────────────────────────────────────────────
 
 @router.get("/corrections")
@@ -727,6 +1098,227 @@ def export_reasoning_comments(
         media_type="application/x-ndjson",
         headers={"Content-Disposition": 'attachment; filename="admin_reasoning_comments.jsonl"'},
     )
+
+
+# ── System-wide stats ─────────────────────────────────────────────────────────
+
+@router.get("/stats")
+def get_admin_stats(
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """Return aggregate system stats for the admin overview dashboard."""
+    from datetime import timedelta
+
+    total_users   = db.query(User).count()
+    active_users  = db.query(func.count(func.distinct(Claim.user_id))).scalar() or 0
+    total_claims  = db.query(Claim).count()
+
+    job_counts_raw = db.query(AssessmentJob.status, func.count()).group_by(AssessmentJob.status).all()
+    job_counts = dict(job_counts_raw)
+    total_jobs = sum(job_counts.values())
+    complete_jobs = job_counts.get("complete", 0)
+
+    approval_raw = (
+        db.query(AssessmentJob.approval_decision, func.count())
+        .filter(AssessmentJob.approval_decision.isnot(None))
+        .group_by(AssessmentJob.approval_decision)
+        .all()
+    )
+    approval_counts = dict(approval_raw)
+    auto_approved = approval_counts.get("AUTO_APPROVED", 0)
+    escalated = approval_counts.get("ESCALATE_TO_HUMAN", 0)
+    approval_total = auto_approved + escalated
+
+    total_corrections = db.query(AdminCorrection).count()
+    corrected_ids = {r.job_id for r in db.query(AdminCorrection.job_id).distinct().all()}
+    correction_coverage = round(len(corrected_ids) / complete_jobs * 100, 1) if complete_jobs else 0
+
+    cost_rows = (
+        db.query(AssessmentJob.total_min, AssessmentJob.total_max)
+        .filter(AssessmentJob.status == "complete", AssessmentJob.total_min.isnot(None))
+        .all()
+    )
+    total_cost_min = sum(r.total_min for r in cost_rows if r.total_min)
+    total_cost_max = sum(r.total_max for r in cost_rows if r.total_max)
+    avg_cost_min = round(total_cost_min / len(cost_rows)) if cost_rows else 0
+    avg_cost_max = round(total_cost_max / len(cost_rows)) if cost_rows else 0
+
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    two_weeks_ago = now - timedelta(days=14)
+    jobs_this_week = db.query(AssessmentJob).filter(AssessmentJob.created_at >= week_ago).count()
+    jobs_last_week = db.query(AssessmentJob).filter(
+        AssessmentJob.created_at >= two_weeks_ago,
+        AssessmentJob.created_at < week_ago,
+    ).count()
+
+    total_reasoning_comments = db.query(AdminReasoningComment).count()
+
+    # Correction type breakdown across all corrections
+    type_breakdown = {"no_error": 0, "wrong_bbox_only": 0, "wrong_cls_only": 0, "wrong_both": 0, "not_detected": 0}
+    for corr in db.query(AdminCorrection).all():
+        s = (corr.correction_data or {}).get("summary", {})
+        for k in type_breakdown:
+            type_breakdown[k] += s.get(k, 0)
+
+    # Recent 10 jobs
+    recent_jobs = (
+        db.query(AssessmentJob)
+        .order_by(AssessmentJob.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    corrected_set = {r.job_id for r in db.query(AdminCorrection.job_id).distinct().all()}
+    recent_rows = [
+        {
+            "job_id": j.job_id,
+            "status": j.status,
+            "claim_id": j.claim_id,
+            "approval_decision": j.approval_decision,
+            "total_min": j.total_min,
+            "total_max": j.total_max,
+            "corrected": j.job_id in corrected_set,
+            "created_at": j.created_at.isoformat() if j.created_at else None,
+        }
+        for j in recent_jobs
+    ]
+
+    return {
+        "users": {"total": total_users, "active": active_users},
+        "claims": {"total": total_claims},
+        "jobs": {
+            "total": total_jobs,
+            "by_status": job_counts,
+            "complete": complete_jobs,
+            "this_week": jobs_this_week,
+            "last_week": jobs_last_week,
+        },
+        "approvals": {
+            "auto_approved": auto_approved,
+            "escalated": escalated,
+            "rate_pct": round(auto_approved / approval_total * 100, 1) if approval_total else 0,
+        },
+        "corrections": {
+            "total": total_corrections,
+            "coverage_pct": correction_coverage,
+            "type_breakdown": type_breakdown,
+            "reasoning_comments": total_reasoning_comments,
+        },
+        "costs": {
+            "total_min": total_cost_min,
+            "total_max": total_cost_max,
+            "avg_min": avg_cost_min,
+            "avg_max": avg_cost_max,
+        },
+        "recent_jobs": recent_rows,
+    }
+
+
+# ── User management ────────────────────────────────────────────────────────────
+
+@router.get("/users")
+def list_admin_users(
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """List all registered users with their claim/vehicle counts and cost exposure."""
+    users = db.query(User).order_by(User.created_at.desc()).all()
+    rows = []
+    for u in users:
+        claims = db.query(Claim).filter(Claim.user_id == u.id).all()
+        vehicle_count = db.query(Vehicle).filter(Vehicle.user_id == u.id).count()
+        total_min = 0
+        total_max = 0
+        for c in claims:
+            d = c.data or {}
+            total_min += d.get("totalMin", 0) or 0
+            total_max += d.get("totalMax", 0) or 0
+        rows.append({
+            "id": u.id,
+            "name": u.name,
+            "phone": u.phone,
+            "created_at": u.created_at.isoformat(),
+            "claim_count": len(claims),
+            "vehicle_count": vehicle_count,
+            "total_min": total_min,
+            "total_max": total_max,
+        })
+    return {"users": rows, "total": len(rows)}
+
+
+@router.get("/users/{user_id}")
+def get_admin_user(
+    user_id: str,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """Return full detail for one user: profile + claims + vehicles + linked jobs."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    claims = db.query(Claim).filter(Claim.user_id == user_id).order_by(Claim.created_at.desc()).all()
+    vehicles = db.query(Vehicle).filter(Vehicle.user_id == user_id).order_by(Vehicle.created_at.desc()).all()
+
+    claim_ids = [c.client_id for c in claims]
+    jobs: list[AssessmentJob] = []
+    if claim_ids:
+        jobs = (
+            db.query(AssessmentJob)
+            .filter(AssessmentJob.claim_id.in_(claim_ids))
+            .order_by(AssessmentJob.created_at.desc())
+            .all()
+        )
+
+    corrected_ids = {r.job_id for r in db.query(AdminCorrection.job_id).filter(
+        AdminCorrection.job_id.in_([j.job_id for j in jobs])
+    ).distinct().all()} if jobs else set()
+
+    return {
+        "id": user.id,
+        "name": user.name,
+        "phone": user.phone,
+        "created_at": user.created_at.isoformat(),
+        "claims": [
+            {
+                "client_id": c.client_id,
+                "created_at": c.created_at.isoformat(),
+                "status": (c.data or {}).get("status"),
+                "vehicle": (c.data or {}).get("vehicle"),
+                "total_min": (c.data or {}).get("totalMin"),
+                "total_max": (c.data or {}).get("totalMax"),
+                "approval": (c.data or {}).get("approval"),
+                "findings_count": len((c.data or {}).get("findings", [])),
+            }
+            for c in claims
+        ],
+        "vehicles": [
+            {
+                "client_id": v.client_id,
+                "created_at": v.created_at.isoformat(),
+                "make": (v.data or {}).get("make"),
+                "model": (v.data or {}).get("model"),
+                "year": (v.data or {}).get("year"),
+                "license": (v.data or {}).get("licensePlate"),
+            }
+            for v in vehicles
+        ],
+        "jobs": [
+            {
+                "job_id": j.job_id,
+                "status": j.status,
+                "claim_id": j.claim_id,
+                "approval_decision": j.approval_decision,
+                "total_min": j.total_min,
+                "total_max": j.total_max,
+                "corrected": j.job_id in corrected_ids,
+                "created_at": j.created_at.isoformat() if j.created_at else None,
+                "completed_at": j.completed_at.isoformat() if j.completed_at else None,
+            }
+            for j in jobs
+        ],
+    }
 
 
 # ── Helper ─────────────────────────────────────────────────────────────────────

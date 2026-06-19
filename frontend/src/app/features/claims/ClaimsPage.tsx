@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap } from "lucide-react";
+import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
 import { AnnotatedImage } from "../inspections/AnnotatedImage";
 import { formatCostRange } from "../../lib/api";
 import {
@@ -130,12 +130,34 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           <ArrowLeft size={14} /> All claims
         </button>
 
-        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid rgba(0,0,0,0.06)", padding: "28px" }}>
+        {selected.humanRevised && (
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px", padding: "12px 16px" }}>
+            <ShieldCheck size={18} color="#16a34a" />
+            <div>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#15803d" }}>Assessment Updated By Human Adjuster</div>
+              <div style={{ fontSize: "11px", color: "#16a34a", marginTop: "2px" }}>
+                Detections and cost estimates have been reviewed and corrected by a licensed adjuster.
+                {selected.adminRevisionAt && (
+                  <span style={{ marginLeft: "8px", opacity: 0.8 }}>
+                    · Updated {new Date(selected.adminRevisionAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ background: "#ffffff", borderRadius: "12px", border: selected.humanRevised ? "1px solid #bbf7d0" : "1px solid rgba(0,0,0,0.06)", padding: "28px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
                 <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#0a0a0a" }}>{selected.id}</h2>
                 <StatusBadge status={selected.status} />
+                {selected.humanRevised && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 700, background: "#d1fae5", color: "#065f46", padding: "3px 8px", borderRadius: "20px" }}>
+                    <ShieldCheck size={10} /> Adjuster Verified
+                  </span>
+                )}
               </div>
               <p style={{ fontSize: "12px", color: "#888882" }}>{selected.vehicle} · {fmtDate(selected.createdAt)}</p>
             </div>
@@ -148,7 +170,24 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: selected.detections.length ? "1.6fr 1fr" : "1fr", gap: "20px", alignItems: "start" }}>
-            <AnnotatedImage src={selected.thumbnail} detections={selected.detections} naturalSize={{ w: selected.imgW, h: selected.imgH }} />
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <AnnotatedImage src={selected.thumbnail} detections={selected.detections} naturalSize={{ w: selected.imgW, h: selected.imgH }} />
+              {/* Detection legend: number badge ↔ damage label, matches boxes on image */}
+              {selected.detections.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {selected.detections.map((d, i) => {
+                    const COLORS: Record<string, string> = { dent: "#dd8a37", scratch: "#759e1d", crack: "#1775ba", glass_shatter: "#7e53d4", lamp_broken: "#305ad8", tire_flat: "#808788" };
+                    const color = COLORS[d.damage] ?? "#ef4444";
+                    return (
+                      <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 600, color: "#444440", background: "#f5f5f0", border: "1px solid rgba(0,0,0,0.07)", borderRadius: "5px", padding: "2px 7px 2px 3px" }}>
+                        <span style={{ background: color, color: "#fff", fontWeight: 800, fontSize: "10px", borderRadius: "3px", padding: "1px 4px", fontFamily: "monospace" }}>{i + 1}</span>
+                        {d.damage.replace(/_/g, " ")} · {d.part.replace(/_/g, " ")}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -160,6 +199,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                 selected.findings.map((f, i) => (
                   <div key={i} style={{ padding: "10px 12px", background: "#fafafa", borderRadius: "10px", border: "1px solid rgba(0,0,0,0.05)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
+                      <span style={{ background: "#0a0a0a", color: "#fff", fontSize: "10px", fontWeight: 800, borderRadius: "4px", padding: "1px 5px", fontFamily: "monospace", flexShrink: 0 }}>{i + 1}</span>
                       <span style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{f.area}</span>
                       <span style={{ fontSize: "9px", fontWeight: 700, color: f.severity === "Severe" ? "#b91c1c" : f.severity === "Moderate" ? "#c2410c" : "#854d0e", background: f.severity === "Severe" ? "#fee2e2" : f.severity === "Moderate" ? "#fff7ed" : "#fef9c3", padding: "1px 6px", borderRadius: "4px" }}>
                         {f.severity.toUpperCase()}
@@ -303,7 +343,14 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                       onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                     >
                       <td style={{ padding: "14px 20px" }}>
-                        <span style={{ fontSize: "13px", fontWeight: 700, color: "#2563eb" }}>{c.id}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span style={{ fontSize: "13px", fontWeight: 700, color: "#2563eb" }}>{c.id}</span>
+                          {c.humanRevised && (
+                            <span title="Reviewed by human adjuster" style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "9px", fontWeight: 700, background: "#d1fae5", color: "#065f46", padding: "2px 6px", borderRadius: "20px", whiteSpace: "nowrap" }}>
+                              <ShieldCheck size={9} /> Verified
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td style={{ padding: "14px 20px", fontSize: "13px", color: "#0a0a0a", whiteSpace: "nowrap" }}>{c.vehicle}</td>
                       <td style={{ padding: "14px 20px" }}><StatusBadge status={c.status} /></td>

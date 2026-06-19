@@ -57,16 +57,17 @@ export function AnnotatedImage({ src, detections, hideLabels, naturalSize }: Ann
           const [x1, y1, x2, y2] = d.bbox;
           if (x2 <= x1 || y2 <= y1) return null;
 
-          const left = (x1 / nat.w) * 100;
-          const top = (y1 / nat.h) * 100;
-          const width = ((x2 - x1) / nat.w) * 100;
+          const left   = (x1 / nat.w) * 100;
+          const top    = (y1 / nat.h) * 100;
+          const width  = ((x2 - x1) / nat.w) * 100;
           const height = ((y2 - y1) / nat.h) * 100;
-          const color = CLASS_COLORS[d.damage] ?? DEFAULT_COLOR;
-          const labelAbove = top > 7; // flip label inside the box if near the top edge
+          const color  = CLASS_COLORS[d.damage] ?? DEFAULT_COLOR;
+          const num    = i + 1;
 
           return (
             <div
               key={i}
+              title={`${num}. ${d.damage.replace(/_/g, " ")}${d.confidence > 0 ? ` · ${Math.round(d.confidence * 100)}%` : ""}`}
               style={{
                 position: "absolute",
                 left: `${left}%`,
@@ -80,25 +81,28 @@ export function AnnotatedImage({ src, detections, hideLabels, naturalSize }: Ann
               }}
             >
               {!hideLabels && (
+                /* Numbered badge — fixed size, never overlaps adjacent boxes */
                 <span
                   style={{
                     position: "absolute",
+                    top: top > 6 ? "auto" : "2px",
+                    bottom: top > 6 ? "100%" : "auto",
                     left: "-2px",
-                    [labelAbove ? "bottom" : "top"]: "100%",
-                    ...(labelAbove ? { marginBottom: "2px" } : { marginTop: "2px" }),
+                    marginBottom: top > 6 ? "3px" : 0,
                     background: color,
                     color: "#ffffff",
                     fontSize: "10px",
-                    fontWeight: 700,
-                    lineHeight: 1.4,
-                    padding: "2px 6px",
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    padding: "3px 5px",
                     borderRadius: "4px",
+                    fontFamily: "ui-monospace, monospace",
                     whiteSpace: "nowrap",
-                    fontFamily: "'Inter', system-ui, sans-serif",
+                    pointerEvents: "none",
+                    userSelect: "none",
                   }}
                 >
-                  {d.index}. {d.damage.replace(/_/g, " ")}
-                  {d.confidence > 0 ? ` · ${Math.round(d.confidence * 100)}%` : ""}
+                  {num}
                 </span>
               )}
             </div>

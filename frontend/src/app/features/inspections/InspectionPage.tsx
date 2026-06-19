@@ -180,6 +180,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       setProgress((p) => (p < 90 ? p + Math.random() * 6 : p));
     }, 1200);
 
+    // Generate the claim ID now so the pipeline job and the saved claim share the same ID.
+    // Using newClaimId() (CLM-XXXX) instead of CLM-V{vehicleId} so the admin sync's
+    // exact client_id lookup always resolves to the correct claim row.
+    const thisClaimId = newClaimId();
+
     // Captured locally too (state updates aren't readable synchronously below).
     let capturedMaskUrl = "";
     let capturedMergedUrl = "";
@@ -187,7 +192,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     try {
       const raw = await assessDamage(file, {
         vehicleId: selectedVehicle?.id,
-        claimId: selectedVehicle?.id ? `CLM-${selectedVehicle.id}` : undefined,
+        claimId: thisClaimId,
         // Capture the job id so we can fetch the backend-rendered overlays.
         onJobStart: (jobId) => {
           capturedMaskUrl = jobMaskedImageUrl(jobId);
@@ -220,7 +225,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             ])
           : [null, null];
         saveClaim({
-          id: newClaimId(),
+          id: thisClaimId,
           createdAt: new Date().toISOString(),
           vehicle: selectedVehicle
             ? `${selectedVehicle.year} ${selectedVehicle.make} ${selectedVehicle.model}`
