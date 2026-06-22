@@ -31,6 +31,7 @@ Queries
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -260,11 +261,14 @@ class ClaimAssessmentWorkflow:
         # ── ESCALATE_TO_HUMAN: durable 24h × 3 timer ladder ──────────────────
         self._status = "pending_review"
         for attempt in range(1, 4):
-            reviewed = await workflow.wait_condition(
-                lambda: self._review_decision is not None,
-                timeout=timedelta(hours=24),
-            )
-            if reviewed:
+            try:
+                await workflow.wait_condition(
+                    lambda: self._review_decision is not None,
+                    timeout=timedelta(hours=24),
+                )
+            except asyncio.TimeoutError:
+                pass
+            else:
                 break
             if attempt < 3:
                 await workflow.execute_activity(
@@ -300,6 +304,7 @@ class ClaimAssessmentWorkflow:
         self._status = "complete"
         report_with_decision = {
             **(self._report or {}),
+            "approval_decision": self._review_decision,
             "human_decision": self._review_decision,
         }
         await workflow.execute_activity(

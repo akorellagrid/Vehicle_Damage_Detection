@@ -464,6 +464,13 @@ def save_admin_correction(
     db.commit()
 
     logger.info(f"Admin correction saved: job={job_id} admin={admin.name} detections={len(body.corrections)}")
+
+    # Admin correction on an escalated job is the human review — resolve the
+    # workflow's durable HITL wait so it closes instead of sitting in pending_review.
+    if job_row.status == "pending_review":
+        from ..temporal.client import signal_human_review
+        signal_human_review(job_id, "HUMAN_APPROVED")
+
     return {"status": "saved", "job_id": job_id, "summary": correction_record["summary"]}
 
 
@@ -804,6 +811,13 @@ def override_decision(
 
     db.commit()
     logger.info(f"Decision override: job={job_id} decision={body.decision} admin={admin.name}")
+
+    # A terminal override on an escalated job is the human review — resolve the
+    # workflow's durable HITL wait so it closes instead of sitting in pending_review.
+    if job.status == "pending_review" and body.decision != "ESCALATE_TO_HUMAN":
+        from ..temporal.client import signal_human_review
+        signal_human_review(job_id, body.decision)
+
     return {"status": "updated", "decision": body.decision, "job_id": job_id}
 
 
