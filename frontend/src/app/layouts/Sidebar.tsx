@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import {
   LayoutDashboard,
   Car,
@@ -14,10 +14,12 @@ import {
   ClipboardCheck,
   ChevronUp,
   Check,
+  Zap,
 } from "lucide-react";
 import type { VehicleRegistration } from "../types/vehicle";
 import { initials, type AuthUser } from "../lib/authStore";
 import { getUnseenCount, subscribeClaims } from "../lib/claimsStore";
+import { getInspectionState, subscribeInspection } from "../lib/inspectionStore";
 
 interface NavItem {
   icon: React.ReactNode;
@@ -68,6 +70,10 @@ export function Sidebar({ currentPage, onNavigate, userVehicles, activeVehicle, 
     refresh();
     return subscribeClaims(refresh);
   }, []);
+
+  const [, forceUpdate] = useReducer((n) => n + 1, 0);
+  useEffect(() => subscribeInspection(forceUpdate), []);
+  const { analyzing, progress } = getInspectionState();
 
   return (
     <aside
@@ -139,6 +145,33 @@ export function Sidebar({ currentPage, onNavigate, userVehicles, activeVehicle, 
       >
         {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
       </button>
+
+      {/* AI analysis in-progress banner */}
+      {analyzing && (
+        <button
+          onClick={() => onNavigate("inspections")}
+          title="AI analysis running — click to view"
+          style={{
+            width: "100%", border: "none", cursor: "pointer", textAlign: "left",
+            background: "rgba(245,197,24,0.08)",
+            borderBottom: "1px solid rgba(245,197,24,0.15)",
+            padding: collapsed ? "10px 0" : "10px 14px",
+            display: "flex", alignItems: "center",
+            gap: collapsed ? 0 : "10px",
+            justifyContent: collapsed ? "center" : "flex-start",
+          }}
+        >
+          <div style={{ width: "26px", height: "26px", background: "var(--accent)", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, animation: "pulse 1.2s infinite" }}>
+            <Zap size={14} color="#0a0a0a" />
+          </div>
+          {!collapsed && (
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--accent)" }}>AI Analysing…</div>
+              <div style={{ fontSize: "10px", color: "#888882" }}>{Math.round(Math.min(progress, 99))}% — tap to view</div>
+            </div>
+          )}
+        </button>
+      )}
 
       {/* Section label */}
       {!collapsed && (

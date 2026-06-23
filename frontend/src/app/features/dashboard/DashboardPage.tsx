@@ -10,6 +10,7 @@ import {
   type Claim,
   type ClaimStatus,
 } from "../../lib/claimsStore";
+import { resetInspection } from "../../lib/inspectionStore";
 
 const statusColors: Record<VehicleStatus, { bg: string; text: string; dot: string }> = {
   active: { bg: "#d1fae5", text: "#065f46", dot: "#10b981" },
@@ -105,8 +106,8 @@ export function DashboardPage({ onNavigate, activeVehicle }: DashboardPageProps)
     <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
       {/* Vehicle banner */}
       <div style={{ background: "linear-gradient(135deg, rgb(10, 10, 10) 0%, rgb(26, 26, 26) 100%)", borderRadius: "16px", padding: "42px 48px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative", overflow: "hidden" }}>
-        <div style={{ position: "absolute", right: "32px", top: "-20px", width: "120px", height: "120px", background: "rgb(245, 197, 24)", borderRadius: "50%", opacity: 0.06 }} />
-        <div style={{ position: "absolute", right: "80px", bottom: "-30px", width: "80px", height: "80px", background: "rgb(245, 197, 24)", borderRadius: "50%", opacity: 0.08 }} />
+        <div style={{ position: "absolute", right: "32px", top: "-20px", width: "120px", height: "120px", background: "rgb(245, 197, 24)", borderRadius: "50%", opacity: 0.06, pointerEvents: "none" }} />
+        <div style={{ position: "absolute", right: "80px", bottom: "-30px", width: "80px", height: "80px", background: "rgb(245, 197, 24)", borderRadius: "50%", opacity: 0.08, pointerEvents: "none" }} />
         <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
           <div style={{ width: "56px", height: "56px", background: "var(--accent)", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px", fontWeight: 800, color: "#0a0a0a" }}>
             {activeVehicle.make.slice(0, 2).toUpperCase()}
@@ -135,7 +136,7 @@ export function DashboardPage({ onNavigate, activeVehicle }: DashboardPageProps)
           </div>
         </div>
         <button
-          onClick={() => onNavigate("inspections")}
+          onClick={() => { resetInspection(activeVehicle); onNavigate("inspections"); }}
           style={{ padding: "12px 24px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
         >
           Start Inspection
@@ -168,7 +169,7 @@ export function DashboardPage({ onNavigate, activeVehicle }: DashboardPageProps)
           <div style={{ padding: "40px 24px", textAlign: "center" }}>
             <p style={{ fontSize: "13px", color: "#888882", marginBottom: "14px" }}>No claims yet. Run an inspection to create one.</p>
             <button
-              onClick={() => onNavigate("inspections")}
+              onClick={() => { resetInspection(activeVehicle); onNavigate("inspections"); }}
               style={{ padding: "9px 18px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
             >
               Start Inspection

@@ -21,8 +21,10 @@ import { AdminJobsPage }          from "./AdminJobsPage";
 import { AdminUsersPage }         from "./AdminUsersPage";
 import { AdminCorrectionPage }    from "./AdminCorrectionPage";
 import { AdminClaimDetailPage }   from "./AdminClaimDetailPage";
+import { AdminAnalyticsPage }     from "./AdminAnalyticsPage";
+import { AdminExportPage }        from "./AdminExportPage";
 
-type AdminPage = "login" | "signup" | "overview" | "jobs" | "users" | "correction" | "claim-detail";
+type AdminPage = "login" | "signup" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export";
 
 export function AdminApp() {
   const [page,          setPage]          = useState<AdminPage>(() =>
@@ -112,6 +114,10 @@ export function AdminApp() {
         onSelectJob={(id) => handleSelectJob(id, "jobs")}
       />
     );
+  }
+
+  if (page === "export") {
+    return <AdminExportPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
   }
 
   // Default: overview

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle, CheckCircle, ClipboardList,
-  RefreshCw, Users, Wrench, FileText,
+  RefreshCw, Users, FileText,
 } from "lucide-react";
+import {
+  ResponsiveContainer, PieChart, Pie, Cell, Tooltip as RTooltip,
+  BarChart, Bar, XAxis, YAxis,
+} from "recharts";
 import { AdminSidebar } from "./AdminSidebar";
 import { getAdminStats, AdminStats } from "./adminApi";
 
@@ -166,38 +170,38 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                   label="Total Claims"
                   value={stats.claims?.total ?? "—"}
                   sub="All time across all users"
-                  icon={<FileText size={22} color="#fff" />}
-                  iconBg="#0a0a0a"
+                  icon={<FileText size={22} color="#0a0a0a" />}
+                  iconBg="var(--accent)"
                 />
                 <KpiCard
                   label="Assessment Jobs"
                   value={stats.jobs.complete}
                   sub={`${stats.jobs.total} total · ${stats.jobs.by_status["processing"] ?? 0} in progress`}
-                  icon={<ClipboardList size={22} color="#fff" />}
-                  iconBg="#6366f1"
+                  icon={<ClipboardList size={22} color="#0a0a0a" />}
+                  iconBg="var(--accent)"
                   onClick={() => onNavigate("jobs")}
                 />
                 <KpiCard
                   label="Auto-Approval Rate"
                   value={`${stats.approvals.rate_pct}%`}
                   sub={`${stats.approvals.auto_approved} approved · ${stats.approvals.escalated} escalated`}
-                  icon={<CheckCircle size={22} color="#fff" />}
-                  iconBg="#10b981"
+                  icon={<CheckCircle size={22} color="#0a0a0a" />}
+                  iconBg="var(--accent)"
                 />
               </div>
 
-              {/* ── Second row: breakdown + cost + corrections ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "24px" }}>
+              {/* ── Second row: job status breakdown + cost ── */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "24px" }}>
 
                 {/* Job status */}
                 <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-                    <ClipboardList size={15} color="#6366f1" /> Job Status
+                    <ClipboardList size={15} color="#0a0a0a" /> Job Status
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                    <HBar label="Complete"       value={stats.jobs.by_status["complete"]       ?? 0} total={stats.jobs.total} color="#10b981" />
-                    <HBar label="Processing"     value={stats.jobs.by_status["processing"]     ?? 0} total={stats.jobs.total} color="#6366f1" />
-                    <HBar label="Pending Review" value={stats.jobs.by_status["pending_review"] ?? 0} total={stats.jobs.total} color="#f59e0b" />
+                    <HBar label="Complete"       value={stats.jobs.by_status["complete"]       ?? 0} total={stats.jobs.total} color="#f5c518" />
+                    <HBar label="Processing"     value={stats.jobs.by_status["processing"]     ?? 0} total={stats.jobs.total} color="#0a0a0a" />
+                    <HBar label="Pending Review" value={stats.jobs.by_status["pending_review"] ?? 0} total={stats.jobs.total} color="#888882" />
                     <HBar label="Failed"         value={stats.jobs.by_status["failed"]         ?? 0} total={stats.jobs.total} color="#ef4444" />
                   </div>
                   <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "11px", color: "#aaaaaa" }}>
@@ -210,8 +214,8 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                   <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "18px" }}>₹ Cost Overview</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                     {[
-                      { label: "Avg per job (min)", value: fmt(stats.costs.avg_min) },
-                      { label: "Avg per job (max)", value: fmt(stats.costs.avg_max) },
+                      { label: "Avg per job (min)",    value: fmt(stats.costs.avg_min) },
+                      { label: "Avg per job (max)",    value: fmt(stats.costs.avg_max) },
                       { label: "Total exposure (min)", value: fmt(stats.costs.total_min) },
                       { label: "Total exposure (max)", value: fmt(stats.costs.total_max) },
                     ].map((row) => (
@@ -225,46 +229,97 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                     Based on {stats.jobs.complete} completed jobs
                   </div>
                 </div>
+              </div>
 
-                {/* Corrections */}
+              {/* ── Chart row ── */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "24px" }}>
+
+                {/* Donut — approval distribution */}
                 <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-                    <Wrench size={15} color="#f59e0b" /> Corrections
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    {[
-                      { label: "Total corrections",   value: stats.corrections.total },
-                      { label: "Coverage",            value: `${stats.corrections.coverage_pct}%` },
-                      { label: "Reasoning comments",  value: stats.corrections.reasoning_comments },
-                    ].map((row) => (
-                      <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <span style={{ fontSize: "12px", color: "#888882" }}>{row.label}</span>
-                        <span style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>{row.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                  {stats.corrections.total > 0 && (
-                    <>
-                      <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "11px", color: "#aaaaaa", marginBottom: "10px" }}>Correction types</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                        {[
-                          { key: "no_error",        label: "T1 No Error",    color: "#22c55e" },
-                          { key: "wrong_bbox_only", label: "T2 Wrong BBox",  color: "#f59e0b" },
-                          { key: "wrong_cls_only",  label: "T3 Wrong Class", color: "#3b82f6" },
-                          { key: "wrong_both",      label: "T4 Both Wrong",  color: "#ef4444" },
-                          { key: "not_detected",    label: "T5 Missed",      color: "#a855f7" },
-                        ].map(({ key, label, color }) => {
-                          const bd = stats.corrections.type_breakdown;
-                          const total = Object.values(bd).reduce((a, b) => a + b, 0);
-                          return <HBar key={key} label={label} value={bd[key] ?? 0} total={total} color={color} />;
-                        })}
-                      </div>
-                    </>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "16px" }}>Approval Distribution</div>
+                  {(stats.approvals.auto_approved + stats.approvals.escalated) > 0 ? (
+                    <ResponsiveContainer width="100%" height={200}>
+                      <PieChart>
+                        <Pie
+                          data={[
+                            { name: "Auto-Approved", value: stats.approvals.auto_approved },
+                            { name: "Escalated",     value: stats.approvals.escalated },
+                          ]}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={50}
+                          outerRadius={80}
+                          stroke="none"
+                          label={false}
+                        >
+                          <Cell fill="#f5c518" />
+                          <Cell fill="#0a0a0a" />
+                        </Pie>
+                        <RTooltip
+                          formatter={(val: number, name: string) => [val, name]}
+                          contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
+                        />
+                        {/* Center label via foreignObject is not straightforward; use a label prop */}
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div style={{ height: "200px", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaaaaa", fontSize: "13px" }}>No approval data yet</div>
                   )}
-                  {stats.corrections.total === 0 && (
-                    <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "12px", color: "#aaaaaa" }}>
-                      No corrections saved yet — review jobs to get started.
+                  {(stats.approvals.auto_approved + stats.approvals.escalated) > 0 && (
+                    <div style={{ display: "flex", gap: "20px", justifyContent: "center", marginTop: "4px" }}>
+                      {[
+                        { label: "Auto-Approved", color: "#f5c518", value: stats.approvals.auto_approved },
+                        { label: "Escalated",     color: "#0a0a0a", value: stats.approvals.escalated },
+                      ].map((item) => (
+                        <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#666660" }}>
+                          <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: item.color, flexShrink: 0 }} />
+                          {item.label}: <strong style={{ color: "#0a0a0a" }}>{item.value}</strong>
+                        </div>
+                      ))}
                     </div>
+                  )}
+                  <div style={{ textAlign: "center", marginTop: "8px", fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
+                    {stats.approvals.rate_pct}% auto-approved
+                  </div>
+                </div>
+
+                {/* Bar chart — job status breakdown */}
+                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "16px" }}>Job Status Breakdown</div>
+                  {stats.jobs.total > 0 ? (
+                    <ResponsiveContainer width="100%" height={200}>
+                      <BarChart
+                        layout="vertical"
+                        data={Object.entries(stats.jobs.by_status).map(([status, count]) => ({
+                          status: status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+                          count,
+                        }))}
+                        margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
+                      >
+                        <XAxis type="number" tick={{ fontSize: 11, fill: "#888882" }} tickLine={false} axisLine={false} />
+                        <YAxis type="category" dataKey="status" tick={{ fontSize: 11, fill: "#888882" }} tickLine={false} axisLine={false} width={110} />
+                        <RTooltip
+                          formatter={(val: number) => [val, "Jobs"]}
+                          contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
+                        />
+                        <Bar dataKey="count" radius={[0, 5, 5, 0]}>
+                          {Object.keys(stats.jobs.by_status).map((status) => {
+                            const COLOR_MAP: Record<string, string> = {
+                              complete:       "#f5c518",
+                              processing:     "#0a0a0a",
+                              pending_review: "#888882",
+                              failed:         "#ef4444",
+                              review_expired: "#d1d5db",
+                            };
+                            return <Cell key={status} fill={COLOR_MAP[status] ?? "#cccccc"} />;
+                          })}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div style={{ height: "200px", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaaaaa", fontSize: "13px" }}>No jobs yet</div>
                   )}
                 </div>
               </div>
@@ -286,7 +341,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                     <thead>
                       <tr style={{ background: "#fafafa" }}>
-                        {["Job ID", "Claim", "Status", "Decision", "Cost Range", "Corrected", "Created"].map((h) => (
+                        {["Job ID", "Claim", "Status", "Decision", "Cost Range", "Created"].map((h) => (
                           <th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                         ))}
                       </tr>
@@ -314,11 +369,6 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                           </td>
                           <td style={{ padding: "11px 16px", fontWeight: 600, color: "#0a0a0a", whiteSpace: "nowrap" }}>
                             {job.total_min != null ? `${fmt(job.total_min)} – ${fmt(job.total_max ?? 0)}` : <span style={{ color: "#aaaaaa" }}>—</span>}
-                          </td>
-                          <td style={{ padding: "11px 16px" }}>
-                            {job.corrected
-                              ? <span style={{ color: "#10b981", fontWeight: 700, fontSize: "12px" }}>✓ Yes</span>
-                              : <span style={{ color: "#aaaaaa", fontSize: "12px" }}>No</span>}
                           </td>
                           <td style={{ padding: "11px 16px", color: "#888882", whiteSpace: "nowrap" }}>{fmtRelative(job.created_at)}</td>
                         </tr>

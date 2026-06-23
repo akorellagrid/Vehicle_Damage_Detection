@@ -1,4 +1,4 @@
-import { Car, ClipboardList, Home, LogOut, Shield, Users } from "lucide-react";
+import { Car, ClipboardList, Home, LogOut, Users } from "lucide-react";
 
 export interface AdminSidebarProps {
   adminName: string;
@@ -28,14 +28,6 @@ export function AdminSidebar({ adminName, activePage, onNavigate, onLogout }: Ad
         <div>
           <div style={{ color: "#ffffff", fontSize: "14px", fontWeight: 700, lineHeight: 1.2 }}>VehicleDamageAI</div>
           <div style={{ color: "#444440", fontSize: "10px", letterSpacing: "0.06em" }}>ADMIN PANEL</div>
-        </div>
-      </div>
-
-      {/* HITL badge */}
-      <div style={{ padding: "12px 20px", borderBottom: "1px solid #1e1e1e" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "rgba(245,197,24,0.08)", border: "1px solid rgba(245,197,24,0.2)", borderRadius: "8px", padding: "8px 12px" }}>
-          <Shield size={14} color="var(--accent)" />
-          <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent)" }}>HITL Reviewer</span>
         </div>
       </div>
 

@@ -255,7 +255,8 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       try {
         const j = await getJobDetail(rerunJobId);
         if (stopped) return;
-        if (j.status === "complete") {
+        const finished = j.status === "complete" || j.status === "pending_review";
+        if (finished) {
           clearInterval(elapsedId);
           const elapsed = Math.floor((Date.now() - rerunStartRef.current) / 1000);
           setRerunPhase("done");
@@ -266,18 +267,17 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           setExpandedUid(null);
           setAltImgs({});
           setCurrentDecision(j.approval_decision ?? (j.report as any)?.approval_decision ?? null);
-          // Swap image in background — keeping the existing img mounted so
-          // imgElem.current stays valid and canvas redraws immediately with new boxes.
           fetchJobImage(rerunJobId, "original").then(setImgSrc).catch(() => {});
           const cnt = (j.report?.detections_with_bbox as any[])?.length ?? 0;
-          addAudit("rerun", `Re-run complete in ${elapsed}s — ${cnt} detection(s) found`);
-          showBanner("success", `Re-run complete in ${elapsed}s — AI found ${cnt} detection(s). Review, then click "Sync to User".`);
+          const escalated = j.status === "pending_review";
+          addAudit("rerun", `Re-run complete in ${elapsed}s — ${cnt} detection(s) found${escalated ? " · escalated for review" : ""}`);
+          showBanner("success", `Re-run complete in ${elapsed}s — AI found ${cnt} detection(s).${escalated ? " Escalated for human review." : " Review, then click \"Sync to User\"."}`);
         } else if (j.status === "failed") {
           clearInterval(elapsedId);
           setRerunPhase("failed");
           showBanner("error", "Re-run failed. Check the job error log and try again.");
         }
-        // still running → keep polling
+        // still processing → keep polling
       } catch {
         /* transient network error — try again next tick */
       }
