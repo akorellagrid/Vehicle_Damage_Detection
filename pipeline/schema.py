@@ -54,22 +54,41 @@ class DamagePartEntry(BaseModel):
 
 
 class InternalComponentEntry(BaseModel):
-    """A single internal component with its damage type and cost estimate."""
-    component: str      # e.g. "radiator"
-    damage_type: str    # e.g. "crumpled"
-    severity: str       # inherited from exterior damage severity
-    cost_min: int       # INR
-    cost_max: int       # INR
+    """A single internal component with its damage type, probability and cost estimate.
+
+    Internal damage is INFERRED, never visually confirmed (it is a 3D force-propagation
+    problem that cannot be recovered from one 2D photo). So every component carries a
+    `confidence` ∈ [0,1] — the marginalised prior P(component damaged | exterior panel,
+    severity, corroboration) — and `expected_cost_*` = confidence × raw cost. The raw
+    `cost_*` is the full repair cost IF the component is in fact damaged; the
+    `expected_cost_*` is the probability-weighted (risk-adjusted) figure.
+    """
+    component: str             # e.g. "radiator"
+    damage_type: str           # e.g. "crumpled"
+    severity: str              # inherited from exterior damage severity
+    confidence: float = 0.0    # P(damaged) ∈ [0,1] — likelihood × severity_weight × corroboration
+    cost_min: int              # INR — full cost if damaged
+    cost_max: int              # INR
+    expected_cost_min: int = 0 # INR — confidence × cost_min (risk-adjusted)
+    expected_cost_max: int = 0 # INR — confidence × cost_max
 
 
 class InternalDamageInference(BaseModel):
-    """Internal components likely damaged based on exterior part + severity."""
+    """Internal components likely damaged based on exterior part + severity.
+
+    `subtotal_*` is the raw (worst-case, all-damaged) sum; `expected_*` is the
+    probability-weighted sum. Neither is folded into FinalDamageReport.total_* —
+    internal is presented as a SEPARATE risk-adjusted figure (anti price-anchoring).
+    """
     exterior_part: str                              # e.g. "hood"
     exterior_severity: str                          # "moderate" | "severe"
+    impact_score: float = 0.0                       # 0–1: severity × damage-energy × det-conf
     likely_internal: List[str]                      # raw component names
     costed_components: List[InternalComponentEntry] = Field(default_factory=list)
-    subtotal_min: int = 0                           # INR sum of all internal components
+    subtotal_min: int = 0                           # INR raw sum (worst-case)
     subtotal_max: int = 0
+    expected_min: int = 0                           # INR probability-weighted sum
+    expected_max: int = 0
 
 
 class FinalDamageReport(BaseModel):
@@ -77,6 +96,13 @@ class FinalDamageReport(BaseModel):
     image_path: str
     damage_part_map: List[DamagePartEntry]
     internal_damage_inferences: List[InternalDamageInference] = Field(default_factory=list)
+    # Risk-adjusted internal totals — kept SEPARATE from total_min/total_max (which stay
+    # firm, exterior-only). Internal is probabilistic; never combined into one grand total.
+    internal_expected_min: int = 0
+    internal_expected_max: int = 0
+    # Set when a high-confidence structural internal is inferred — the 3D uncertainty
+    # cannot be resolved from the photo, so the correct action is physical teardown.
+    physical_teardown_required: bool = False
     detections_with_bbox: List["DetectionWithBBox"] = Field(default_factory=list)
     # Merged union (VLM ∪ SAM2) findings as source-tagged boxes for the UI.
     merged_detections: List[Dict[str, Any]] = Field(default_factory=list)

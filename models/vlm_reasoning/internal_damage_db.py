@@ -160,21 +160,152 @@ INTERNAL_DAMAGE_MAP: dict = {
 }
 
 
-def lookup_internal(part: str, severity: str) -> List[str]:
+# ── base_likelihood model ─────────────────────────────────────────────────────
+# Internal damage is a 3D force-propagation problem (impact vector × intrusion depth ×
+# component geometry) that CANNOT be recovered from a single 2D photo. So we model
+# base_likelihood as a marginalised prior: P(component damaged | this panel took a
+# qualifying impact), averaged over typical impact geometries. The exterior SEVERITY
+# (whether the impact was big enough) is applied separately as severity_weight, and
+# whether the panel claim was corroborated is applied as corroboration_factor — see
+# compute_confidence(). This keeps severity on ONE axis (likelihood), never on cost.
+#
+# The part→component adjacency below is real domain knowledge (which internals sit
+# behind which panel); it is derived from INTERNAL_DAMAGE_MAP (union over all tiers).
+# The base prior is category-driven and TUNABLE — calibrate with domain input before
+# relying on the rupee figures. Until then it drives the (conservative) triage signal.
+
+# Category → base prior. Order matters: first matching set wins.
+_STRUCTURAL = frozenset({
+    "frame_rails", "frame_rail", "rear_frame_rails", "rear_frame_rail", "front_frame",
+    "structural_rail", "floor_pan", "trunk_floor", "a_pillar", "b_pillar", "roof_rails",
+    "roof_rail", "radiator_support", "wheel_arch", "door_frame", "sill_plate",
+    "door_threshold", "rear_window_frame", "tow_hook_mount", "fuel_tank_proximity",
+    "quarter_panel_brace",
+})
+_CORE_MECH_ELEC = frozenset({
+    "radiator", "cooling_system", "ac_condenser", "intercooler", "steering_rack",
+    "suspension_arm", "suspension_components", "axle_shaft", "brake_caliper", "brake_rotor",
+    "brake_system", "wheel_bearing", "engine_mounts", "battery", "wiring_harness",
+    "window_regulator", "sunroof_mechanism", "side_airbag", "airbag_sensors",
+})
+_BRACKET_MOUNT = frozenset({
+    "bumper_beam", "bumper_absorber", "crash_absorber", "bumper_brackets", "bumper_mount",
+    "headlight_bracket", "fog_lamp_bracket", "taillight_bracket", "fog_lamp_housing",
+    "hood_latch", "hood_hinges", "hood_latch_support", "trunk_latch", "trunk_hinges",
+    "tailgate_latch", "tailgate_hinges", "door_hinge", "door_latch", "radiator_brackets",
+    "cooling_fan", "cooling_fan_shroud", "wiper_linkage", "wiper_motor", "mirror_motor",
+    "mirror_housing", "wheel_rim", "exhaust_tips", "heating_elements", "heating_element",
+    "defrost_elements", "rear_window_heating_element", "headliner", "rear_trim_brackets",
+    "drip_rail", "drainage_channel", "fender_liner", "wheel_arch_liner", "hood_liner",
+    "door_handle_mechanism", "tailgate_struts", "coolant_lines", "air_intake", "exhaust",
+})
+
+_CATEGORY_BASE = {  # base_likelihood per category
+    "structural": 0.75,   # when the panel is genuinely hit, structure very likely involved
+    "core":       0.70,   # core mechanical/electrical adjacent to the panel
+    "bracket":    0.55,   # brackets / mounts / hinges / liners
+    "trim":       0.30,   # clips / seals / trim / small sensors — usually threshold-filtered
+}
+_DEFAULT_BASE = 0.40
+
+
+def base_likelihood(component: str) -> float:
+    """Category-driven marginal prior P(component | qualifying impact). TUNABLE."""
+    component = component.lower().strip()
+    if component in _STRUCTURAL:
+        return _CATEGORY_BASE["structural"]
+    if component in _CORE_MECH_ELEC:
+        return _CATEGORY_BASE["core"]
+    if component in _BRACKET_MOUNT:
+        return _CATEGORY_BASE["bracket"]
+    if component in INTERNAL_COMPONENT_DB:
+        return _CATEGORY_BASE["trim"]
+    return _DEFAULT_BASE
+
+
+# part → set of adjacent internal components (union over all severity tiers of the
+# adjacency map — severity no longer selects membership; it scales likelihood instead).
+_PART_INTERNAL_COMPONENTS: dict = {
+    part: sorted({c for tier in tiers.values() for c in tier})
+    for part, tiers in INTERNAL_DAMAGE_MAP.items()
+}
+
+
+def lookup_internal_likelihoods(part: str) -> dict:
     """
-    Returns list of likely internal components damaged for a given part + severity.
-    Falls back to empty list if part not in map (never raises).
+    Returns {component: base_likelihood} for every internal component adjacent to
+    `part`. Severity/corroboration are applied later by compute_confidence().
+    Falls back to empty dict if part not in map (never raises).
     """
     part = part.lower().strip()
-    severity = severity.lower().strip()
-    part_map = INTERNAL_DAMAGE_MAP.get(part, {})
-    return list(part_map.get(severity, []))
+    return {c: base_likelihood(c) for c in _PART_INTERNAL_COMPONENTS.get(part, [])}
+
+
+# ── damage-type energy ────────────────────────────────────────────────────────
+# How much force / penetration a damage CLASS implies — the screen that severity
+# alone misses. A *severe scratch* is cosmetic (low energy → no internal cascade); a
+# *moderate crumple* transfers real force (high energy → internal likely). This is the
+# "screen from somewhere other than severity" axis.
+_DAMAGE_ENERGY = {
+    "structural_damage": 1.0,
+    "crumpled":          0.9,
+    "missing_part":      0.9,
+    "detached_part":     0.8,
+    "bent":              0.8,
+    "wheel_damage":      0.7,
+    "glass_shatter":     0.5,
+    "crack":             0.5,
+    "dent":              0.5,
+    "lamp_broken":       0.4,
+    "mirror_broken":     0.3,
+    "tire_flat":         0.3,
+    "paint_damage":      0.1,
+    "scratch":           0.1,
+    "scuff":             0.1,
+}
+_DEFAULT_ENERGY = 0.5
+
+
+def damage_energy(damage_type: str) -> float:
+    """Force/penetration implied by a damage class ∈ [0,1]. Cosmetic classes ≈ 0.1."""
+    return _DAMAGE_ENERGY.get(str(damage_type).lower().strip(), _DEFAULT_ENERGY)
+
+
+def impact_score(severity_weight: float, energy: float, detection_confidence: float) -> float:
+    """
+    Combined exterior-damage impact ∈ [0,1]: how strongly this finding should drive
+    hidden-damage inference. Bundles severity, damage-class energy, and how confident
+    the detector was. Used both to GATE (trigger_threshold) and to WEIGHT internal
+    confidence — so internal inference no longer hangs on severity alone.
+    """
+    return round(min(1.0, max(0.0, severity_weight * energy * detection_confidence)), 4)
+
+
+def compute_confidence(base: float, impact: float, corroboration_factor: float) -> float:
+    """confidence = base_likelihood × impact_score × corroboration_factor, clamped [0,1]."""
+    return round(min(1.0, max(0.0, base * impact * corroboration_factor)), 4)
+
+
+def combine_noisy_or(probs: List[float]) -> float:
+    """
+    Combine independent per-panel confidences for the SAME component via noisy-OR:
+        P = 1 − Π(1 − pᵢ)
+    Naturally bounded in [0,1). Models multiple damaged panels as independent evidence
+    that a shared internal (e.g. radiator behind both bumper and grill) was hit — a
+    proxy for impact intrusion depth, which we cannot measure directly from one photo.
+    """
+    prod = 1.0
+    for p in probs:
+        prod *= (1.0 - min(1.0, max(0.0, p)))
+    return round(1.0 - prod, 4)
 
 
 # ── Internal component cost + damage type DB ──────────────────────────────────
 # Each entry: component → {damage_type, cost_min_inr, cost_max_inr}
-# Severity multipliers applied at query time: minor=0.6x, moderate=1.0x, severe=1.5x
-# damage_type = most likely damage class for this component given an impact
+# Costs are RAW (full repair cost if the component is in fact damaged). Severity does
+# NOT scale cost — it scales LIKELIHOOD (see base_likelihood / compute_confidence).
+# The probability-weighted figure is expected_cost = confidence × raw cost, applied
+# by the orchestrator. damage_type = most likely damage class given an impact.
 
 INTERNAL_COMPONENT_DB: dict = {
     # Engine bay
@@ -320,25 +451,21 @@ INTERNAL_COMPONENT_DB: dict = {
     "rear_window_heating_element": {"damage_type": "crack",       "cost_min": 5000,  "cost_max": 15000},
 }
 
-# Severity cost multipliers for internal components
-_SEVERITY_MULTIPLIERS = {"minor": 0.6, "moderate": 1.0, "severe": 1.5}
-
-
-def lookup_internal_cost(component: str, severity: str) -> dict:
+def lookup_internal_cost(component: str) -> dict:
     """
-    Returns {damage_type, cost_min, cost_max} for an internal component + severity.
-    Applies severity multiplier. Falls back to generic structural entry if unknown.
+    Returns RAW {damage_type, cost_min, cost_max} for an internal component — the full
+    repair cost IF damaged. No severity multiplier (severity scales likelihood, not
+    cost). The orchestrator applies confidence to derive expected_cost. Falls back to a
+    generic structural entry for unknown components (never raises).
     """
     component = component.lower().strip()
-    severity  = severity.lower().strip()
     entry     = INTERNAL_COMPONENT_DB.get(component, {
         "damage_type": "structural_damage",
         "cost_min": 3000,
         "cost_max": 8000,
     })
-    mult = _SEVERITY_MULTIPLIERS.get(severity, 1.0)
     return {
         "damage_type": entry["damage_type"],
-        "cost_min":    int(entry["cost_min"] * mult),
-        "cost_max":    int(entry["cost_max"] * mult),
+        "cost_min":    int(entry["cost_min"]),
+        "cost_max":    int(entry["cost_max"]),
     }

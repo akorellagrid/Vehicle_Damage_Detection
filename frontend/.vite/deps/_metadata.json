@@ -1,8 +1,31 @@
 {
-  "hash": "4d0a339b",
-  "configHash": "dfbb5579",
+  "hash": "ddc46f6a",
+  "configHash": "f0f37f17",
   "lockfileHash": "bea9b692",
-  "browserHash": "739975ac",
-  "optimized": {},
-  "chunks": {}
+  "browserHash": "f556e689",
+  "optimized": {
+    "react-dom/client": {
+      "src": "../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "03a09510",
+      "needsInterop": true
+    },
+    "react": {
+      "src": "../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "b4f32fc5",
+      "needsInterop": true
+    },
+    "lucide-react": {
+      "src": "../../node_modules/lucide-react/dist/esm/lucide-react.js",
+      "file": "lucide-react.js",
+      "fileHash": "14e3fe90",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chunk-JRE55LYH": {
+      "file": "chunk-JRE55LYH.js"
+    }
+  }
 }

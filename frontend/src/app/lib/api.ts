@@ -28,23 +28,32 @@ export interface InternalComponentEntry {
   component: string;
   damage_type: string;
   severity: string;
-  cost_min: number;
+  confidence: number; // 0.0–1.0 — P(damaged); internal is inferred, never confirmed
+  cost_min: number; // full cost if damaged
   cost_max: number;
+  expected_cost_min: number; // confidence × cost_min (risk-adjusted)
+  expected_cost_max: number;
 }
 
 export interface InternalDamageInference {
   exterior_part: string;
   exterior_severity: string;
+  impact_score: number; // 0–1: severity × damage-energy × detection-confidence
   likely_internal: string[];
   costed_components: InternalComponentEntry[];
-  subtotal_min: number;
+  subtotal_min: number; // raw worst-case sum
   subtotal_max: number;
+  expected_min: number; // probability-weighted sum
+  expected_max: number;
 }
 
 export interface FinalDamageReport {
   image_path: string;
   damage_part_map: DamagePartEntry[];
   internal_damage_inferences: InternalDamageInference[];
+  internal_expected_min: number; // risk-adjusted internal total (kept separate from total_*)
+  internal_expected_max: number;
+  physical_teardown_required: boolean;
   detections_with_bbox: DetectionWithBBox[];
   merged_detections: Record<string, unknown>[];
   total_min: number;
