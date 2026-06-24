@@ -8,6 +8,7 @@ import type { VehicleRegistration } from "../../types/vehicle";
 import { prettifyLabel, formatCostRange, type DetectionWithBBox } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
 import { SeverityHeatmap } from "./SeverityHeatmap";
+import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 import { AssistantChat } from "./AssistantChat";
 import {
   getInspectionState,
@@ -83,19 +84,21 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   };
 
   const VIEW_CAPTION: Record<string, string> = {
-    boxes:   "AI-detected damage regions with bounding boxes.",
-    mask:    "Pixel-level SAM2 segmentation of each damaged region.",
-    merged:  "Union of the VLM damage boxes and SAM2 regions (source-coloured).",
-    heatmap: "Severity heatmap — colour-coded panel schematic.",
+    boxes:     "AI-detected damage regions with bounding boxes.",
+    mask:      "Pixel-level SAM2 segmentation of each damaged region.",
+    merged:    "Union of the VLM damage boxes and SAM2 regions (source-coloured).",
+    heatmap:   "Severity heatmap — colour-coded panel schematic.",
+    heatmap3d: "Interactive 3D model — rotate to inspect damaged panels.",
   };
 
   function ImageTabs() {
     if (!preview) return null;
     const tabs = [
-      { key: "boxes"   as const, label: "Detections",           show: true },
-      { key: "mask"    as const, label: "SAM2 Mask",            show: !!maskUrl && !maskFailed },
-      { key: "merged"  as const, label: "Merged (VLM ∪ SAM2)",  show: !!mergedUrl && !mergedFailed },
-      { key: "heatmap" as const, label: "Severity Heatmap",     show: detections.length > 0 },
+      { key: "boxes"     as const, label: "Detections",          show: true },
+      { key: "mask"      as const, label: "SAM2 Mask",           show: !!maskUrl && !maskFailed },
+      { key: "merged"    as const, label: "Merged (VLM ∪ SAM2)", show: !!mergedUrl && !mergedFailed },
+      { key: "heatmap"   as const, label: "Severity Heatmap",    show: detections.length > 0 },
+      { key: "heatmap3d" as const, label: "3D View",             show: detections.length > 0 },
     ].filter((t) => t.show);
     const active = tabs.some((t) => t.key === imageView) ? imageView : "boxes";
     return (
@@ -122,6 +125,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         )}
         {active === "boxes" && <AnnotatedImage src={preview} detections={detections} />}
         {active === "heatmap" && <SeverityHeatmap detections={detections} />}
+        {active === "heatmap3d" && <SeverityHeatmap3D detections={detections} />}
         {active === "mask" && maskUrl && (
           <img src={maskUrl} alt="SAM2 damage mask"
             onError={() => setInspectionState({ maskFailed: true })}
@@ -132,7 +136,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             onError={() => setInspectionState({ mergedFailed: true })}
             style={overlayImgStyle} />
         )}
-        {active !== "heatmap" && (
+        {active !== "heatmap" && active !== "heatmap3d" && (
           <p style={{ fontSize: "10px", color: "#888882", marginTop: "8px" }}>
             {VIEW_CAPTION[active]}
           </p>
@@ -174,8 +178,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   function DetectionView() {
     if (!preview) return null;
 
-    // Heatmap is self-contained — render full-width, no detection list alongside
-    if (imageView === "heatmap") {
+    // Heatmap views are self-contained — render full-width, no detection list alongside
+    if (imageView === "heatmap" || imageView === "heatmap3d") {
       return <div><ImageTabs /></div>;
     }
 

@@ -1,18 +1,9 @@
 import { useState } from "react";
 import type { DetectionWithBBox } from "../../lib/api";
-import { prettifyLabel } from "../../lib/api";
+import { DamageSummaryPanel } from "./DamageSummaryPanel";
+import { SEV, sevForPart, type SevLevel } from "./severity";
 
 // ── Types & constants ──────────────────────────────────────────────────────────
-
-type SevLevel = "none" | "minor" | "moderate" | "severe";
-const SEV_SCORE: Record<string, number> = { minor: 1, moderate: 2, severe: 3 };
-
-const SEV = {
-  none:     { fill: "transparent", stroke: "transparent", dot: "#d1d5db", label: "No Damage", textColor: "#6b7280", bg: "#f9fafb",  border: "#e5e7eb" },
-  minor:    { fill: "#86efac",     stroke: "#16a34a",     dot: "#22c55e", label: "Minor",     textColor: "#15803d", bg: "#f0fdf4",  border: "#86efac" },
-  moderate: { fill: "#fdba74",     stroke: "#c2410c",     dot: "#f97316", label: "Moderate",  textColor: "#c2410c", bg: "#fff7ed",  border: "#fdba74" },
-  severe:   { fill: "#fca5a5",     stroke: "#b91c1c",     dot: "#ef4444", label: "Severe",    textColor: "#991b1b", bg: "#fef2f2",  border: "#fca5a5" },
-} as const;
 
 type Face = "top" | "glass" | "front" | "side" | "rear" | "lamp";
 type Angle = "right" | "front" | "left" | "rear";
@@ -84,27 +75,10 @@ const ZONES_REAR: CarZone[] = [
   { key: "rear_right_door", face: "side",  d: "M372,150 L366,160 L374,208 L384,206 L378,150 Z", c: [376, 182] },
 ];
 
-// Every part in the model — drives the full affected-panels list regardless of angle.
-const ALL_PARTS = [
-  "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
-  "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
-  "left_fender", "right_fender", "trunk_lid", "roof_panel",
-  "left_headlight", "right_headlight", "tire",
-];
-
 const FACE_GRAD: Record<Face, string> = {
   top: "topGrad", glass: "glassGrad", front: "frontGrad",
   side: "sideGrad", rear: "rearGrad", lamp: "lampGrad",
 };
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function sevForPart(dets: DetectionWithBBox[], partKey: string): SevLevel {
-  const m = dets.filter((d) => d.part === partKey);
-  if (!m.length) return "none";
-  const max = Math.max(...m.map((d) => SEV_SCORE[d.severity?.toLowerCase()] ?? 0));
-  return max >= 3 ? "severe" : max === 2 ? "moderate" : max === 1 ? "minor" : "none";
-}
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
@@ -118,15 +92,6 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
 
   const dets = detections;
   const tireSev = sevForPart(dets, "tire");
-
-  // Full coverage for the list — any damaged part, even if hidden at the current angle.
-  const damagedParts = ALL_PARTS
-    .map((part) => ({ part, sev: sevForPart(dets, part) }))
-    .filter((x) => x.sev !== "none")
-    .sort((a, b) => SEV_SCORE[b.sev] - SEV_SCORE[a.sev]);
-
-  const hovSev  = hovered ? sevForPart(dets, hovered) : "none";
-  const hovDets = hovered ? dets.filter((d) => d.part === hovered) : [];
 
   // ── Shared zone renderers (used by every view) ──────────────────────────────
   const dmgOverlay = (z: CarZone) => {
@@ -380,133 +345,7 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
       </div>
 
       {/* ── Right: damage summary ─────────────────────────────────────────────── */}
-      <div style={{ flex: "1 1 320px", minWidth: "300px", display: "flex", flexDirection: "column", gap: "12px" }}>
-
-        <div>
-          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
-            {damagedParts.length === 0
-              ? "No Damage Detected"
-              : `${damagedParts.length} Panel${damagedParts.length !== 1 ? "s" : ""} Affected`}
-          </div>
-          <div style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
-            Rotate the car or hover any panel for details
-          </div>
-        </div>
-
-        {/* Hover detail card — always rendered (fixed height) to prevent layout shift */}
-        <div style={{
-          minHeight: "66px", boxSizing: "border-box",
-          padding: "12px 14px", borderRadius: "10px",
-          background: hovered && hovSev !== "none" ? SEV[hovSev].bg : "#f9fafb",
-          border: `1px solid ${hovered && hovSev !== "none" ? SEV[hovSev].border : "#e5e7eb"}`,
-          transition: "background 0.12s, border-color 0.12s",
-        }}>
-          {!hovered ? (
-            <div style={{ display: "flex", alignItems: "center", height: "42px", color: "#9ca3af", fontSize: "12px" }}>
-              Hover a panel to inspect its damage
-            </div>
-          ) : (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                <span style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
-                  {prettifyLabel(hovered)}
-                </span>
-                <span style={{
-                  padding: "2px 9px", borderRadius: "5px", fontSize: "10px", fontWeight: 700,
-                  background: SEV[hovSev].fill || "#f3f4f6",
-                  color: SEV[hovSev].textColor,
-                  border: `1px solid ${SEV[hovSev].border}`,
-                }}>
-                  {SEV[hovSev].label}
-                </span>
-              </div>
-              {hovDets.length === 0 ? (
-                <p style={{ fontSize: "11px", color: "#9ca3af", margin: 0 }}>No damage on this panel</p>
-              ) : hovDets.map((d, i) => (
-                <div key={i} style={{
-                  display: "flex", justifyContent: "space-between",
-                  fontSize: "11px", color: "#555550", marginTop: i > 0 ? "4px" : 0,
-                  textTransform: "capitalize",
-                }}>
-                  <span>{d.damage.replace(/_/g, " ")} · {d.severity}</span>
-                  <span style={{ color: "#9ca3af" }}>{Math.round(d.confidence * 100)}%</span>
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-
-        {/* Affected panels list */}
-        {damagedParts.length === 0 ? (
-          <div style={{
-            padding: "28px", textAlign: "center",
-            background: "#fafafa", borderRadius: "10px", border: "1px solid rgba(0,0,0,0.06)",
-          }}>
-            <div style={{ fontSize: "12px", color: "#888882" }}>No damaged panels detected</div>
-          </div>
-        ) : (
-          <div style={{ background: "#ffffff", border: "1px solid rgba(0,0,0,0.06)", borderRadius: "10px", overflow: "hidden" }}>
-            <div style={{ padding: "8px 14px", background: "#fafafa", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
-              <span style={{ fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em" }}>
-                AFFECTED PANELS — SORTED BY SEVERITY
-              </span>
-            </div>
-            {damagedParts.map(({ part, sev }, i) => {
-              const partDets = dets.filter((d) => d.part === part);
-              const conf = partDets.length
-                ? Math.round(partDets.reduce((s, d) => s + d.confidence, 0) / partDets.length * 100)
-                : 0;
-              const t = SEV[sev];
-              const isLast = i === damagedParts.length - 1;
-              const isHov = hovered === part;
-              return (
-                <div
-                  key={part}
-                  onMouseEnter={() => setHovered(part)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: "12px", padding: "10px 14px",
-                    borderBottom: isLast ? "none" : "1px solid rgba(0,0,0,0.04)",
-                    borderLeft: `3px solid ${t.dot}`,
-                    background: isHov ? t.bg : "transparent",
-                    cursor: "pointer", transition: "background 0.1s",
-                  }}
-                >
-                  <div style={{ width: "8px", height: "8px", borderRadius: "50%", background: t.dot, flexShrink: 0 }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>
-                      {prettifyLabel(part)}
-                    </div>
-                    <div style={{ fontSize: "10px", color: "#888882", marginTop: "1px", textTransform: "capitalize" }}>
-                      {partDets.map((d) => d.damage.replace(/_/g, " ")).join(" · ")}
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "3px", flexShrink: 0 }}>
-                    <span style={{
-                      padding: "2px 9px", borderRadius: "5px", fontSize: "10px", fontWeight: 700,
-                      background: t.fill, color: t.textColor, border: `1px solid ${t.border}`,
-                    }}>
-                      {t.label}
-                    </span>
-                    {conf > 0 && <span style={{ fontSize: "9px", color: "#aaaaaa" }}>{conf}% conf.</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Severity key */}
-        <div style={{ display: "flex", gap: "10px", padding: "10px 14px", background: "#fafafa", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.05)" }}>
-          <span style={{ fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.04em", whiteSpace: "nowrap", alignSelf: "center" }}>SEVERITY</span>
-          {(["minor", "moderate", "severe"] as SevLevel[]).map((s) => (
-            <div key={s} style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-              <div style={{ width: "10px", height: "10px", borderRadius: "2px", background: SEV[s].fill, border: `1px solid ${SEV[s].border}` }} />
-              <span style={{ fontSize: "10px", color: SEV[s].textColor, fontWeight: 600 }}>{SEV[s].label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <DamageSummaryPanel detections={dets} hovered={hovered} onHoverPart={setHovered} />
     </div>
   );
 }

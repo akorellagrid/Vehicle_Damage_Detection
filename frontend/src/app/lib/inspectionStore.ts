@@ -29,7 +29,7 @@ import {
 
 export type { ClaimFinding as DisplayResult };
 export type InspectionStep = "select" | "upload" | "analyze" | "report";
-export type ImageView = "boxes" | "mask" | "merged" | "heatmap";
+export type ImageView = "boxes" | "mask" | "merged" | "heatmap" | "heatmap3d";
 
 export interface InspectionState {
   step: InspectionStep;
