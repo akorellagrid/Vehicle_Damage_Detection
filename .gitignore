@@ -14,7 +14,7 @@ venv/
 env/
 
 # Node dependencies
-node_modules/
+**/node_modules/
 frontend/.vite/
 
 # Environment variables — never commit credentials
@@ -41,6 +41,8 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 postgres_data/
 mongo_data/
+data/uploads/masked/
+data/uploads/vlm_annotated/
 
 # Temporary run outputs and JSON claims reports
 experiments/outputs*/
