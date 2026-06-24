@@ -42,6 +42,7 @@ export interface Claim {
   approval: string; // raw backend decision
   status: ClaimStatus;
   inferenceS?: number; // pipeline inference time in seconds
+  jobId?: string;            // originating assessment job (unlocks full VLM reasoning for the chat assistant)
   humanRevised?: boolean;    // set to true after admin syncs corrections to this claim
   adminRevisionAt?: string;  // ISO timestamp of last admin revision
   revisionJobId?: string;    // job ID whose results were synced

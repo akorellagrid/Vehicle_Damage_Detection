@@ -8,6 +8,7 @@ import type { VehicleRegistration } from "../../types/vehicle";
 import { prettifyLabel, formatCostRange, type DetectionWithBBox } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
 import { SeverityHeatmap } from "./SeverityHeatmap";
+import { AssistantChat } from "./AssistantChat";
 import {
   getInspectionState,
   setInspectionState,
@@ -58,7 +59,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     analyzing, analysisDone, progress,
     results, detections,
     maskUrl, maskFailed, mergedUrl, mergedFailed, imageView,
-    totalMin, totalMax, approval, warnings, error,
+    totalMin, totalMax, approval, warnings, error, jobId,
   } = getInspectionState();
 
   // ── File handlers ─────────────────────────────────────────────────────────────
@@ -482,6 +483,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                     Computed from COST_DB as of {new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}
                   </div>
                 </div>
+
+                {/* Grounded Q&A over the VLM analysis */}
+                {jobId && <AssistantChat jobId={jobId} />}
               </div>
             )}
           </div>

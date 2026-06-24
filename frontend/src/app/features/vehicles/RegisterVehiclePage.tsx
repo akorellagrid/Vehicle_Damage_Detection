@@ -8,8 +8,8 @@ type Step = "vehicle" | "rc_verify" | "owner" | "insurance" | "review";
 
 const steps: { key: Step; label: string; icon: React.ReactNode }[] = [
   { key: "vehicle",    label: "Vehicle Details",  icon: <Car size={14} /> },
-  { key: "rc_verify",  label: "RC Verification",  icon: <FileText size={14} /> },
   { key: "owner",      label: "Owner Info",        icon: <User size={14} /> },
+  { key: "rc_verify",  label: "RC Verification",  icon: <FileText size={14} /> },
   { key: "insurance",  label: "Insurance",         icon: <Shield size={14} /> },
   { key: "review",     label: "Review & Submit",   icon: <CheckCircle size={14} /> },
 ];
@@ -286,7 +286,7 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
           </div>
         )}
 
-        {/* ── Step 2: RC Verification ── */}
+        {/* ── Step 3: RC Verification ── */}
         {currentStep === "rc_verify" && (
           <div>
             <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a", marginBottom: "4px" }}>RC Verification</h3>
@@ -401,7 +401,7 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
           </div>
         )}
 
-        {/* ── Step 3: Owner Info ── */}
+        {/* ── Step 2: Owner Info ── */}
         {currentStep === "owner" && (
           <div>
             <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a", marginBottom: "4px" }}>Owner Information</h3>

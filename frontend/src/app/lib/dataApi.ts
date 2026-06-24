@@ -92,6 +92,55 @@ export async function apiChangePassword(currentPassword: string, newPassword: st
   if (!res.ok) throw new Error(await detail(res, "Could not change password"));
 }
 
+// ── Damage-assessment chat assistant ───────────────────────────────────────────
+
+export interface AssistantChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+export interface AssistantChatResponse {
+  reply: string;
+  escalated: boolean;
+  escalation_id: number | null;
+}
+
+/** Inline assessment summary used to ground the assistant when no job_id is on hand. */
+export interface AssistantClaimContext {
+  vehicle?: string;
+  findings?: { area: string; damage: string; severity: string; confidence: number; costMin: number; costMax: number }[];
+  total_min?: number;
+  total_max?: number;
+  approval?: string;
+  status?: string;
+}
+
+export interface AssistantChatArgs {
+  jobId?: string;
+  claimId?: string;
+  context?: AssistantClaimContext;
+  messages: AssistantChatMessage[];
+}
+
+/**
+ * Ask the grounded VLM-reasoning assistant. Provide a `jobId` (richest — unlocks
+ * the stored VLM reasoning) and/or an inline `context` (claim findings) for cases
+ * where no job report exists.
+ */
+export async function apiAssistantChat(args: AssistantChatArgs): Promise<AssistantChatResponse> {
+  const res = await fetch(`${API_BASE_URL}/assistant/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      job_id: args.jobId,
+      claim_id: args.claimId,
+      context: args.context,
+      messages: args.messages,
+    }),
+  });
+  if (!res.ok) throw new Error(await detail(res, "The assistant is unavailable"));
+  return res.json();
+}
+
 // ── Generic collection helpers (vehicles / claims share the same shape) ────────
 
 async function listResource<T>(path: string): Promise<T[]> {

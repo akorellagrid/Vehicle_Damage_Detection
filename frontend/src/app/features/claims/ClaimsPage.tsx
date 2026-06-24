@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
 import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import { ClaimChatWidget } from "./ClaimChatWidget";
 import { formatCostRange } from "../../lib/api";
 import {
   getClaims,
@@ -68,6 +69,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "all">("all");
   const [vehicleFilter, setVehicleFilter] = useState<string>(activeVehicle?.id ?? "all");
@@ -122,7 +124,14 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   // ── Detail view ──────────────────────────────────────────────────────────
   if (selected) {
     return (
-      <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
+      <div style={{
+        padding: "24px",
+        // When the chat opens, reserve room on the right so the panel never
+        // covers the claim info — the content shifts left instead.
+        paddingRight: chatOpen ? "420px" : "24px",
+        transition: "padding-right 0.22s ease",
+        display: "flex", flexDirection: "column", gap: "18px",
+      }}>
         <button
           onClick={() => setSelectedId(null)}
           style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "8px", padding: "8px 14px", fontSize: "12px", fontWeight: 600, color: "#444440", cursor: "pointer" }}
@@ -217,6 +226,25 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
             </div>
           </div>
         </div>
+
+        {/* Floating AI assistant, grounded in this claim's findings */}
+        <ClaimChatWidget
+          title={selected.id}
+          jobId={selected.jobId}
+          claimId={selected.id}
+          onOpenChange={setChatOpen}
+          context={{
+            vehicle: selected.vehicle,
+            findings: selected.findings.map((f) => ({
+              area: f.area, damage: f.damage, severity: f.severity,
+              confidence: f.confidence, costMin: f.costMin, costMax: f.costMax,
+            })),
+            total_min: selected.totalMin,
+            total_max: selected.totalMax,
+            approval: selected.approval,
+            status: selected.status,
+          }}
+        />
       </div>
     );
   }

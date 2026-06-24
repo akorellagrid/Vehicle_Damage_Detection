@@ -51,6 +51,7 @@ export interface InspectionState {
   approval: string;
   warnings: string[];
   error: string | null;
+  jobId: string | null;
 }
 
 const DEFAULT: InspectionState = {
@@ -73,6 +74,7 @@ const DEFAULT: InspectionState = {
   approval: "",
   warnings: [],
   error: null,
+  jobId: null,
 };
 
 let _state: InspectionState = { ...DEFAULT };
@@ -106,6 +108,7 @@ export function clearInspectionFile(): void {
     mergedFailed: false,
     imageView: "boxes",
     error: null,
+    jobId: null,
   });
 }
 
@@ -185,6 +188,7 @@ export async function runAnalysis(
     mergedFailed: false,
     imageView: "boxes",
     warnings: [],
+    jobId: null,
   });
 
   // Smooth indeterminate progress bar while the VLM job is polling.
@@ -204,7 +208,7 @@ export async function runAnalysis(
       onJobStart: (jobId) => {
         capturedMaskUrl = jobMaskedImageUrl(jobId);
         capturedMergedUrl = jobMergedImageUrl(jobId);
-        setInspectionState({ maskUrl: capturedMaskUrl, mergedUrl: capturedMergedUrl });
+        setInspectionState({ maskUrl: capturedMaskUrl, mergedUrl: capturedMergedUrl, jobId });
       },
     });
     const report = unwrapReport(raw);
@@ -257,6 +261,7 @@ export async function runAnalysis(
         approval: report.approval_decision,
         status: statusFromApproval(report.approval_decision, boxes.length),
         inferenceS: report.total_inference_s,
+        jobId: getInspectionState().jobId ?? undefined,
       });
     } catch (saveErr) {
       console.warn("Could not save claim:", saveErr);
