@@ -210,6 +210,76 @@ CREATE INDEX IF NOT EXISTS idx_admin_reasoning_comments_job_id ON admin_reasonin
 CREATE INDEX IF NOT EXISTS idx_admin_reasoning_comments_admin_id ON admin_reasoning_comments (admin_id);
 
 -- =====================================================
+-- OCR: VEHICLE RC OCR
+-- One row per RC scan attempt (user may re-upload).
+-- match_result: VERIFIED | MISMATCH | LOW_CONFIDENCE | PENDING_API
+-- =====================================================
+CREATE TABLE IF NOT EXISTS vehicle_rc_ocr (
+    id                  SERIAL PRIMARY KEY,
+    user_id             VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id              VARCHAR NOT NULL,
+    image_data          BYTEA,
+    image_mime          VARCHAR(30) DEFAULT 'image/jpeg',
+    ocr_fields          JSONB NOT NULL DEFAULT '{}',
+    raw_ocr_text        TEXT,
+    confidence          DOUBLE PRECISION,
+    api_data            JSONB,
+    match_result        VARCHAR(20) NOT NULL DEFAULT 'PENDING_API',
+    matched_fields      JSONB NOT NULL DEFAULT '[]',
+    mismatched_fields   JSONB NOT NULL DEFAULT '[]',
+    created_at          TIMESTAMPTZ DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_rc_ocr_user_id ON vehicle_rc_ocr (user_id);
+CREATE INDEX IF NOT EXISTS idx_vehicle_rc_ocr_job_id  ON vehicle_rc_ocr (job_id);
+
+-- =====================================================
+-- OCR: FRAUD FLAGS
+-- Raised when high-confidence OCR fields don't match RC API data.
+-- flag_type: RC_MISMATCH | PLATE_MISMATCH
+-- status:    OPEN | REVIEWED | CLEARED | CONFIRMED
+-- =====================================================
+CREATE TABLE IF NOT EXISTS fraud_flags (
+    id                  SERIAL PRIMARY KEY,
+    user_id             VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rc_ocr_id           INTEGER REFERENCES vehicle_rc_ocr(id) ON DELETE SET NULL,
+    flag_type           VARCHAR(30) NOT NULL,
+    confidence          DOUBLE PRECISION NOT NULL,
+    mismatch_detail     JSONB NOT NULL DEFAULT '{}',
+    status              VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+    admin_note          TEXT,
+    reviewed_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_fraud_flags_user_id   ON fraud_flags (user_id);
+CREATE INDEX IF NOT EXISTS idx_fraud_flags_status     ON fraud_flags (status);
+CREATE INDEX IF NOT EXISTS idx_fraud_flags_rc_ocr_id  ON fraud_flags (rc_ocr_id);
+
+-- =====================================================
+-- OCR: PLATE OCR RESULTS
+-- Number plate OCR per damage assessment job.
+-- cross_check_status: MATCH | MISMATCH | PENDING_API | SKIPPED | NO_RC
+-- =====================================================
+CREATE TABLE IF NOT EXISTS plate_ocr_results (
+    id                  SERIAL PRIMARY KEY,
+    job_id              VARCHAR NOT NULL,
+    user_id             VARCHAR REFERENCES users(id) ON DELETE CASCADE,
+    image_data          BYTEA,
+    detections          JSONB NOT NULL DEFAULT '[]',
+    best_plate          VARCHAR(30),
+    best_confidence     DOUBLE PRECISION,
+    valid_format        BOOLEAN,
+    cross_check_status  VARCHAR(20) NOT NULL DEFAULT 'SKIPPED',
+    expected_plate      VARCHAR(30),
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_plate_ocr_results_job_id  ON plate_ocr_results (job_id);
+CREATE INDEX IF NOT EXISTS idx_plate_ocr_results_user_id ON plate_ocr_results (user_id);
+
+-- =====================================================
 -- VECTOR INDEX for future similarity search
 -- =====================================================
 -- Example (uncomment when you build the embeddings feature):

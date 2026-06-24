@@ -1,0 +1,112 @@
+{
+  "trajectory_id": "37edd5ed9c10479db9c2e7ae40914f29",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_6rdx_ele.jpg",
+  "image_width": 960,
+  "image_height": 720,
+  "created_at": "2026-06-18T11:47:24.465875+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "assess all visible damage on this severely damaged vehicle"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_f3395f1a.jpg",
+      "observation_data": null,
+      "elapsed_s": 31.043
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.9,
+              "bbox_pct": [
+                15,
+                42,
+                38,
+                65
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "headlight",
+              "severity": "moderate",
+              "confidence": 0.75,
+              "bbox_pct": [
+                18,
+                45,
+                35,
+                58
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 2 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.9,
+            "bbox_pct": [
+              15,
+              42,
+              38,
+              65
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "headlight",
+            "severity": "moderate",
+            "confidence": 0.75,
+            "bbox_pct": [
+              18,
+              45,
+              35,
+              58
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "crack",
+      "part": "headlight",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 11000,
+  "total_max": 33000,
+  "total_elapsed_s": 188.73,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

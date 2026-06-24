@@ -1,0 +1,212 @@
+{
+  "trajectory_id": "adba0adb1ae141e0bb1a31a907fb7349",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_9nbcvl14.jpeg",
+  "image_width": 800,
+  "image_height": 600,
+  "created_at": "2026-06-18T13:44:23.413656+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {}
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 5 damage region(s): 5× dent",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_db3c3448.jpg",
+      "observation_data": null,
+      "elapsed_s": 16.87
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            40,
+            250,
+            830,
+            650
+          ],
+          "reason": "verify hood damage severity and extent"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.0
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            70,
+            100,
+            920,
+            900
+          ],
+          "reason": "verify front bumper and headlight damage details"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.0
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "hood",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                42,
+                260,
+                830,
+                650
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.92,
+              "bbox_pct": [
+                70,
+                100,
+                400,
+                900
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "headlight",
+              "severity": "severe",
+              "confidence": 0.9,
+              "bbox_pct": [
+                850,
+                260,
+                920,
+                370
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "front_bumper",
+              "severity": "moderate",
+              "confidence": 0.88,
+              "bbox_pct": [
+                400,
+                100,
+                500,
+                600
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 4 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "hood",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              42,
+              260,
+              830,
+              650
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.92,
+            "bbox_pct": [
+              70,
+              100,
+              400,
+              900
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "headlight",
+            "severity": "severe",
+            "confidence": 0.9,
+            "bbox_pct": [
+              850,
+              260,
+              920,
+              370
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "front_bumper",
+            "severity": "moderate",
+            "confidence": 0.88,
+            "bbox_pct": [
+              400,
+              100,
+              500,
+              600
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "hood",
+      "severity": "severe",
+      "cost_min": 12000,
+      "cost_max": 35000
+    },
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "dent",
+      "part": "headlight",
+      "severity": "severe",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 26000,
+  "total_max": 76000,
+  "total_elapsed_s": 43.22,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

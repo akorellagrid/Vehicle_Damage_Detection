@@ -147,3 +147,70 @@ export async function apiPutSettings<T>(settings: T): Promise<T> {
   if (!res.ok) throw new Error(await detail(res, "Could not save settings"));
   return res.json();
 }
+
+// ── OCR ───────────────────────────────────────────────────────────────────────
+
+export interface RcOcrResult {
+  rc_ocr_id: number;
+  job_id: string;
+  ocr_fields: Record<string, string>;
+  confidence: number;
+  ocr_method: string;
+  match_result: "VERIFIED" | "MISMATCH" | "LOW_CONFIDENCE" | "PENDING_API";
+  matched_fields: string[];
+  mismatched_fields: string[];
+  fraud_flagged: boolean;
+  message: string;
+}
+
+export interface PlateCheckResult {
+  plate_ocr_id: number;
+  job_id: string;
+  best_plate: string;
+  best_confidence: number;
+  valid_format: boolean;
+  num_detections: number;
+  cross_check: {
+    status: "MATCH" | "MISMATCH" | "NO_RC" | "SKIPPED";
+    detected: string;
+    expected: string;
+    similarity: number;
+  };
+  message: string;
+}
+
+/** Upload an RC certificate image and run OCR + fraud check. */
+export async function apiUploadRcImage(
+  vehicleClientId: string,
+  file: File,
+): Promise<RcOcrResult> {
+  const form = new FormData();
+  form.append("rc_image", file);
+  form.append("vehicle_client_id", vehicleClientId);
+  const res = await fetch(`${API_BASE_URL}/ocr/rc`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+    body: form,
+  });
+  if (!res.ok) throw new Error(await detail(res, "RC scan failed"));
+  return res.json();
+}
+
+/** Upload a vehicle photo and run plate OCR + cross-check against expectedPlate. */
+export async function apiUploadPlateCheck(
+  vehicleId: string,
+  file: File,
+  expectedPlate?: string,
+): Promise<PlateCheckResult> {
+  const form = new FormData();
+  form.append("vehicle_image", file);
+  let url = `${API_BASE_URL}/ocr/plate?job_id=${encodeURIComponent(vehicleId)}`;
+  if (expectedPlate) url += `&expected_plate=${encodeURIComponent(expectedPlate)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+    body: form,
+  });
+  if (!res.ok) throw new Error(await detail(res, "Plate check failed"));
+  return res.json();
+}

@@ -1,0 +1,152 @@
+{
+  "trajectory_id": "33e5463b85634e8abc7af2f2b765604a",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_c41i7w_c.jpg",
+  "image_width": 960,
+  "image_height": 720,
+  "created_at": "2026-06-18T12:00:10.798383+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "assessing front-end collision damage and structural deformation"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM found no damage (visual reasoning continues)",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_ec918f8f.jpg",
+      "observation_data": null,
+      "elapsed_s": 31.015
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            140,
+            380,
+            520,
+            620
+          ],
+          "reason": "assessing front bumper damage severity and type"
+        }
+      },
+      "observation_type": "error",
+      "observation_summary": "bbox too large to be a useful zoom",
+      "observation_image_path": null,
+      "observation_data": null,
+      "elapsed_s": 0.001
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            15,
+            30,
+            40,
+            65
+          ],
+          "reason": "assessing front bumper and headlight damage area"
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [15, 30, 40, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_54c24ccd.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.017
+    },
+    {
+      "turn_index": 3,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "front_bumper",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                140,
+                380,
+                260,
+                580
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "headlight",
+              "severity": "moderate",
+              "confidence": 0.85,
+              "bbox_pct": [
+                170,
+                390,
+                240,
+                480
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 2 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "front_bumper",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              140,
+              380,
+              260,
+              580
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "headlight",
+            "severity": "moderate",
+            "confidence": 0.85,
+            "bbox_pct": [
+              170,
+              390,
+              240,
+              480
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "front_bumper",
+      "severity": "severe",
+      "cost_min": 8000,
+      "cost_max": 25000
+    },
+    {
+      "damage": "crack",
+      "part": "headlight",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    }
+  ],
+  "total_min": 11000,
+  "total_max": 33000,
+  "total_elapsed_s": 177.07,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}
