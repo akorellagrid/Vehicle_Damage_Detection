@@ -233,7 +233,7 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
         {zones.map(zoneHit)}
       </g>
     );
-    return mirrored ? <g transform="matrix(-1,0,0,1,560,0)">{inner}</g> : inner;
+    return mirrored ? <g transform="matrix(-1,0,0,1,556,0)">{inner}</g> : inner;
   };
 
   // ── Head-on view (front or rear) ────────────────────────────────────────────
@@ -272,7 +272,7 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
     <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", fontFamily: "'Inter', system-ui, sans-serif" }}>
 
       {/* ── Left: rotatable 3D car ──────────────────────────────────────────── */}
-      <div style={{ flexShrink: 0, width: "460px" }}>
+      <div style={{ flex: "1 1 620px", minWidth: "500px", maxWidth: "860px" }}>
 
         {/* Severity legend pills */}
         <div style={{ display: "flex", gap: "5px", marginBottom: "12px", flexWrap: "wrap" }}>
@@ -320,7 +320,7 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
           }} />
 
           <svg
-            viewBox="50 48 460 210"
+            viewBox="55 52 446 204"
             style={{
               width: "100%", display: "block", borderRadius: "12px",
               background: "linear-gradient(160deg, #eef2f8 0%, #e3e9f1 60%, #dbe2ec 100%)",
@@ -380,7 +380,7 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
       </div>
 
       {/* ── Right: damage summary ─────────────────────────────────────────────── */}
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div style={{ flex: "1 1 320px", minWidth: "300px", display: "flex", flexDirection: "column", gap: "12px" }}>
 
         <div>
           <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
