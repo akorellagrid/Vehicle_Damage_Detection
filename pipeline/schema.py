@@ -44,6 +44,20 @@ class ToolCallRecord(BaseModel):
     success: bool
 
 
+class CostBreakdown(BaseModel):
+    """Structured parts / body-labour / paint split of a blended cost (cost-pinned:
+    parts_price + body_labor_cost + paint_labor_cost + paint_material == cost midpoint).
+    Frozen, seeded offline by scripts/seed_labor.py — see models/vlm_reasoning/labor_db.py."""
+    parts_price: int = 0
+    body_labor_hours: float = 0.0
+    body_labor_cost: int = 0
+    refinish_hours: float = 0.0
+    paint_labor_cost: int = 0
+    paint_material: int = 0
+    labor_type: str = "body"        # body | mechanical | frame | glass | electrical
+    difficulty_mult: float = 1.0
+
+
 class DamagePartEntry(BaseModel):
     """A single damage-to-part mapping with cost estimate."""
     damage: str                # dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
@@ -51,6 +65,9 @@ class DamagePartEntry(BaseModel):
     severity: str              # minor | moderate | severe
     cost_min: int              # INR
     cost_max: int              # INR
+    decision: str = ""         # repair | replace
+    decision_reason: str = ""
+    breakdown: Optional[CostBreakdown] = None
 
 
 class InternalComponentEntry(BaseModel):
@@ -71,6 +88,9 @@ class InternalComponentEntry(BaseModel):
     cost_max: int              # INR
     expected_cost_min: int = 0 # INR — confidence × cost_min (risk-adjusted)
     expected_cost_max: int = 0 # INR — confidence × cost_max
+    decision: str = ""         # repair | replace
+    decision_reason: str = ""
+    breakdown: Optional["CostBreakdown"] = None   # parts/labour/paint of the raw cost
 
 
 class InternalDamageInference(BaseModel):

@@ -313,10 +313,11 @@ def _compute_internal_damage(internal_inferences, costed, corroborated_parts, co
 
     Returns (inference_objs, expected_min, expected_max, teardown_required, warnings).
     """
-    from pipeline.schema import InternalDamageInference, InternalComponentEntry
+    from pipeline.schema import InternalDamageInference, InternalComponentEntry, CostBreakdown
     from models.vlm_reasoning.internal_damage_db import (
-        compute_confidence, combine_noisy_or, lookup_internal_cost, base_likelihood,
+        compute_confidence, combine_noisy_or, base_likelihood, lookup_internal_cost,
     )
+    from pipeline.repair_replace import internal_cost_breakdown
     cfg          = config.get("internal_damage", {})
     corr_w       = cfg.get("corroboration_factor", {"corroborated": 1.0, "vlm_only": 0.5})
     threshold    = float(cfg.get("confidence_threshold", 0.5))
@@ -354,16 +355,19 @@ def _compute_internal_damage(internal_inferences, costed, corroborated_parts, co
         if confidence < threshold:
             continue
         owner_conf, owner_part, owner_sev, owner_impact = max(contribs, key=lambda t: t[0])
-        cost = lookup_internal_cost(comp)
+        rr = internal_cost_breakdown(comp, owner_sev)
         entry = InternalComponentEntry(
             component         = comp,
-            damage_type       = cost["damage_type"],
+            damage_type       = lookup_internal_cost(comp)["damage_type"],
             severity          = owner_sev,
             confidence        = confidence,
-            cost_min          = cost["cost_min"],
-            cost_max          = cost["cost_max"],
-            expected_cost_min = int(confidence * cost["cost_min"]),
-            expected_cost_max = int(confidence * cost["cost_max"]),
+            cost_min          = rr["cost_min"],
+            cost_max          = rr["cost_max"],
+            expected_cost_min = int(confidence * rr["cost_min"]),
+            expected_cost_max = int(confidence * rr["cost_max"]),
+            decision          = rr["decision"],
+            decision_reason   = rr["reason"],
+            breakdown         = CostBreakdown(**rr["breakdown"]),
         )
         grouped.setdefault(owner_part, []).append(entry)
         group_severity[owner_part] = owner_sev
@@ -736,8 +740,6 @@ def run(
     Returns:
         FinalDamageReport as dict (via .model_dump())
     """
-    from models.vlm_reasoning.cost_db import lookup_cost
-
     t_start = time.time()
     warnings_list: List[str] = []
     trajectory_steps: list = []
@@ -795,11 +797,20 @@ def run(
 
     vlm_produced     = bool(vlm_damage_items)
 
-    # ── Stage 2: detections_with_bbox from the VLM damage_items ─────────────────
+    # ── Stage 2-3: BACKEND cost — hours-forward (repair/replace), deterministic ──
+    # Cost is computed forward from native labour hours + parts price + repair/replace
+    # decision (pipeline/repair_replace.py), NOT from COST_DB blended ranges. COST_DB
+    # now only seeds the part price inside the labour DB.
+    from pipeline.repair_replace import cost_breakdown as _rr_cost
+    from pipeline.schema import CostBreakdown
+    _fwd = [
+        _rr_cost(item.get("part", ""), item.get("damage_type", ""), item.get("severity", "minor"))
+        for item in vlm_damage_items
+    ]
+
     detections_with_bbox: List[DetectionWithBBox] = []
     for i, item in enumerate(vlm_damage_items):
         bbox_px = _pct_to_px(item.get("bbox_pct", [5, 5, 95, 95]), img_w, img_h)
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
         detections_with_bbox.append(DetectionWithBBox(
             index      = i + 1,
             bbox       = [float(v) for v in bbox_px],
@@ -808,20 +819,21 @@ def run(
             severity   = item.get("severity", "minor"),
             confidence = float(item.get("confidence", 0.0)),
             source     = "vlm",
-            cost_min   = cmin,
-            cost_max   = cmax,
+            cost_min   = _fwd[i]["cost_min"],
+            cost_max   = _fwd[i]["cost_max"],
         ))
 
-    # ── Stage 3: BACKEND cost (deterministic Python over COST_DB; no LLM) ───────
     costed: List[DamagePartEntry] = []
-    for item in vlm_damage_items:
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
+    for item, fwd in zip(vlm_damage_items, _fwd):
         costed.append(DamagePartEntry(
-            damage   = item.get("damage_type", ""),
-            part     = item.get("part", ""),
-            severity = item.get("severity", "minor"),
-            cost_min = cmin,
-            cost_max = cmax,
+            damage          = item.get("damage_type", ""),
+            part            = item.get("part", ""),
+            severity        = item.get("severity", "minor"),
+            cost_min        = fwd["cost_min"],
+            cost_max        = fwd["cost_max"],
+            decision        = fwd["decision"],
+            decision_reason = fwd["reason"],
+            breakdown       = CostBreakdown(**fwd["breakdown"]),
         ))
     total_min = sum(e.cost_min for e in costed)
     total_max = sum(e.cost_max for e in costed)

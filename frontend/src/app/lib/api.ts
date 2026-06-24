@@ -7,12 +7,26 @@ export const API_BASE_URL: string =
 
 // ── Response contracts — mirror pipeline/schema.py ────────────────────────────
 
+export interface CostBreakdown {
+  parts_price: number;
+  body_labor_hours: number;
+  body_labor_cost: number;
+  refinish_hours: number;
+  paint_labor_cost: number;
+  paint_material: number;
+  labor_type: string; // body | mechanical | frame | glass | electrical
+  difficulty_mult: number;
+}
+
 export interface DamagePartEntry {
   damage: string; // dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
   part: string; // front_bumper, hood, left_headlight, …
   severity: string; // minor | moderate | severe
   cost_min: number; // INR
   cost_max: number; // INR
+  decision?: string; // repair | replace
+  decision_reason?: string;
+  breakdown?: CostBreakdown | null;
 }
 
 export interface DetectionWithBBox {
@@ -33,6 +47,9 @@ export interface InternalComponentEntry {
   cost_max: number;
   expected_cost_min: number; // confidence × cost_min (risk-adjusted)
   expected_cost_max: number;
+  decision?: string; // repair | replace
+  decision_reason?: string;
+  breakdown?: CostBreakdown | null;
 }
 
 export interface InternalDamageInference {

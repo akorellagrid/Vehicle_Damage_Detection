@@ -15,8 +15,10 @@ import {
   type DetectionWithBBox,
   type DamagePartEntry,
   type InternalDamageInference,
+  type CostBreakdown,
 } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
+import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
 import { ReviewPanel } from "./ReviewPanel";
 import { saveClaim, makeThumbnail, makeRemoteThumbnail, newClaimId, statusFromApproval } from "../../lib/claimsStore";
 
@@ -30,6 +32,9 @@ interface DisplayResult {
   confidence: number; // percent (0–100)
   costMin: number; // INR
   costMax: number; // INR
+  decision?: string; // repair | replace
+  decisionReason?: string;
+  breakdown?: CostBreakdown | null;
 }
 
 interface InspectionPageProps {
@@ -164,6 +169,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       confidence: confOf(d.damage, d.part),
       costMin: d.cost_min,
       costMax: d.cost_max,
+      decision: d.decision,
+      decisionReason: d.decision_reason,
+      breakdown: d.breakdown,
     }));
   }
 
@@ -268,6 +276,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           approval: report.approval_decision,
           status: statusFromApproval(report.approval_decision, boxes.length),
           inferenceS: report.total_inference_s,
+          internalInferences: report.internal_damage_inferences ?? [],
+          internalExpectedMin: report.internal_expected_min ?? 0,
+          internalExpectedMax: report.internal_expected_max ?? 0,
+          teardownRequired: report.physical_teardown_required ?? false,
         });
       } catch (saveErr) {
         console.warn("Could not save claim:", saveErr);
@@ -714,14 +726,24 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   <p style={{ fontSize: "11px", color: "#888882" }}>No damage findings recorded.</p>
                 ) : (
                   results.map((r, i) => (
-                    <div key={`${r.area}-${i}`} style={{ display: "flex", gap: "10px", marginBottom: "8px" }}>
-                      <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", minWidth: "120px" }}>{r.area}</span>
-                      <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>{r.damage} ({formatCostRange(r.costMin, r.costMax)})</span>
-                      <span style={{ fontSize: "10px", fontWeight: 700, color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e" }}>{r.severity}</span>
+                    <div key={`${r.area}-${i}`} style={{ marginBottom: "10px" }}>
+                      <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                        <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", minWidth: "120px" }}>{r.area}</span>
+                        <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>{r.damage} ({formatCostRange(r.costMin, r.costMax)})</span>
+                        <DecisionBadge decision={r.decision} />
+                        <span style={{ fontSize: "10px", fontWeight: 700, color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e" }}>{r.severity}</span>
+                      </div>
                     </div>
                   ))
                 )}
               </div>
+
+              {results.length > 0 && (
+                <CostEstimationTable
+                  rows={results.map((r) => ({ name: r.area, decision: r.decision, confidence: r.confidence, breakdown: r.breakdown }))}
+                  internalInferences={internalInferences}
+                />
+              )}
 
               {teardownRequired && (
                 <div style={{ marginTop: "14px", padding: "10px 12px", background: "#fdf2f2", border: "1px solid #e8c4c4", borderRadius: "6px" }}>
@@ -731,30 +753,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
               )}
 
               {internalInferences.length > 0 && (
-                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
-                    <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>Internal Damage (Inferred · Risk-Adjusted)</h4>
-                    <span style={{ fontSize: "11px", fontWeight: 700, color: "#8a6d1f" }}>{formatCostRange(internalExpectedMin, internalExpectedMax)}</span>
-                  </div>
-                  <p style={{ fontSize: "10px", color: "#888882", marginBottom: "10px" }}>Probability-weighted estimate of hidden components — NOT included in the firm total above. For adjuster triage; confirm via teardown.</p>
-                  {internalInferences.map((inf, gi) => (
-                    <div key={gi} style={{ marginBottom: "12px", background: "#fafaf7", borderRadius: "6px", padding: "10px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a" }}>
-                          {prettifyLabel(inf.exterior_part)} ({inf.exterior_severity}) · impact {Math.round(inf.impact_score * 100)}
-                        </span>
-                        <span style={{ fontSize: "10px", color: "#444440" }}>{formatCostRange(inf.expected_min, inf.expected_max)}</span>
-                      </div>
-                      {inf.costed_components.map((c, ci) => (
-                        <div key={ci} style={{ display: "flex", gap: "8px", marginBottom: "4px", paddingLeft: "8px", alignItems: "baseline" }}>
-                          <span style={{ fontSize: "10px", color: "#555550", minWidth: "120px" }}>{prettifyLabel(c.component)}</span>
-                          <span style={{ fontSize: "9px", fontWeight: 700, color: "#8a6d1f", minWidth: "44px" }}>{Math.round(c.confidence * 100)}%</span>
-                          <span style={{ fontSize: "10px", color: "#888882", flex: 1 }}>{c.damage_type.replace(/_/g, " ")}</span>
-                          <span style={{ fontSize: "10px", color: "#444440" }}>{formatCostRange(c.expected_cost_min, c.expected_cost_max)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
+                <div style={{ paddingTop: "10px", marginTop: "6px" }}>
+                  <p style={{ fontSize: "10px", color: "#888882" }}>
+                    Hidden-damage source panels (impact score): {internalInferences.map((inf) =>
+                      `${prettifyLabel(inf.exterior_part)} ${Math.round(inf.impact_score * 100)}`).join(" · ")}.
+                    {" "}Risk-adjusted internal {formatCostRange(internalExpectedMin, internalExpectedMax)}.
+                  </p>
                 </div>
               )}
             </div>

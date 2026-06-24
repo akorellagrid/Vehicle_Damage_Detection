@@ -1,0 +1,197 @@
+# cost.yaml — hours-forward labour / parts / paint model.
+#
+# Used by scripts/seed_labor.py (offline) to build the static parts-price + native
+# labour-hours table → models/vlm_reasoning/labor_db.py. The repair-vs-replace pick
+# and the forward cost rollup happen in the BACKEND per assessment (they depend on the
+# detected damage/severity), via pipeline/repair_replace.py + the orchestrator.
+#
+# Model (HOURS-FORWARD — no longer cost-pinned to COST_DB):
+#   labour_cost = native_hours[part, repair|replace] × rate[labour_type] × difficulty
+#   paint_cost  = refinish_hours × (paint_rate + material_rate)
+#   parts_price = COST_DB_mid × parts_ratio[category]   (REPLACE pays it; REPAIR pays a fraction)
+#   total       = parts_price(+/fraction) + labour_cost + paint_cost
+# COST_DB is now only the seed for parts_price; it no longer sets the total.
+
+# ── Labour rates (INR / hour) — Indian multi-brand-garage tier ─────────────────
+rates:
+  body:       325
+  mechanical: 425
+  frame:      600
+  glass:      300
+  electrical: 375
+  paint:      375
+  material:   225
+
+# Fraction of an estimate's COST_DB midpoint that is the PART (rest was labour/paint,
+# now replaced by native hours). Used only to seed parts_price.
+parts_ratio:
+  panel:      0.40
+  bumper:     0.50
+  structural: 0.45
+  glass:      0.75
+  lamp:       0.80
+  trim:       0.60
+  mechanical: 0.80
+  int_default: 0.60   # internals: parts share of INTERNAL_COMPONENT_DB midpoint
+
+# REPAIR keeps the original part — only a fraction of parts_price (consumables/small).
+repair_parts_factor: 0.10
+# +/- band applied to the forward point estimate to produce cost_min / cost_max.
+estimate_band: 0.15
+
+# ── External native labour hours, per part, per operation ──────────────────────
+# body = R&R + dent/straighten (or install on replace); refinish = paint hours.
+labor_hours:
+  hood:             { repair: {body: 5.0, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  roof_panel:       { repair: {body: 7.0, refinish: 3.0}, replace: {body: 9.0, refinish: 3.5} }
+  trunk_lid:        { repair: {body: 4.0, refinish: 2.5}, replace: {body: 2.5, refinish: 3.0} }
+  tailgate:         { repair: {body: 4.5, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  quarter_panel:    { repair: {body: 6.0, refinish: 3.0}, replace: {body: 8.0, refinish: 3.5} }
+  left_fender:      { repair: {body: 3.5, refinish: 2.0}, replace: {body: 2.0, refinish: 2.5} }
+  right_fender:     { repair: {body: 3.5, refinish: 2.0}, replace: {body: 2.0, refinish: 2.5} }
+  front_left_door:  { repair: {body: 4.0, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  front_right_door: { repair: {body: 4.0, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  rear_left_door:   { repair: {body: 4.0, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  rear_right_door:  { repair: {body: 4.0, refinish: 2.5}, replace: {body: 3.0, refinish: 3.0} }
+  front_bumper:     { repair: {body: 2.5, refinish: 2.0}, replace: {body: 1.5, refinish: 2.0} }
+  rear_bumper:      { repair: {body: 2.5, refinish: 2.0}, replace: {body: 1.5, refinish: 2.0} }
+  radiator_support: { repair: {body: 8.0, refinish: 1.0}, replace: {body: 6.0, refinish: 1.0} }
+  rocker_panel:     { repair: {body: 6.0, refinish: 2.0}, replace: {body: 8.0, refinish: 2.5} }
+  windshield:       { repair: {body: 0.5, refinish: 0.0}, replace: {body: 2.5, refinish: 0.0} }
+  rear_windshield:  { repair: {body: 0.5, refinish: 0.0}, replace: {body: 2.0, refinish: 0.0} }
+  front_left_window:  { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.5, refinish: 0.0} }
+  front_right_window: { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.5, refinish: 0.0} }
+  rear_left_window:   { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.5, refinish: 0.0} }
+  rear_right_window:  { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.5, refinish: 0.0} }
+  headlight:        { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.0, refinish: 0.0} }
+  taillight:        { repair: {body: 0.5, refinish: 0.0}, replace: {body: 0.8, refinish: 0.0} }
+  fog_lamp:         { repair: {body: 0.4, refinish: 0.0}, replace: {body: 0.7, refinish: 0.0} }
+  side_mirror:      { repair: {body: 0.8, refinish: 0.3}, replace: {body: 1.0, refinish: 0.5} }
+  grill:            { repair: {body: 1.0, refinish: 0.0}, replace: {body: 0.8, refinish: 0.0} }
+  wheel:            { repair: {body: 1.0, refinish: 0.0}, replace: {body: 1.5, refinish: 0.0} }
+  tire:             { repair: {body: 0.5, refinish: 0.0}, replace: {body: 1.0, refinish: 0.0} }
+
+# default external hours when a part is missing above (also covers fallback parts)
+labor_hours_default: { repair: {body: 2.0, refinish: 1.0}, replace: {body: 2.0, refinish: 1.0} }
+
+# ── Internal native labour hours, per category, per operation ──────────────────
+internal_hours:
+  struct_major:     { repair: {body: 12.0, refinish: 0.0}, replace: {body: 18.0, refinish: 0.0} }
+  struct_minor:     { repair: {body: 4.0,  refinish: 0.0}, replace: {body: 6.0,  refinish: 0.0} }
+  cooling:          { repair: {body: 2.0,  refinish: 0.0}, replace: {body: 4.0,  refinish: 0.0} }
+  suspension_brake: { repair: {body: 3.0,  refinish: 0.0}, replace: {body: 5.0,  refinish: 0.0} }
+  electrical_wiring: { repair: {body: 3.0,  refinish: 0.0}, replace: {body: 6.0,  refinish: 0.0} }
+  regulator_mech:   { repair: {body: 1.5,  refinish: 0.0}, replace: {body: 3.0,  refinish: 0.0} }
+  bracket_mount:    { repair: {body: 1.0,  refinish: 0.0}, replace: {body: 2.0,  refinish: 0.0} }
+  seal_clip_trim:   { repair: {body: 0.3,  refinish: 0.0}, replace: {body: 0.5,  refinish: 0.0} }
+
+internal_labor_type:
+  struct_major: frame
+  struct_minor: frame
+  cooling: mechanical
+  suspension_brake: mechanical
+  electrical_wiring: electrical
+  regulator_mech: mechanical
+  bracket_mount: body
+  seal_clip_trim: body
+
+# Components not listed below fall back to `internal_default_category`.
+internal_default_category: bracket_mount
+internal_category_map:
+  struct_major: [frame_rails, frame_rail, rear_frame_rails, rear_frame_rail, front_frame,
+                 structural_rail, floor_pan, a_pillar, b_pillar, rear_window_frame]
+  struct_minor: [trunk_floor, roof_rails, roof_rail, radiator_support, wheel_arch,
+                 quarter_panel_brace, sill_plate, door_threshold, door_frame,
+                 tow_hook_mount, fuel_tank_proximity]
+  cooling: [radiator, ac_condenser, intercooler, cooling_system, cooling_fan,
+            cooling_fan_shroud, coolant_lines, air_intake]
+  suspension_brake: [steering_rack, suspension_arm, suspension_components, axle_shaft,
+                     wheel_bearing, brake_caliper, brake_rotor, brake_system, wheel_rim,
+                     exhaust_tips]
+  electrical_wiring: [wiring_harness, wiring, airbag_sensors, side_airbag, parking_sensors,
+                      tire_pressure_sensor, turn_signal, turn_signal_module, drl_module,
+                      reverse_light, brake_light_module, rear_camera, heating_elements,
+                      heating_element, defrost_elements, rear_window_heating_element,
+                      wiring_connector, headlight_adjuster, antenna]
+  regulator_mech: [window_regulator, sunroof_mechanism, mirror_motor, wiper_linkage,
+                   wiper_motor, door_latch, door_hinge, door_handle_mechanism, hood_latch,
+                   hood_hinges, hood_latch_support, trunk_latch, trunk_hinges,
+                   tailgate_latch, tailgate_hinges, tailgate_struts, engine_mounts, battery]
+  bracket_mount: [bumper_beam, bumper_absorber, crash_absorber, bumper_brackets, bumper_mount,
+                  headlight_bracket, fog_lamp_housing, fog_lamp_bracket, taillight_bracket,
+                  radiator_brackets, rear_trim_brackets, mirror_housing, fender_liner,
+                  wheel_arch_liner, hood_liner, headliner, drip_rail, drainage_channel]
+  seal_clip_trim: [windshield_seal, rear_window_seal, door_seal, rear_door_seal, window_seal,
+                   trunk_seal, tailgate_seal, roof_seal, sunroof_seal, rubber_trim, door_trim,
+                   window_rubber, mirror_glass, sill_clips, fender_clips, fender_bolts,
+                   bumper_clips, grille_clips, trunk_clips, tailgate_clips, mounting_clips,
+                   mirror_clips, headlight_seal, taillight_seal, fog_lamp_seal, wheel_arch_seal,
+                   quarter_panel_clips, radiator_clips, support_bolts, emblem_mount,
+                   antenna_mount, wheel_weights, reflector_mount, rearview_mirror_mount]
+
+# Per-component hour overrides (precision where a category is wrong). component -> hours.
+internal_override:
+  wiring_harness: { repair: {body: 4.0, refinish: 0.0}, replace: {body: 9.0, refinish: 0.0} }
+
+# ── Difficulty multiplier per external part (on body hours; default 1.0) ───────
+difficulty_default: 1.0
+difficulty_by_part:
+  roof_panel:       1.15
+  quarter_panel:    1.10
+  radiator_support: 1.20
+  rocker_panel:     1.15
+difficulty_internal_structural: 1.20
+
+# ── Repair-vs-replace decision rule sets ───────────────────────────────────────
+repair_replace:
+  replace_only_parts: [windshield, rear_windshield, front_left_window, front_right_window,
+                       rear_left_window, rear_right_window, headlight, taillight, fog_lamp]
+  safety_structural_parts: [radiator_support, rocker_panel]
+  replace_damages: [crumpled, structural_damage, missing_part, detached_part, glass_shatter]
+  # Severity does NOT force replace on its own — a severe dent / scratch / crack is still
+  # repairable (PDR / panel beat / fill). Replace is driven by part + damage class above.
+  # Listing a class here would force replace at severe severity only; left empty by design.
+  replace_severities: []
+  # internal components are replaced by default (you don't repair a sensor/regulator);
+  # structural internals use repair (pull/section) unless exterior severity is severe.
+  internal_repairable_categories: [struct_major, struct_minor]
+
+# ── External labour type + part→category (28 vocab parts) ──────────────────────
+category_labor_type:
+  panel: body
+  bumper: body
+  structural: frame
+  glass: glass
+  lamp: electrical
+  trim: body
+  mechanical: mechanical
+
+category_by_part:
+  hood: panel
+  roof_panel: panel
+  trunk_lid: panel
+  tailgate: panel
+  quarter_panel: panel
+  left_fender: panel
+  right_fender: panel
+  front_left_door: panel
+  front_right_door: panel
+  rear_left_door: panel
+  rear_right_door: panel
+  front_bumper: bumper
+  rear_bumper: bumper
+  radiator_support: structural
+  rocker_panel: structural
+  windshield: glass
+  rear_windshield: glass
+  front_left_window: glass
+  front_right_window: glass
+  rear_left_window: glass
+  rear_right_window: glass
+  headlight: lamp
+  taillight: lamp
+  fog_lamp: lamp
+  side_mirror: trim
+  grill: trim
+  wheel: mechanical
+  tire: mechanical
