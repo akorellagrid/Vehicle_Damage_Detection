@@ -1,0 +1,172 @@
+{
+  "trajectory_id": "1a04e8e3b5d04dd0a9c4e3586c10c33a",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/vda_upload_dgjivwgp.jpg",
+  "image_width": 1000,
+  "image_height": 666,
+  "created_at": "2026-06-18T16:58:39.450953+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To detect and locate all visible damage on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 4 damage region(s): 1× crack, 2× dent, 1× scratch",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_93ff3a70.jpg",
+      "observation_data": null,
+      "elapsed_s": 16.529
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            45,
+            70,
+            95
+          ],
+          "reason": "To closely inspect the dent and scratch on front_bumper near headlight."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 45, 70, 95] (pct)",
+      "observation_image_path": "/tmp/zoom_010f5c24.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.024
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            60,
+            25,
+            85,
+            70
+          ],
+          "reason": "To closely inspect the dent and crack on left_fender near wheel arch."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [60, 25, 85, 70] (pct)",
+      "observation_image_path": "/tmp/zoom_92e5477f.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.011
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            90,
+            40,
+            100,
+            65
+          ],
+          "reason": "To closely inspect the scratch on front_right_door."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [90, 40, 100, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_afd81041.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.012
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "left_fender",
+              "severity": "moderate",
+              "confidence": 0.95,
+              "bbox_pct": [
+                60,
+                25,
+                85,
+                70
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "front_right_door",
+              "severity": "minor",
+              "confidence": 0.85,
+              "bbox_pct": [
+                90,
+                40,
+                100,
+                65
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 2 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "left_fender",
+            "severity": "moderate",
+            "confidence": 0.95,
+            "bbox_pct": [
+              60,
+              25,
+              85,
+              70
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "front_right_door",
+            "severity": "minor",
+            "confidence": 0.85,
+            "bbox_pct": [
+              90,
+              40,
+              100,
+              65
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "left_fender",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 20000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_right_door",
+      "severity": "minor",
+      "cost_min": 3500,
+      "cost_max": 9000
+    }
+  ],
+  "total_min": 11500,
+  "total_max": 29000,
+  "total_elapsed_s": 60.87,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

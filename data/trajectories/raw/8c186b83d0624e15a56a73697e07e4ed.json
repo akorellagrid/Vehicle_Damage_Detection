@@ -1,0 +1,356 @@
+{
+  "trajectory_id": "8c186b83d0624e15a56a73697e07e4ed",
+  "image_path": "/private/var/folders/dn/fzn6p3d55w7dsd_g6645f4680000gn/T/_rgb_vda_upload_hq234yly.png",
+  "image_width": 1080,
+  "image_height": 1440,
+  "created_at": "2026-06-18T15:58:58.360858+00:00",
+  "model_id": "qwen3.5:9b",
+  "steps": [
+    {
+      "turn_index": 0,
+      "action": {
+        "name": "run_damage_detection",
+        "arguments": {
+          "reason": "To identify and locate all damages on the vehicle."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "VLM detected 8 damage region(s): 2× crack, 6× dent",
+      "observation_image_path": "data/uploads/vlm_annotated/vlm_fa02cf25.jpg",
+      "observation_data": null,
+      "elapsed_s": 26.465
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            10,
+            25,
+            40,
+            60
+          ],
+          "reason": "Verify hood dent severity and extent."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [10, 25, 40, 60] (pct)",
+      "observation_image_path": "/tmp/zoom_5689dd32.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.046
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            30,
+            35,
+            70,
+            80
+          ],
+          "reason": "Inspect front bumper damage details including cracks and dents."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [30, 35, 70, 80] (pct)",
+      "observation_image_path": "/tmp/zoom_5db90a47.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.03
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            20,
+            15,
+            45,
+            35
+          ],
+          "reason": "Check windshield crack visibility and severity."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [20, 15, 45, 35] (pct)",
+      "observation_image_path": "/tmp/zoom_d9fc9538.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.024
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            60,
+            70,
+            80,
+            90
+          ],
+          "reason": "Confirm tire dent presence and severity."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [60, 70, 80, 90] (pct)",
+      "observation_image_path": "/tmp/zoom_2cedc6da.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.025
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            15,
+            45,
+            35,
+            65
+          ],
+          "reason": "Examine left fender damage closely."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [15, 45, 35, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_9e5c0eff.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.024
+    },
+    {
+      "turn_index": 1,
+      "action": {
+        "name": "zoom_region",
+        "arguments": {
+          "bbox": [
+            70,
+            45,
+            90,
+            65
+          ],
+          "reason": "Inspect right fender for dents and severity."
+        }
+      },
+      "observation_type": "image",
+      "observation_summary": "Zoomed into region [70, 45, 90, 65] (pct)",
+      "observation_image_path": "/tmp/zoom_1286b621.jpg",
+      "observation_data": null,
+      "elapsed_s": 0.024
+    },
+    {
+      "turn_index": 2,
+      "action": {
+        "name": "Terminate",
+        "arguments": {
+          "damage_items": [
+            {
+              "damage_type": "dent",
+              "part": "hood",
+              "severity": "severe",
+              "confidence": 0.95,
+              "bbox_pct": [
+                10,
+                25,
+                40,
+                60
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "front_bumper",
+              "severity": "moderate",
+              "confidence": 0.88,
+              "bbox_pct": [
+                30,
+                35,
+                70,
+                80
+              ]
+            },
+            {
+              "damage_type": "crack",
+              "part": "windshield",
+              "severity": "minor",
+              "confidence": 0.92,
+              "bbox_pct": [
+                20,
+                15,
+                45,
+                35
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "tire",
+              "severity": "moderate",
+              "confidence": 0.87,
+              "bbox_pct": [
+                60,
+                70,
+                80,
+                90
+              ]
+            },
+            {
+              "damage_type": "scratch",
+              "part": "left_fender",
+              "severity": "minor",
+              "confidence": 0.85,
+              "bbox_pct": [
+                15,
+                45,
+                35,
+                65
+              ]
+            },
+            {
+              "damage_type": "dent",
+              "part": "right_fender",
+              "severity": "moderate",
+              "confidence": 0.83,
+              "bbox_pct": [
+                70,
+                45,
+                90,
+                65
+              ]
+            }
+          ]
+        }
+      },
+      "observation_type": "json",
+      "observation_summary": "Terminated with 6 item(s)",
+      "observation_image_path": null,
+      "observation_data": {
+        "damage_items": [
+          {
+            "damage_type": "dent",
+            "part": "hood",
+            "severity": "severe",
+            "confidence": 0.95,
+            "bbox_pct": [
+              10,
+              25,
+              40,
+              60
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "front_bumper",
+            "severity": "moderate",
+            "confidence": 0.88,
+            "bbox_pct": [
+              30,
+              35,
+              70,
+              80
+            ]
+          },
+          {
+            "damage_type": "crack",
+            "part": "windshield",
+            "severity": "minor",
+            "confidence": 0.92,
+            "bbox_pct": [
+              20,
+              15,
+              45,
+              35
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "tire",
+            "severity": "moderate",
+            "confidence": 0.87,
+            "bbox_pct": [
+              60,
+              70,
+              80,
+              90
+            ]
+          },
+          {
+            "damage_type": "scratch",
+            "part": "left_fender",
+            "severity": "minor",
+            "confidence": 0.85,
+            "bbox_pct": [
+              15,
+              45,
+              35,
+              65
+            ]
+          },
+          {
+            "damage_type": "dent",
+            "part": "right_fender",
+            "severity": "moderate",
+            "confidence": 0.83,
+            "bbox_pct": [
+              70,
+              45,
+              90,
+              65
+            ]
+          }
+        ]
+      },
+      "elapsed_s": 0.0
+    }
+  ],
+  "final_damage_map": [
+    {
+      "damage": "dent",
+      "part": "hood",
+      "severity": "severe",
+      "cost_min": 12000,
+      "cost_max": 35000
+    },
+    {
+      "damage": "scratch",
+      "part": "front_bumper",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "crack",
+      "part": "windshield",
+      "severity": "minor",
+      "cost_min": 15000,
+      "cost_max": 40000
+    },
+    {
+      "damage": "dent",
+      "part": "tire",
+      "severity": "moderate",
+      "cost_min": 3000,
+      "cost_max": 8000
+    },
+    {
+      "damage": "scratch",
+      "part": "left_fender",
+      "severity": "minor",
+      "cost_min": 3000,
+      "cost_max": 7000
+    },
+    {
+      "damage": "dent",
+      "part": "right_fender",
+      "severity": "moderate",
+      "cost_min": 8000,
+      "cost_max": 20000
+    }
+  ],
+  "total_min": 44000,
+  "total_max": 118000,
+  "total_elapsed_s": 74.92,
+  "filter_status": "unfiltered",
+  "filter_reason": null,
+  "quality_score": 0.0
+}

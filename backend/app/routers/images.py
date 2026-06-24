@@ -7,9 +7,9 @@ No filesystem dependency. Every endpoint falls back gracefully:
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
-from sqlalchemy.orm import Session as DBSession
+from fastapi import APIRouter, Depends, HTTPException  #type: ignore
+from fastapi.responses import Response #type: ignore
+from sqlalchemy.orm import Session as DBSession #type: ignore
 
 from ..db import get_db
 from ..models import ClaimImage
@@ -36,8 +36,8 @@ def _job_id_for_session(session_id: str) -> str:
     Temporal design: session_id == job_id — return directly.
     Falls back to state.sessions for any legacy in-memory sessions.
     """
-    if session_id in state.sessions:
-        session = state.sessions[session_id]
+    if session_id in state.sessions: #type: ignore
+        session = state.sessions[session_id] #type: ignore
         return session.job_id or session_id
     return session_id
 
