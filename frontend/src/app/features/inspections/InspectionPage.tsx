@@ -4,6 +4,7 @@ import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import type { VehicleRegistration } from "../../types/vehicle";
 import {
   assessDamage,
+  assessDamageMulti,
   unwrapReport,
   getSessionId,
   prettifyLabel,
@@ -15,6 +16,7 @@ import {
   type DetectionWithBBox,
   type DamagePartEntry,
   type InternalDamageInference,
+  type MultiViewDamageReport,
 } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
 import { ReviewPanel } from "./ReviewPanel";
@@ -76,6 +78,15 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   const [reviewSessionId, setReviewSessionId] = useState<string | null>(null);
   const [reviewFindings, setReviewFindings] = useState<DamagePartEntry[]>([]);
 
+  // Multi-view mode state.
+  const [viewMode, setViewMode] = useState<"single" | "multi">("single");
+  const MULTI_VIEWS = ["front", "left", "right", "rear"] as const;
+  type ViewKey = typeof MULTI_VIEWS[number];
+  const [multiFiles, setMultiFiles] = useState<Record<ViewKey, File | null>>({ front: null, left: null, right: null, rear: null });
+  const [multiPreviews, setMultiPreviews] = useState<Record<ViewKey, string | null>>({ front: null, left: null, right: null, rear: null });
+  const [multiReport, setMultiReport] = useState<MultiViewDamageReport | null>(null);
+  const multiFileRefs = useRef<Record<ViewKey, HTMLInputElement | null>>({ front: null, left: null, right: null, rear: null });
+
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -109,6 +120,28 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     setMergedFailed(false);
     setImageView("boxes");
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  function handleMultiFile(view: ViewKey, e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const prev = multiPreviews[view];
+    if (prev) URL.revokeObjectURL(prev);
+    setMultiFiles((m) => ({ ...m, [view]: f }));
+    setMultiPreviews((m) => ({ ...m, [view]: URL.createObjectURL(f) }));
+    setAnalysisDone(false);
+    setMultiReport(null);
+    setResults([]);
+    setError(null);
+  }
+
+  function removeMultiFile(view: ViewKey) {
+    const prev = multiPreviews[view];
+    if (prev) URL.revokeObjectURL(prev);
+    setMultiFiles((m) => ({ ...m, [view]: null }));
+    setMultiPreviews((m) => ({ ...m, [view]: null }));
+    const ref = multiFileRefs.current[view];
+    if (ref) ref.value = "";
   }
 
   // Replace each VLM box with its tighter SAM2 mask-derived box when they overlap.
@@ -164,7 +197,70 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     }));
   }
 
+  async function startMultiAnalysis() {
+    const provided = Object.fromEntries(
+      MULTI_VIEWS.filter((v) => multiFiles[v] != null).map((v) => [v, multiFiles[v]!])
+    ) as { front?: File; left?: File; right?: File; rear?: File };
+    if (Object.keys(provided).length < 2) {
+      setError("Upload at least 2 view photos for multi-view analysis.");
+      return;
+    }
+
+    setError(null);
+    setAnalyzing(true);
+    setAnalysisDone(false);
+    setProgress(8);
+    setResults([]);
+    setDetections([]);
+    setInternalInferences([]);
+    setMaskUrl(null);
+    setMaskFailed(false);
+    setMergedUrl(null);
+    setMergedFailed(false);
+    setWarnings([]);
+    setMultiReport(null);
+
+    const ticker = setInterval(() => {
+      setProgress((p) => (p < 90 ? p + Math.random() * 3 : p));
+    }, 2000);
+
+    try {
+      const report = await assessDamageMulti(
+        provided,
+        { claimId: selectedVehicle?.id ? `CLM-${selectedVehicle.id}` : undefined },
+        (elapsed) => setProgress(Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90)),
+      );
+      setMultiReport(report);
+      setTotalMin(report.total_min);
+      setTotalMax(report.total_max);
+      setApproval(report.approval_decision);
+      setWarnings(report.warnings ?? []);
+      setInternalInferences(report.internal_damage_inferences ?? []);
+      setResults(
+        report.unified_damage_map.map((d) => ({
+          area: prettifyLabel(d.part),
+          damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
+          severity: capitalize(d.severity),
+          confidence: 0,
+          costMin: d.cost_min,
+          costMax: d.cost_max,
+        })),
+      );
+      setProgress(100);
+      setAnalysisDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Multi-view analysis failed.");
+    } finally {
+      clearInterval(ticker);
+      setAnalyzing(false);
+    }
+  }
+
   async function startAnalysis() {
+    if (viewMode === "multi") {
+      await startMultiAnalysis();
+      return;
+    }
     if (!file) {
       setError("Upload a photo before running analysis.");
       return;
@@ -288,6 +384,36 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     mask: "Pixel-level SAM2 segmentation of each damaged region.",
     merged: "Union of the VLM damage boxes and SAM2 regions (source-coloured).",
   };
+
+  // ── Multi-view: 2×2 grid of annotated images (one per uploaded view) ────────
+  function MultiViewImageGrid() {
+    const views = MULTI_VIEWS.filter((v) => multiPreviews[v]);
+    if (!views.length) return null;
+    const perViewDets = multiReport?.per_view_detections ?? {};
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        {views.map((view) => {
+          const src = multiPreviews[view]!;
+          const dets: DetectionWithBBox[] = (perViewDets[view] ?? []).map((d: any, i: number) => ({
+            index: d.index ?? i,
+            bbox: d.bbox ?? [],
+            damage: d.damage ?? "",
+            part: d.part ?? "",
+            severity: d.severity ?? "",
+            confidence: d.confidence ?? 0,
+          }));
+          return (
+            <div key={view}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                {view} view · {dets.length} region{dets.length !== 1 ? "s" : ""}
+              </div>
+              <AnnotatedImage src={src} detections={dets} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   // ── Tabbed overlay viewer: Detections / SAM2 Mask / Merged ──────────────────
   function ImageTabs() {
@@ -486,7 +612,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           </div>
         )}
 
-        {/* ── Step 2: Upload single photo (big) ── */}
+        {/* ── Step 2: Upload ── */}
         {step === "upload" && (
           <div>
             <div style={{ marginBottom: "16px" }}>
@@ -494,9 +620,77 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 Damage Photo — {selectedVehicle?.make} {selectedVehicle?.model}
               </h3>
               <p style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
-                Upload one clear photo of the damaged area. JPG, PNG, WEBP up to 10MB.
+                {viewMode === "single"
+                  ? "Upload one clear photo of the damaged area. JPG, PNG, WEBP up to 10MB."
+                  : "Upload 2–4 view photos (front, left, right, rear) for a consolidated multi-angle report."}
               </p>
             </div>
+
+            {/* Mode toggle */}
+            <div style={{ display: "inline-flex", background: "#f0f0eb", borderRadius: "10px", padding: "3px", marginBottom: "20px", gap: "2px" }}>
+              {(["single", "multi"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => { setViewMode(m); setAnalysisDone(false); setResults([]); setError(null); }}
+                  style={{
+                    padding: "7px 18px", borderRadius: "8px", border: "none", cursor: "pointer",
+                    fontSize: "12px", fontWeight: 700,
+                    background: viewMode === m ? "#ffffff" : "transparent",
+                    color: viewMode === m ? "#0a0a0a" : "#888882",
+                    boxShadow: viewMode === m ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
+                  }}
+                >
+                  {m === "single" ? "Single Photo" : "4-View Scan"}
+                </button>
+              ))}
+            </div>
+
+            {/* ── Multi-view 4-slot grid ── */}
+            {viewMode === "multi" && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                {MULTI_VIEWS.map((view) => {
+                  const prev = multiPreviews[view];
+                  return (
+                    <div key={view}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                        {view} view
+                      </div>
+                      {prev ? (
+                        <div style={{ position: "relative" }}>
+                          <img src={prev} alt={`${view} view`} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "10px", background: "#0a0a0a", display: "block" }} />
+                          <button
+                            onClick={() => removeMultiFile(view)}
+                            style={{ position: "absolute", top: "8px", right: "8px", width: "26px", height: "26px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => multiFileRefs.current[view]?.click()}
+                          style={{ width: "100%", height: "160px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "10px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", color: "#888882" }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}
+                        >
+                          <Camera size={22} color="#aaaaaa" />
+                          <span style={{ fontSize: "11px", color: "#aaaaaa" }}>Add {view} photo</span>
+                        </button>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        style={{ display: "none" }}
+                        ref={(el) => { multiFileRefs.current[view] = el; }}
+                        onChange={(e) => handleMultiFile(view, e)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ── Single-view original UI ── */}
+            {viewMode === "single" && (<>
 
             {preview ? (
               <div style={{ position: "relative" }}>
@@ -539,6 +733,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             )}
 
             <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />
+            </>)}
           </div>
         )}
 
@@ -614,14 +809,24 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                           {escalated ? "Analysis complete — flagged for human review" : "Analysis complete — auto-approved"}
                         </div>
                         <div style={{ fontSize: "11px", color: banner.fg }}>
-                          {detections.length} damage {detections.length === 1 ? "region" : "regions"} detected
+                          {viewMode === "multi"
+                            ? `${results.length} unique damage item${results.length === 1 ? "" : "s"} across ${multiReport?.views_processed.length ?? 0} views`
+                            : `${detections.length} damage ${detections.length === 1 ? "region" : "regions"} detected`}
                         </div>
                       </div>
                     </div>
                   );
                 })()}
 
-                {detections.length === 0 && results.length === 0 ? (
+                {viewMode === "multi" ? (
+                  results.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "20px", fontSize: "12px", color: "#888882" }}>
+                      No visible damage was detected across the uploaded views.
+                    </div>
+                  ) : (
+                    <MultiViewImageGrid />
+                  )
+                ) : detections.length === 0 && results.length === 0 ? (
                   <div>
                     {preview && <AnnotatedImage src={preview} detections={[]} />}
                     <div style={{ textAlign: "center", padding: "20px", fontSize: "12px", color: "#888882" }}>
@@ -686,12 +891,14 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 </p>
               </div>
 
-              {/* Annotated image + overlays at the top of the report */}
-              {preview && (
-                <div style={{ marginBottom: "20px" }}>
+              {/* Annotated images at the top of the report */}
+              <div style={{ marginBottom: "20px" }}>
+                {viewMode === "multi" ? (
+                  <MultiViewImageGrid />
+                ) : preview ? (
                   <StackedImages />
-                </div>
-              )}
+                ) : null}
+              </div>
 
               <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "16px" }}>
                 <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Executive Summary</h4>
@@ -716,6 +923,50 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   ))
                 )}
               </div>
+
+              {/* Multi-view specific sections */}
+              {multiReport && multiReport.impact_zones.length > 0 && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Impact Zones</h4>
+                  {multiReport.impact_zones.map((z, i) => (
+                    <div key={i} style={{ display: "flex", gap: "10px", marginBottom: "8px", padding: "10px 12px", background: z.zone_severity === "structural" ? "#fff1f2" : "#fafafa", borderRadius: "8px", border: `1px solid ${z.zone_severity === "structural" ? "#fca5a5" : "rgba(0,0,0,0.05)"}` }}>
+                      <span style={{ fontSize: "11px", fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#0a0a0a", minWidth: "100px" }}>{prettifyLabel(z.epicenter)}</span>
+                      <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>
+                        + {z.connected_damage.map(prettifyLabel).join(", ")}
+                      </span>
+                      <span style={{ fontSize: "10px", fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c", textTransform: "uppercase" }}>{z.zone_severity}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {multiReport && multiReport.contradictions.length > 0 && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Severity Contradictions</h4>
+                  <p style={{ fontSize: "10px", color: "#888882", marginBottom: "8px" }}>Same damage reported at conflicting severities from different views — human review recommended.</p>
+                  {multiReport.contradictions.map((c, i) => (
+                    <div key={i} style={{ marginBottom: "8px", padding: "10px 12px", background: "#fffbeb", borderRadius: "8px", border: "1px solid var(--accent)" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", marginBottom: "4px" }}>{prettifyLabel(c.part)}</div>
+                      <div style={{ fontSize: "10px", color: "#666660" }}>{c.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {multiReport && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>View Corroboration</h4>
+                  <p style={{ fontSize: "10px", color: "#888882", marginBottom: "8px" }}>How many views confirmed each damaged part (1.0 = all views agree).</p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {Object.entries(multiReport.corroboration_map).map(([part, score]) => (
+                      <div key={part} style={{ padding: "5px 10px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#fafafa", borderRadius: "6px", border: `1px solid ${score >= 0.75 ? "#6ee7b7" : score >= 0.5 ? "var(--accent)" : "rgba(0,0,0,0.06)"}` }}>
+                        <span style={{ fontSize: "10px", fontWeight: 600, color: "#0a0a0a" }}>{prettifyLabel(part)}</span>
+                        <span style={{ fontSize: "10px", color: "#888882", marginLeft: "6px" }}>{Math.round(score * 100)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {internalInferences.length > 0 && (
                 <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
@@ -774,11 +1025,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
               else if (step === "upload" && file) setStep("analyze");
               else if (step === "analyze" && analysisDone) setStep("report");
             }}
-            disabled={(step === "select" && !selectedVehicle) || (step === "upload" && !file)}
+            disabled={(step === "select" && !selectedVehicle) || (step === "upload" && viewMode === "single" && !file) || (step === "upload" && viewMode === "multi" && MULTI_VIEWS.filter(v => multiFiles[v]).length < 2)}
             style={{
               padding: "10px 22px",
-              background: (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "#e8e8e3" : "var(--accent)",
-              color: (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "#888882" : "#0a0a0a",
+              background: (step === "select" && !selectedVehicle) || (step === "upload" && viewMode === "single" && !file) || (step === "upload" && viewMode === "multi" && MULTI_VIEWS.filter(v => multiFiles[v]).length < 2) ? "#e8e8e3" : "var(--accent)",
+              color: (step === "select" && !selectedVehicle) || (step === "upload" && viewMode === "single" && !file) || (step === "upload" && viewMode === "multi" && MULTI_VIEWS.filter(v => multiFiles[v]).length < 2) ? "#888882" : "#0a0a0a",
               border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700,
               cursor: (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "not-allowed" : "pointer",
               display: "flex", alignItems: "center", gap: "6px",

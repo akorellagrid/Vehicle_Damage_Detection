@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .core import config
 from .db import init_db
-from .routers import accounts, assessment, claims, feedback, health, images, insurance, sessions, settings, vehicles
+from .routers import accounts, assessment, claims, feedback, health, images, insurance, multi_view, sessions, settings, vehicles
 
 logging.basicConfig(
     level=logging.INFO,
@@ -72,6 +72,7 @@ app.add_middleware(
 # Mount feature routers.
 app.include_router(health.router)
 app.include_router(assessment.router)
+app.include_router(multi_view.router)
 app.include_router(images.router)
 app.include_router(sessions.router)
 app.include_router(feedback.router)

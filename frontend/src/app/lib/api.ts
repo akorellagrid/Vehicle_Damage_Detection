@@ -225,6 +225,93 @@ export async function assessDamage(
   throw new Error("Assessment timed out waiting for the AI pipeline.");
 }
 
+// ── Multi-view contracts ──────────────────────────────────────────────────────
+
+export interface ViewObservation {
+  view: string;       // front | left | right | rear
+  damage_type: string;
+  severity: string;
+  confidence: number;
+}
+
+export interface ImpactZone {
+  epicenter: string;           // most-damaged part at the centre
+  connected_damage: string[];  // adjacent damaged parts
+  zone_severity: string;       // "structural" | "localized"
+}
+
+export interface Contradiction {
+  part: string;
+  observations: ViewObservation[];
+  reason: string;
+}
+
+export interface MultiViewDamageReport {
+  claim_id: string | null;
+  views_processed: string[];
+  part_observations: Record<string, ViewObservation[]>;
+  impact_zones: ImpactZone[];
+  contradictions: Contradiction[];
+  corroboration_map: Record<string, number>; // part → 0.0–1.0
+  unified_damage_map: DamagePartEntry[];
+  internal_damage_inferences: InternalDamageInference[];
+  per_view_detections: Record<string, DetectionWithBBox[]>; // view → bbox list
+  total_min: number;
+  total_max: number;
+  currency: string;
+  approval_decision: string;
+  total_inference_s: number;
+  warnings: string[];
+}
+
+/**
+ * Submit 2–4 view images for multi-view damage assessment and wait for the result.
+ * At least 2 of the 4 named views (front/left/right/rear) must be provided.
+ * Polls GET /job/{id} until complete — total latency ≈ n_views × single-view time.
+ */
+export async function assessDamageMulti(
+  views: { front?: File; left?: File; right?: File; rear?: File },
+  opts: { claimId?: string; onJobStart?: (jobId: string) => void } = {},
+  onProgress?: (elapsedS: number) => void,
+  signal?: AbortSignal,
+): Promise<MultiViewDamageReport> {
+  const form = new FormData();
+  if (views.front) form.append("front", views.front);
+  if (views.left)  form.append("left",  views.left);
+  if (views.right) form.append("right", views.right);
+  if (views.rear)  form.append("rear",  views.rear);
+  if (opts.claimId) form.append("claim_id", opts.claimId);
+
+  const start = await fetch(`${API_BASE_URL}/assess/multi-view`, {
+    method: "POST",
+    body: form,
+    signal,
+  });
+  if (!start.ok) throw new Error(await parseError(start, "Multi-view assessment failed"));
+  const handle: AssessJobHandle = await start.json();
+  opts.onJobStart?.(handle.job_id);
+
+  const POLL_MS = 2000;
+  const MAX_WAIT_MS = 20 * 60 * 1000; // 20 min — 4 views × ~35s + margin
+  const began = Date.now();
+
+  while (Date.now() - began < MAX_WAIT_MS) {
+    await new Promise((r) => setTimeout(r, POLL_MS));
+    if (signal?.aborted) throw new Error("Assessment cancelled.");
+
+    const poll = await fetch(`${API_BASE_URL}/job/${handle.job_id}`, { signal });
+    if (!poll.ok) throw new Error(await parseError(poll, "Job lookup failed"));
+    const job: JobStatus = await poll.json();
+
+    if (job.status === "complete" && job.result)
+      return job.result as unknown as MultiViewDamageReport;
+    if (job.status === "failed") throw new Error(job.error || "Multi-view assessment failed.");
+    if (onProgress && typeof job.elapsed_s === "number") onProgress(job.elapsed_s);
+  }
+
+  throw new Error("Multi-view assessment timed out.");
+}
+
 /** URL of the SAM2 damage-mask overlay for a completed job. */
 export function jobMaskedImageUrl(jobId: string): string {
   return `${API_BASE_URL}/job/${encodeURIComponent(jobId)}/masked_image`;

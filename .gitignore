@@ -67,3 +67,8 @@ experiments/outputs*/
 data/synthetic/*.csv
 /experiments/
 /datasets/
+
+*.jpg 
+*.png 
+*.jpeg
+*.json

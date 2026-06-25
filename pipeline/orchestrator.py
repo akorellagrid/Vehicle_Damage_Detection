@@ -664,6 +664,28 @@ def run(
     vlm_detections      = loop_out.get("vlm_detections", [])
     internal_inferences = loop_out.get("internal_inferences", [])
 
+    # Backfill: the VLM sometimes skips infer_internal_damage even for moderate/severe
+    # damage (prompt-compliance miss). Deterministically fill the gap so internal
+    # reasoning always runs for every moderate/severe item in the final report.
+    from models.vlm_reasoning.internal_damage_db import lookup_internal
+    already_covered = {i["exterior_part"] for i in internal_inferences}
+    for item in vlm_damage_items:
+        part     = item.get("part", "")
+        severity = item.get("severity", "minor")
+        if severity in ("moderate", "severe") and part and part not in already_covered:
+            components = lookup_internal(part, severity)
+            if components:
+                internal_inferences.append({
+                    "exterior_part":     part,
+                    "exterior_severity": severity,
+                    "likely_internal":   components,
+                })
+                already_covered.add(part)
+                warnings_list.append(
+                    f"BACKFILLED internal inference for {part}/{severity} "
+                    "(VLM skipped infer_internal_damage)"
+                )
+
     # If the VLM ran run_damage_detection (found damage) but then Terminated with an
     # empty/sparse map, don't throw those findings away — salvage them so the report
     # reflects ALL detected damage instead of returning ₹0. The detection items carry

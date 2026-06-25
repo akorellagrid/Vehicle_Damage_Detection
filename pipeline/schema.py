@@ -316,3 +316,46 @@ class Trajectory(BaseModel):
 # Forward reference resolution — DetectionWithBBox is defined after FinalDamageReport
 # which references it via a string annotation. model_rebuild() resolves the ref.
 FinalDamageReport.model_rebuild()
+
+
+# ── Multi-View Schemas ────────────────────────────────────────────────────────
+
+class ViewObservation(BaseModel):
+    """One view's observation of damage on a specific part."""
+    view: str                       # front | left | right | rear
+    damage_type: str
+    severity: str
+    confidence: float = 1.0        # defaults to 1.0 (orchestrator already corroborated)
+
+
+class ImpactZone(BaseModel):
+    """A cluster of adjacent damaged parts, indicating a physical impact zone."""
+    epicenter: str                  # most-damaged part at the centre of the cluster
+    connected_damage: List[str]     # other damaged parts adjacent to the epicenter
+    zone_severity: str              # "structural" (3+ connected) | "localized" (1-2)
+
+
+class Contradiction(BaseModel):
+    """Severity disagreement for the same part across different views."""
+    part: str
+    observations: List[ViewObservation]
+    reason: str
+
+
+class MultiViewDamageReport(BaseModel):
+    """Top-level output of pipeline/multi_view.py::build_multi_view_report()."""
+    claim_id: Optional[str] = None
+    views_processed: List[str]
+    part_observations: Dict[str, List[Dict[str, Any]]]  # part → ViewObservation dicts
+    impact_zones: List[ImpactZone]
+    contradictions: List[Contradiction]
+    corroboration_map: Dict[str, float]         # part → corroboration score (0.0–1.0)
+    unified_damage_map: List[DamagePartEntry]   # deduplicated across views, priced once
+    internal_damage_inferences: List[InternalDamageInference]  # aggregated from all views
+    per_view_detections: Dict[str, List[Dict[str, Any]]]  # view → detections_with_bbox list
+    total_min: int
+    total_max: int
+    currency: str = "INR"
+    approval_decision: str                      # AUTO_APPROVED | ESCALATE_TO_HUMAN
+    total_inference_s: float
+    warnings: List[str]
