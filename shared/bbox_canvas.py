@@ -25,7 +25,7 @@ VALID_PARTS = [
     "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
     "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
     "left_fender", "right_fender", "trunk_lid", "roof_panel",
-    "headlight", "taillight", "tire",
+    "headlight", "taillight", "tire", "side_mirror",
 ]
 
 CLASS_COLORS = {

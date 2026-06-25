@@ -8,7 +8,7 @@ vlm:
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
   thinking: false
-  temperature: 0.2               # lowered from 0.7 — high temp made the VLM drop its own findings at Terminate
+  temperature: 0.0               # set to 0 for deterministic decoding (was 0.2; 0.7 made the VLM drop its own findings at Terminate)
   top_p: 0.8
   top_k: 20
   presence_penalty: 1.5               # curbs endless-repetition failure mode

@@ -1,3 +1,4 @@
+
 """
 Pricing database for vehicle repair cost estimation.
 
@@ -27,6 +28,7 @@ COST_DB: Dict[str, Dict[str, Tuple[int, int]]] = {
         "right_fender":      (8000,  20000),
         "roof_panel":        (15000, 45000),
         "trunk_lid":         (10000, 28000),
+        "side_mirror":       (3000,  9000),
     },
     "scratch": {
         "front_bumper":      (3000,  8000),
@@ -40,6 +42,7 @@ COST_DB: Dict[str, Dict[str, Tuple[int, int]]] = {
         "right_fender":      (3000,  7000),
         "roof_panel":        (5000,  12000),
         "trunk_lid":         (3500,  9000),
+        "side_mirror":       (2000,  6000),
     },
     "crack": {
         "windshield":        (15000, 40000),
@@ -56,6 +59,7 @@ COST_DB: Dict[str, Dict[str, Tuple[int, int]]] = {
         "front_right_door":  (10000, 25000),
         "rear_left_door":    (10000, 25000),
         "rear_right_door":   (10000, 25000),
+        "side_mirror":       (4000,  14000),
     },
     "lamp_broken": {
         "headlight":         (10000, 28000),

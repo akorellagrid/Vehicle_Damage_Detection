@@ -31,9 +31,9 @@ import time
 import uuid
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw
 
 from models.vlm_reasoning.ollama_client import chat as ollama_chat, encode_image
 from pipeline.schema import CodeActTurn, CodeActAction, TrajectoryStep
@@ -50,7 +50,7 @@ VALID_PARTS = frozenset({
     "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
     "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
     "left_fender", "right_fender", "trunk_lid", "roof_panel",
-    "headlight", "taillight", "tire",
+    "headlight", "taillight", "tire", "side_mirror",
 })
 VALID_SEVERITY = frozenset({"minor", "moderate", "severe"})
 
@@ -110,8 +110,12 @@ OPTIONAL TOOLS (use any, none, or repeat — your choice):
   Crop and magnify a region for a closer look before committing to a label.
   arguments: {"bbox": [x1, y1, x2, y2], "reason": "what you cannot determine"}
   Note: bbox values are PERCENTAGE coordinates (0–100), matching the bbox_pct
-  format from run_damage_detection. Do NOT use [0,0,100,100] — that is the
-  whole image and not a useful zoom. Zoom into a specific damaged sub-region.
+  format from run_damage_detection.
+  SIZE LIMIT (enforced by the system): a box that is ≥80% wide AND ≥80% tall is
+  REJECTED as "too large to be useful" and the turn is wasted. Make zoom boxes
+  SMALL — under ~60% in width OR height — tight around the single feature you are
+  unsure of. If a zoom is rejected, do NOT resend a similar large box: SHRINK it
+  or move on. Never use [0,0,100,100].
 
 • detect_part
   Ask your vision to pinpoint a specific vehicle part you are unsure about.
@@ -148,8 +152,17 @@ Valid damage_type: dent | scratch | crack | glass_shatter | lamp_broken | tire_f
 Valid part:        front_bumper | rear_bumper | hood | windshield | rear_windshield |
                    front_left_door | front_right_door | rear_left_door | rear_right_door |
                    left_fender | right_fender | trunk_lid | roof_panel |
-                   headlight | taillight | tire
+                   headlight | taillight | tire | side_mirror
 Valid severity:    minor | moderate | severe
+
+CLASS↔PART CONSTRAINTS — a mismatched pair is silently mispriced. Keep them valid:
+  • glass_shatter → windshield, rear_windshield, headlight, taillight, any door,
+    or side_mirror (glazed/glass surfaces only).
+  • crack         → windshield, rear_windshield, front_bumper, rear_bumper only.
+  • lamp_broken   → headlight or taillight only.
+  • tire_flat     → tire only.
+  • dent / scratch → body panels only (bumpers, hood, doors, fenders, roof_panel,
+    trunk_lid, side_mirror). NEVER on glass, lamps, or tire.
 
 OUTPUT ONLY THE JSON OBJECT. NO MARKDOWN. NO TEXT BEFORE OR AFTER IT.\
 """
@@ -182,10 +195,18 @@ Field rules:
   part       → one of: front_bumper | rear_bumper | hood | windshield | rear_windshield |
                front_left_door | front_right_door | rear_left_door | rear_right_door |
                left_fender | right_fender | trunk_lid | roof_panel |
-               headlight | taillight | tire
+               headlight | taillight | tire | side_mirror
   severity   → minor (surface only) | moderate (panel deformation, repair needed) |
                severe (structural damage, replacement needed)
   description → one-sentence visual description of what you see
+
+CLASS↔PART must be a valid pair (a mismatch is silently mispriced):
+  glass_shatter → windshield | rear_windshield | headlight | taillight | any door | side_mirror
+  crack         → windshield | rear_windshield | front_bumper | rear_bumper
+  lamp_broken   → headlight | taillight
+  tire_flat     → tire
+  dent / scratch → body panels only (bumpers, hood, doors, fenders, roof_panel,
+                   trunk_lid, side_mirror) — NEVER on glass, lamps, or tire.
 
 BOUNDING-BOX ACCURACY — this matters a lot:
   • The box must TIGHTLY hug ONLY the damaged area — like shrink-wrap. Do NOT draw a
@@ -341,11 +362,7 @@ def _canonicalize_action_names(turn: CodeActTurn) -> None:
             action.name = _CANONICAL_TOOL_LOOKUP[key]
 
 
-def _enforce_turn_policy(
-    turn: CodeActTurn,
-    iteration: int,
-    tool_calls_made: int,
-) -> Tuple[bool, str]:
+def _enforce_turn_policy(turn: CodeActTurn) -> Tuple[bool, str]:
     """
     Validate a parsed CodeActTurn before executing it.
 
@@ -457,63 +474,6 @@ def _zoom_region(image_path: str, bbox: List[float], padding: float = 0.12) -> s
     return out
 
 
-def _estimate_depth_map(image_path: str) -> str:
-    """
-    Generate a pseudo-depth / panel-deformation heatmap using PIL edge detection.
-
-    Algorithm:
-      1. Convert to greyscale
-      2. Apply FIND_EDGES filter (detects panel boundary gradients)
-      3. Gaussian blur to smooth noise
-      4. Enhance contrast
-      5. Colorize: 0 (smooth) → blue, 128 (mid) → green, 255 (edges/deformed) → red
-      6. Blend 60% heatmap over original image
-
-    Bright red = high-gradient regions → likely structural deformation.
-    Dark blue  = smooth flat surfaces → surface-only or undamaged.
-
-    Returns path to the blended heatmap image.
-    """
-    with Image.open(image_path) as img:
-        img_rgb = img.convert("RGB")
-        w, h = img_rgb.size
-
-    grey    = img_rgb.convert("L")
-    edges   = grey.filter(ImageFilter.FIND_EDGES)
-    blurred = edges.filter(ImageFilter.GaussianBlur(radius=4))
-    enhanced = ImageEnhance.Contrast(blurred).enhance(2.5)
-
-    # False-colour mapping: low → blue, mid → green, high → red
-    heatmap_pix = []
-    for v in enhanced.getdata():
-        if v < 128:
-            ratio = v / 128.0
-            heatmap_pix.append((0, int(200 * ratio), int(200 * (1.0 - ratio))))
-        else:
-            ratio = (v - 128) / 128.0
-            heatmap_pix.append((int(220 * ratio), int(200 * (1.0 - ratio)), 0))
-
-    heatmap = Image.new("RGB", (w, h))
-    heatmap.putdata(heatmap_pix)
-
-    # Blend 60% heatmap over original
-    blended = Image.blend(img_rgb, heatmap, alpha=0.6)
-
-    # Header label
-    draw = ImageDraw.Draw(blended)
-    draw.rectangle([(0, 0), (w, 22)], fill=(20, 20, 20))
-    draw.text(
-        (6, 4),
-        "DEFORMATION MAP  ■ RED = pushed-in / deformed   ■ BLUE = flat / smooth",
-        fill=(255, 255, 255),
-    )
-
-    out = f"/tmp/depth_{uuid.uuid4().hex[:8]}.jpg"
-    blended.save(out, quality=90)
-    logger.info(f"Depth map saved: {out}")
-    return out
-
-
 def _draw_detections_on_image(
     image_path: str,
     detections: List[dict],
@@ -593,46 +553,6 @@ def _draw_detections_on_image(
     out = str(out_dir / f"vlm_{uuid.uuid4().hex[:8]}.jpg")
     img_rgb.save(out, quality=90)
     return out
-
-
-def _segment_damage(image_path: str, bbox: List[float], config: dict) -> str:
-    """
-    Generate a segmentation mask over a damage region.
-    Attempts SAM2 (if weights are present); falls back to PIL bbox outline.
-    """
-    try:
-        from shared.sam_mask import generate_masked_image
-        from pipeline.schema import DetectionWithBBox
-
-        det = DetectionWithBBox(
-            index=1, bbox=[float(v) for v in bbox],
-            damage="damage", part="unknown",
-            severity="unknown", confidence=1.0, source="tool",
-        )
-        out = generate_masked_image(
-            image_path=image_path,
-            detections=[det],
-            weights_path=config.get("part_segmentation", {}).get("sam2", {}).get(
-                "weights_path", "weights/sam2.1_hiera_base_plus.pt"
-            ),
-            output_dir="/tmp/seg_out",
-        )
-        return out
-
-    except Exception as e:
-        logger.warning(f"SAM2 segment failed: {e} — falling back to PIL bbox outline")
-        with Image.open(image_path) as img:
-            img_rgb = img.convert("RGB")
-
-        draw = ImageDraw.Draw(img_rgb)
-        if len(bbox) == 4:
-            x1, y1, x2, y2 = [int(v) for v in bbox]
-            draw.rectangle([(x1, y1), (x2, y2)], outline=(186, 117, 23), width=3)
-            draw.text((x1 + 4, y1 + 4), "DAMAGE REGION", fill=(255, 255, 255))
-
-        out = f"/tmp/seg_fallback_{uuid.uuid4().hex[:8]}.jpg"
-        img_rgb.save(out, quality=90)
-        return out
 
 
 # ── PiAgent ───────────────────────────────────────────────────────────────────
@@ -793,9 +713,7 @@ class PiAgent:
                     break
 
                 _canonicalize_action_names(turn)
-                valid, reject_reason = _enforce_turn_policy(
-                    turn, iteration, tool_calls
-                )
+                valid, reject_reason = _enforce_turn_policy(turn)
 
                 if not valid:
                     if attempt < self.max_retry:
