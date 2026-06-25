@@ -59,10 +59,12 @@ class CostBreakdown(BaseModel):
 
 
 class DamagePartEntry(BaseModel):
-    """A single damage-to-part mapping with cost estimate."""
-    damage: str                # dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+    """A part-level assessment: ALL damages on one part, with a single repair/replace
+    decision and cost (a part is one physical unit — never costed per-damage)."""
+    damage: str                # summary of damage classes on the part (e.g. "crumpled + dent")
     part: str                  # see CLAUDE.md for valid part label list
-    severity: str              # minor | moderate | severe
+    severity: str              # max severity across the part's damages
+    damages: List[str] = []    # all distinct damage classes on this part
     cost_min: int              # INR
     cost_max: int              # INR
     decision: str = ""         # repair | replace

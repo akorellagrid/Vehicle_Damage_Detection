@@ -19,9 +19,10 @@ export interface CostBreakdown {
 }
 
 export interface DamagePartEntry {
-  damage: string; // dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+  damage: string; // summary of damage classes on the part (e.g. "crumpled + dent")
   part: string; // front_bumper, hood, left_headlight, …
-  severity: string; // minor | moderate | severe
+  severity: string; // max severity across the part's damages
+  damages?: string[]; // all distinct damage classes on this part
   cost_min: number; // INR
   cost_max: number; // INR
   decision?: string; // repair | replace

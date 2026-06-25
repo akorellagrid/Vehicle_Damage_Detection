@@ -797,20 +797,29 @@ def run(
 
     vlm_produced     = bool(vlm_damage_items)
 
-    # ── Stage 2-3: BACKEND cost — hours-forward (repair/replace), deterministic ──
-    # Cost is computed forward from native labour hours + parts price + repair/replace
-    # decision (pipeline/repair_replace.py), NOT from COST_DB blended ranges. COST_DB
-    # now only seeds the part price inside the labour DB.
-    from pipeline.repair_replace import cost_breakdown as _rr_cost
+    # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ─────
+    # Damages are grouped by part: a part is one physical unit, so it gets ONE
+    # repair/replace decision (scored over all its damages) and ONE cost — never summed
+    # per damage. Cost is forward from native labour hours + parts price
+    # (pipeline/repair_replace.py); COST_DB only seeds the part price.
+    from collections import OrderedDict
+    from pipeline.repair_replace import assess_part
     from pipeline.schema import CostBreakdown
-    _fwd = [
-        _rr_cost(item.get("part", ""), item.get("damage_type", ""), item.get("severity", "minor"))
-        for item in vlm_damage_items
-    ]
 
+    by_part: "OrderedDict[str, list]" = OrderedDict()
+    for item in vlm_damage_items:
+        by_part.setdefault(str(item.get("part", "")), []).append(item)
+
+    part_assess: dict = {}
+    for part, items in by_part.items():
+        dmgs = [{"damage_type": i.get("damage_type", ""), "severity": i.get("severity", "minor")} for i in items]
+        part_assess[part] = assess_part(part, dmgs)
+
+    # detections_with_bbox stay per-detection (one box each); cost shown is the part's.
     detections_with_bbox: List[DetectionWithBBox] = []
     for i, item in enumerate(vlm_damage_items):
         bbox_px = _pct_to_px(item.get("bbox_pct", [5, 5, 95, 95]), img_w, img_h)
+        pa = part_assess.get(str(item.get("part", "")), {})
         detections_with_bbox.append(DetectionWithBBox(
             index      = i + 1,
             bbox       = [float(v) for v in bbox_px],
@@ -819,21 +828,23 @@ def run(
             severity   = item.get("severity", "minor"),
             confidence = float(item.get("confidence", 0.0)),
             source     = "vlm",
-            cost_min   = _fwd[i]["cost_min"],
-            cost_max   = _fwd[i]["cost_max"],
+            cost_min   = pa.get("cost_min", 0),
+            cost_max   = pa.get("cost_max", 0),
         ))
 
+    # costed: ONE entry per part (grouped).
     costed: List[DamagePartEntry] = []
-    for item, fwd in zip(vlm_damage_items, _fwd):
+    for part, pa in part_assess.items():
         costed.append(DamagePartEntry(
-            damage          = item.get("damage_type", ""),
-            part            = item.get("part", ""),
-            severity        = item.get("severity", "minor"),
-            cost_min        = fwd["cost_min"],
-            cost_max        = fwd["cost_max"],
-            decision        = fwd["decision"],
-            decision_reason = fwd["reason"],
-            breakdown       = CostBreakdown(**fwd["breakdown"]),
+            damage          = " + ".join(pa["damage_types"]) or "damage",
+            part            = part,
+            severity        = pa["severity"],
+            damages         = pa["damage_types"],
+            cost_min        = pa["cost_min"],
+            cost_max        = pa["cost_max"],
+            decision        = pa["decision"],
+            decision_reason = pa["reason"],
+            breakdown       = CostBreakdown(**pa["breakdown"]),
         ))
     total_min = sum(e.cost_min for e in costed)
     total_max = sum(e.cost_max for e in costed)

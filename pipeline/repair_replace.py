@@ -34,19 +34,49 @@ def _norm(s: str) -> str:
 
 # ── decisions ──────────────────────────────────────────────────────────────────
 
-def decide(part: str, damage: str, severity: str) -> tuple[str, str]:
-    """External (part, damage, severity) → ('repair'|'replace', reason)."""
+_SEV_RANK = {"minor": 0, "moderate": 1, "severe": 2}
+
+
+def _decide_part(part: str, damages: list[dict]) -> tuple[str, str]:
+    """
+    Scored PART-LEVEL repair/replace over all damages on the part.
+      1. Hard replace: replace-only part (glass/lamp), or any 'missing_part' (gone).
+      2. Else sum each damage's replace-score (class × severity) over the part
+         (+ safety bonus); replace iff the total ≥ replace_threshold, else repair.
+    """
     rr = _cfg()["repair_replace"]
-    p, d, s = _norm(part), _norm(damage), _norm(severity)
+    p = _norm(part)
+
     if p in {_norm(x) for x in rr["replace_only_parts"]}:
         return "replace", "replace-only part (glass/lamp)"
-    if p in {_norm(x) for x in rr["safety_structural_parts"]}:
-        return "replace", "safety / structural part"
-    if d in {_norm(x) for x in rr["replace_damages"]}:
-        return "replace", f"{damage} not economically repairable"
-    if s in {_norm(x) for x in rr.get("replace_severities", [])}:
-        return "replace", "severe damage"
-    return "repair", "repairable"
+    always = {_norm(x) for x in rr.get("always_replace_damages", [])}
+    for d in damages:
+        if _norm(d.get("damage_type", "")) in always:
+            return "replace", f"{d.get('damage_type')} — part missing"
+
+    score_tbl = rr.get("replace_score", {})
+    default_s = float(rr.get("default_score", 0.2))
+    score, worst = 0.0, None
+    for d in damages:
+        dt, sv = _norm(d.get("damage_type", "")), _norm(d.get("severity", "minor"))
+        by_sev = score_tbl.get(dt)
+        pts = float(by_sev.get(sv, default_s)) if isinstance(by_sev, dict) else default_s
+        score += pts
+        if worst is None or pts > worst[0]:
+            worst = (pts, d.get("damage_type", ""), d.get("severity", ""))
+    if p in {_norm(x) for x in rr.get("safety_structural_parts", [])}:
+        score += float(rr.get("safety_structural_bonus", 0.0))
+
+    threshold = float(rr.get("replace_threshold", 0.8))
+    if score >= threshold:
+        lead = f"{worst[2]} {worst[1]}".strip() if worst else "accumulated damage"
+        return "replace", f"replace (score {round(score, 2)} ≥ {threshold}; driven by {lead})"
+    return "repair", f"repairable (score {round(score, 2)} < {threshold})"
+
+
+def decide(part: str, damage: str, severity: str) -> tuple[str, str]:
+    """Single-damage convenience wrapper over the part-level scorer."""
+    return _decide_part(part, [{"damage_type": damage, "severity": severity}])
 
 
 def decide_internal(category: str, severity: str) -> tuple[str, str]:
@@ -102,6 +132,24 @@ def cost_breakdown(part: str, damage: str, severity: str) -> dict:
     breakdown, cmin, cmax = _rollup(static, decision)
     return {"decision": decision, "reason": reason, "breakdown": breakdown,
             "cost_min": cmin, "cost_max": cmax}
+
+
+def assess_part(part: str, damages: list[dict]) -> dict:
+    """
+    Part-level repair/replace + cost over ALL damages on the part (one physical unit).
+    Cost is the part's SINGLE R&R/refinish — never summed per damage (that double-counted
+    labour). `damages` = [{damage_type, severity}, ...]. Returns decision + reason +
+    breakdown + cost range + aggregates (damage_types, max severity) for the grouped row.
+    """
+    decision, reason = _decide_part(part, damages)
+    static = lookup_part_labor(part)
+    breakdown, cmin, cmax = _rollup(static, decision)
+    damage_types = list(dict.fromkeys(d.get("damage_type", "") for d in damages if d.get("damage_type")))
+    max_sev = max((d.get("severity", "minor") for d in damages),
+                  key=lambda s: _SEV_RANK.get(_norm(s), 0), default="minor")
+    return {"decision": decision, "reason": reason, "breakdown": breakdown,
+            "cost_min": cmin, "cost_max": cmax,
+            "damage_types": damage_types, "severity": max_sev}
 
 
 def internal_cost_breakdown(component: str, severity: str) -> dict:

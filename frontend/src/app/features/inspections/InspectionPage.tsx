@@ -156,17 +156,18 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   }
 
   function mapReport(report: FinalDamageReport): DisplayResult[] {
-    const confOf = (damage: string, part: string): number => {
-      const hit = report.detections_with_bbox.find(
-        (d) => d.damage === damage && d.part === part,
-      );
-      return hit ? Math.round(hit.confidence * 100) : 0;
+    // Entries are now PART-LEVEL — confidence = max detection confidence for that part.
+    const confOf = (part: string): number => {
+      const confs = report.detections_with_bbox
+        .filter((d) => d.part === part)
+        .map((d) => d.confidence);
+      return confs.length ? Math.round(Math.max(...confs) * 100) : 0;
     };
     return report.damage_part_map.map((d) => ({
       area: prettifyLabel(d.part),
       damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
       severity: capitalize(d.severity),
-      confidence: confOf(d.damage, d.part),
+      confidence: confOf(d.part),
       costMin: d.cost_min,
       costMax: d.cost_max,
       decision: d.decision,

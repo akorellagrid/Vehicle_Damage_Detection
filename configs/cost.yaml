@@ -142,16 +142,38 @@ difficulty_by_part:
   rocker_panel:     1.15
 difficulty_internal_structural: 1.20
 
-# ── Repair-vs-replace decision rule sets ───────────────────────────────────────
+# ── Repair-vs-replace decision (PART-LEVEL, scored) ────────────────────────────
+# A part is one physical unit: the decision is made over ALL its damages together,
+# never per-damage. Two paths:
+#   1. HARD replace — physically non-repairable (glass/lamp parts; a missing part).
+#   2. SCORED — each damage on the part adds a replace-score (class × severity); the
+#      scores SUM over the part; replace iff the sum ≥ replace_threshold. So isolated
+#      repairable damage stays repair, but accumulated / severe damage tips to replace.
 repair_replace:
   replace_only_parts: [windshield, rear_windshield, front_left_window, front_right_window,
                        rear_left_window, rear_right_window, headlight, taillight, fog_lamp]
+  always_replace_damages: [missing_part]      # the part (or a section) is gone
+  replace_threshold: 0.8
+  default_score: 0.2                          # unlisted damage class
+  # structural / radiator-support style parts are biased toward replace (integrity).
   safety_structural_parts: [radiator_support, rocker_panel]
-  replace_damages: [crumpled, structural_damage, missing_part, detached_part, glass_shatter]
-  # Severity does NOT force replace on its own — a severe dent / scratch / crack is still
-  # repairable (PDR / panel beat / fill). Replace is driven by part + damage class above.
-  # Listing a class here would force replace at severe severity only; left empty by design.
-  replace_severities: []
+  safety_structural_bonus: 0.3
+  # per-damage replace-score by class × severity (0 = purely cosmetic, never replace).
+  replace_score:
+    structural_damage: {severe: 1.0, moderate: 0.7, minor: 0.4}
+    crumpled:          {severe: 0.8, moderate: 0.5, minor: 0.3}
+    glass_shatter:     {severe: 0.6, moderate: 0.5, minor: 0.4}
+    detached_part:     {severe: 0.5, moderate: 0.4, minor: 0.3}
+    lamp_broken:       {severe: 0.5, moderate: 0.4, minor: 0.3}
+    mirror_broken:     {severe: 0.5, moderate: 0.4, minor: 0.3}
+    wheel_damage:      {severe: 0.5, moderate: 0.3, minor: 0.2}
+    bent:              {severe: 0.4, moderate: 0.3, minor: 0.2}
+    dent:              {severe: 0.3, moderate: 0.2, minor: 0.1}
+    crack:             {severe: 0.3, moderate: 0.2, minor: 0.1}
+    tire_flat:         {severe: 0.3, moderate: 0.2, minor: 0.1}
+    scratch:           {severe: 0.1, moderate: 0.05, minor: 0.0}
+    scuff:             {severe: 0.1, moderate: 0.05, minor: 0.0}
+    paint_damage:      {severe: 0.1, moderate: 0.05, minor: 0.0}
   # internal components are replaced by default (you don't repair a sensor/regulator);
   # structural internals use repair (pull/section) unless exterior severity is severe.
   internal_repairable_categories: [struct_major, struct_minor]
