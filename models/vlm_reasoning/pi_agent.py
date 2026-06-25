@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from models.vlm_reasoning.ollama_client import chat as ollama_chat, encode_image
-from models.vlm_reasoning.internal_damage_db import lookup_internal
+from models.vlm_reasoning.internal_damage_db import lookup_internal_likelihoods
 from pipeline.schema import CodeActTurn, CodeActAction, TrajectoryStep
 
 logger = logging.getLogger(__name__)
@@ -204,10 +204,12 @@ VERIFY BEFORE YOU FINISH (do not just detect-then-terminate):
     call zoom_region on it and look closer before you decide. Resolve your
     uncertainty list — don't guess.
   • If you are unsure WHICH part a damage is on, call detect_part.
-  • For EVERY damage that is moderate or severe, you MUST call infer_internal_damage
-    before Terminate. Internal components are hidden — they cannot be seen in the
-    image but are very likely damaged when the exterior is crumpled, bent, or missing.
-    Call it once per affected part: infer_internal_damage(part="hood", severity="moderate").
+  • For damage that is moderate or severe, call infer_internal_damage once per
+    affected part: infer_internal_damage(part="hood", severity="moderate"). Internal
+    components are hidden — they cannot be seen in the image but may be damaged when the
+    exterior is crumpled, bent, or missing. The backend scores how likely each one is;
+    you do not need to reason about the internal cost yourself. Prioritise inspecting
+    the visible damage first — do not burn iterations calling this for every panel.
   • Only call Terminate once you have actually inspected the uncertain damages.
     A confident single-pass result is fine for clear, obvious damage — but do not
     terminate by reflex when something needs a closer look.
@@ -1257,28 +1259,31 @@ class PiAgent:
                         "data": {"internal_components": [], "note": "minor damage — no internal inference needed"},
                         "summary": "skipped: minor damage has no likely internal damage",
                     }
-                internal = lookup_internal(part, severity)
-                # Store in side-channel so orchestrator can include in report.
+                likelihoods = lookup_internal_likelihoods(part)
+                # Store base likelihoods in side-channel; the orchestrator applies
+                # severity_weight + corroboration_factor + noisy-OR + threshold and costs
+                # them deterministically. The VLM does NOT see or reason about cost.
                 self._internal_inferences.append({
                     "exterior_part":     part,
                     "exterior_severity": severity,
-                    "likely_internal":   internal,
+                    "likely_internal":   likelihoods,   # {component: base_likelihood}
                 })
+                components = list(likelihoods.keys())
                 logger.info(
-                    f"infer_internal_damage: {part}/{severity} → {len(internal)} component(s): {internal}"
+                    f"infer_internal_damage: {part}/{severity} → {len(components)} component(s): {components}"
                 )
                 return {
                     "type": "json",
                     "data": {
                         "exterior_part":       part,
                         "severity":            severity,
-                        "internal_components": internal,
+                        "internal_components": components,
                         "note": (
-                            "These internal components may be damaged even if not visible externally. "
-                            "Factor them into your assessment when appropriate."
+                            "Logged. The backend will score the likelihood and cost of these "
+                            "hidden components. Continue inspecting visible damage."
                         ),
                     },
-                    "summary": f"Internal inference: {part}/{severity} → {internal}",
+                    "summary": f"Internal inference logged: {part}/{severity} → {len(components)} candidate(s)",
                 }
 
             else:

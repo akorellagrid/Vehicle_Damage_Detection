@@ -268,15 +268,21 @@ def _save_reasoning_log(
             {
                 "exterior_part":     obj.exterior_part,
                 "exterior_severity": obj.exterior_severity,
+                "impact_score":      obj.impact_score,
                 "subtotal_min":      obj.subtotal_min,
                 "subtotal_max":      obj.subtotal_max,
+                "expected_min":      obj.expected_min,
+                "expected_max":      obj.expected_max,
                 "components": [
                     {
-                        "component":   c.component,
-                        "damage_type": c.damage_type,
-                        "severity":    c.severity,
-                        "cost_min":    c.cost_min,
-                        "cost_max":    c.cost_max,
+                        "component":         c.component,
+                        "damage_type":       c.damage_type,
+                        "severity":          c.severity,
+                        "confidence":        c.confidence,
+                        "cost_min":          c.cost_min,
+                        "cost_max":          c.cost_max,
+                        "expected_cost_min": c.expected_cost_min,
+                        "expected_cost_max": c.expected_cost_max,
                     }
                     for c in obj.costed_components
                 ],
@@ -288,6 +294,113 @@ def _save_reasoning_log(
 
     out.write_text(json.dumps(log, indent=2))
     logger.info(f"Reasoning log saved: {out}")
+
+
+def _compute_internal_damage(internal_inferences, costed, corroborated_parts, config):
+    """
+    Two-phase, deterministic internal (hidden) damage estimation — no LLM.
+
+    Internal damage is a 3D force-propagation problem unrecoverable from one 2D photo,
+    so it is modelled probabilistically and NEVER folded into the firm total.
+
+    Phase A (gather): for each VLM internal inference (exterior_part, severity,
+      {component: base_likelihood}), compute a per-panel confidence
+      = base × severity_weight × corroboration_factor.
+    Phase B (reduce): group by component, noisy-OR combine cross-panel confidences
+      (co-damaged panels = intrusion-depth proxy), drop components already confirmed on
+      the exterior (dedup), threshold-filter, cost once, expected = confidence × cost.
+      Each surviving component is attributed to its top-confidence contributing panel.
+
+    Returns (inference_objs, expected_min, expected_max, teardown_required, warnings).
+    """
+    from pipeline.schema import InternalDamageInference, InternalComponentEntry, CostBreakdown
+    from models.vlm_reasoning.internal_damage_db import (
+        compute_confidence, combine_noisy_or, base_likelihood, lookup_internal_cost,
+    )
+    from pipeline.repair_replace import internal_cost_breakdown
+    cfg          = config.get("internal_damage", {})
+    corr_w       = cfg.get("corroboration_factor", {"corroborated": 1.0, "vlm_only": 0.5})
+    threshold    = float(cfg.get("confidence_threshold", 0.5))
+    teardown_set = {c.lower() for c in cfg.get("teardown_components", [])}
+    teardown_conf = float(cfg.get("teardown_confidence", 0.6))
+
+    exterior_parts = {e.part.lower().strip() for e in costed}
+
+    # Phase A — gather per-component confidence contributions across panels.
+    # Each inference carries an 'impact' (0–1) bundling severity × damage-energy ×
+    # detection-confidence; it both gated the inference upstream and weights confidence.
+    contributions: dict = {}   # component -> list[(confidence, exterior_part, severity, impact)]
+    for inf in internal_inferences:
+        part        = str(inf.get("exterior_part", "")).lower().strip()
+        severity    = str(inf.get("exterior_severity", "moderate")).lower().strip()
+        impact      = float(inf.get("impact", 1.0))
+        likelihoods = inf.get("likely_internal", {}) or {}
+        if isinstance(likelihoods, list):   # tolerate the old flat-list shape
+            likelihoods = {c: base_likelihood(c) for c in likelihoods}
+        cf = corr_w["corroborated"] if part in corroborated_parts else corr_w["vlm_only"]
+        for comp, base in likelihoods.items():
+            comp = str(comp).lower().strip()
+            if comp in exterior_parts:
+                continue   # dedup: already a confirmed exterior finding
+            conf = compute_confidence(float(base), impact, cf)
+            contributions.setdefault(comp, []).append((conf, part, severity, impact))
+
+    # Phase B — reduce per component, then re-group by owning panel for the report.
+    teardown_required = False
+    grouped: dict        = {}   # exterior_part -> list[InternalComponentEntry]
+    group_severity: dict = {}
+    group_impact: dict   = {}
+    for comp, contribs in contributions.items():
+        confidence = combine_noisy_or([c[0] for c in contribs])
+        if confidence < threshold:
+            continue
+        owner_conf, owner_part, owner_sev, owner_impact = max(contribs, key=lambda t: t[0])
+        rr = internal_cost_breakdown(comp, owner_sev)
+        entry = InternalComponentEntry(
+            component         = comp,
+            damage_type       = lookup_internal_cost(comp)["damage_type"],
+            severity          = owner_sev,
+            confidence        = confidence,
+            cost_min          = rr["cost_min"],
+            cost_max          = rr["cost_max"],
+            expected_cost_min = int(confidence * rr["cost_min"]),
+            expected_cost_max = int(confidence * rr["cost_max"]),
+            decision          = rr["decision"],
+            decision_reason   = rr["reason"],
+            breakdown         = CostBreakdown(**rr["breakdown"]),
+        )
+        grouped.setdefault(owner_part, []).append(entry)
+        group_severity[owner_part] = owner_sev
+        group_impact[owner_part] = max(group_impact.get(owner_part, 0.0), owner_impact)
+        if comp in teardown_set and confidence >= teardown_conf:
+            teardown_required = True
+
+    inference_objs = []
+    exp_min = exp_max = 0
+    for part, entries in grouped.items():
+        e_min = sum(e.expected_cost_min for e in entries)
+        e_max = sum(e.expected_cost_max for e in entries)
+        inference_objs.append(InternalDamageInference(
+            exterior_part     = part,
+            exterior_severity = group_severity.get(part, "moderate"),
+            impact_score      = round(group_impact.get(part, 0.0), 4),
+            likely_internal   = [e.component for e in entries],
+            costed_components = entries,
+            subtotal_min      = sum(e.cost_min for e in entries),
+            subtotal_max      = sum(e.cost_max for e in entries),
+            expected_min      = e_min,
+            expected_max      = e_max,
+        ))
+        exp_min += e_min
+        exp_max += e_max
+
+    warnings: list = []
+    if teardown_required:
+        warnings.append(
+            "TEARDOWN_REQUIRED: a high-confidence structural internal component was "
+            "inferred — physical teardown needed to confirm hidden 3D damage."
+        )
+    return inference_objs, exp_min, exp_max, teardown_required, warnings
 
 
 # ── Backend post-processing helpers (deterministic — no LLM) ────────────────────
@@ -627,8 +740,6 @@ def run(
     Returns:
         FinalDamageReport as dict (via .model_dump())
     """
-    from models.vlm_reasoning.cost_db import lookup_cost
-
     t_start = time.time()
     warnings_list: List[str] = []
     trajectory_steps: list = []
@@ -708,11 +819,29 @@ def run(
 
     vlm_produced     = bool(vlm_damage_items)
 
-    # ── Stage 2: detections_with_bbox from the VLM damage_items ─────────────────
+    # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ─────
+    # Damages are grouped by part: a part is one physical unit, so it gets ONE
+    # repair/replace decision (scored over all its damages) and ONE cost — never summed
+    # per damage. Cost is forward from native labour hours + parts price
+    # (pipeline/repair_replace.py); COST_DB only seeds the part price.
+    from collections import OrderedDict
+    from pipeline.repair_replace import assess_part
+    from pipeline.schema import CostBreakdown
+
+    by_part: "OrderedDict[str, list]" = OrderedDict()
+    for item in vlm_damage_items:
+        by_part.setdefault(str(item.get("part", "")), []).append(item)
+
+    part_assess: dict = {}
+    for part, items in by_part.items():
+        dmgs = [{"damage_type": i.get("damage_type", ""), "severity": i.get("severity", "minor")} for i in items]
+        part_assess[part] = assess_part(part, dmgs)
+
+    # detections_with_bbox stay per-detection (one box each); cost shown is the part's.
     detections_with_bbox: List[DetectionWithBBox] = []
     for i, item in enumerate(vlm_damage_items):
         bbox_px = _pct_to_px(item.get("bbox_pct", [5, 5, 95, 95]), img_w, img_h)
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
+        pa = part_assess.get(str(item.get("part", "")), {})
         detections_with_bbox.append(DetectionWithBBox(
             index      = i + 1,
             bbox       = [float(v) for v in bbox_px],
@@ -721,20 +850,23 @@ def run(
             severity   = item.get("severity", "minor"),
             confidence = float(item.get("confidence", 0.0)),
             source     = "vlm",
-            cost_min   = cmin,
-            cost_max   = cmax,
+            cost_min   = pa.get("cost_min", 0),
+            cost_max   = pa.get("cost_max", 0),
         ))
 
-    # ── Stage 3: BACKEND cost (deterministic Python over COST_DB; no LLM) ───────
+    # costed: ONE entry per part (grouped).
     costed: List[DamagePartEntry] = []
-    for item in vlm_damage_items:
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
+    for part, pa in part_assess.items():
         costed.append(DamagePartEntry(
-            damage   = item.get("damage_type", ""),
-            part     = item.get("part", ""),
-            severity = item.get("severity", "minor"),
-            cost_min = cmin,
-            cost_max = cmax,
+            damage          = " + ".join(pa["damage_types"]) or "damage",
+            part            = part,
+            severity        = pa["severity"],
+            damages         = pa["damage_types"],
+            cost_min        = pa["cost_min"],
+            cost_max        = pa["cost_max"],
+            decision        = pa["decision"],
+            decision_reason = pa["reason"],
+            breakdown       = CostBreakdown(**pa["breakdown"]),
         ))
     total_min = sum(e.cost_min for e in costed)
     total_max = sum(e.cost_max for e in costed)
@@ -742,6 +874,50 @@ def run(
         warnings_list.append(
             "EMPTY_DAMAGE_MAP: the VLM reported no visible damage. Escalating."
         )
+
+    # ── Stage 3b: internal (hidden) damage — probabilistic, NOT in firm total ──
+    # Internal inference is BACKEND-DERIVED from the final damage_items (the VLM routinely
+    # skips infer_internal_damage / burns iterations on zoom). It is GATED by an
+    # impact_score — severity ALONE does not trigger it: a finding must also carry enough
+    # damage-class energy and detection confidence.
+    #   impact_score = severity_weight × damage_energy(class) × max(floor, detection_conf)
+    # A severe scratch (low energy) scores below trigger_threshold → no internal cascade.
+    from models.vlm_reasoning.internal_damage_db import (
+        lookup_internal_likelihoods, damage_energy, impact_score,
+    )
+    _icfg     = config.get("internal_damage", {})
+    _sev_w    = _icfg.get("severity_weight", {"minor": 0.3, "moderate": 0.6, "severe": 1.0})
+    _trigger  = float(_icfg.get("trigger_threshold", 0.35))
+    _conf_flr = float(_icfg.get("detection_confidence_floor", 0.5))
+
+    # Per part, keep the single highest-impact exterior finding (drives the inference).
+    _best: dict = {}   # part -> (impact, severity)
+    for item in vlm_damage_items:
+        p = str(item.get("part", "")).lower().strip()
+        if not p:
+            continue
+        sev    = str(item.get("severity", "minor")).lower().strip()
+        det_c  = max(_conf_flr, float(item.get("confidence", 0.0) or 0.0))
+        impact = impact_score(_sev_w.get(sev, 0.6), damage_energy(item.get("damage_type", "")), det_c)
+        if impact > _best.get(p, (0.0, "minor"))[0]:
+            _best[p] = (impact, sev)
+    derived_inferences = [
+        {
+            "exterior_part":     p,
+            "exterior_severity": sev,
+            "impact":            impact,
+            "likely_internal":   lookup_internal_likelihoods(p),
+        }
+        for p, (impact, sev) in _best.items()
+        if impact >= _trigger
+    ]
+    corroborated_parts = {
+        str(d.get("part", "")).lower().strip() for d in vlm_detections
+    }
+    (internal_inference_objs, internal_expected_min, internal_expected_max,
+     teardown_required, internal_warnings) = _compute_internal_damage(
+        derived_inferences, costed, corroborated_parts, config)
+    warnings_list.extend(internal_warnings)
 
     # ── Stage 4: SAM2 (backend, prompted by VLM boxes) + merged union ──────────
     # SAM2 is prompted by the VLM damage boxes, so it segments ONLY real damage
@@ -791,6 +967,11 @@ def run(
     else:
         approval = "AUTO_APPROVED"
 
+    # High-confidence structural internal damage can't be confirmed from the photo
+    # (3D problem) — force escalation for physical teardown regardless of exterior.
+    if teardown_required and approval != "ESCALATE_TO_HUMAN":
+        approval = "ESCALATE_TO_HUMAN"
+
     # TEMP: while collecting ground-truth corrections for GEPA, force EVERY report
     # through human review — compulsory, irrespective of confidence/corroboration or
     # whether any damage was found (config: approval.force_human_review).
@@ -829,37 +1010,9 @@ def run(
         raw_dir    = config.get("trajectory", {}).get("raw_dir", "data/trajectories/collected"),
     )
 
-    from pipeline.schema import InternalDamageInference, InternalComponentEntry
-    from models.vlm_reasoning.internal_damage_db import lookup_internal_cost
-    internal_inference_objs = []
-    for i in internal_inferences:
-        severity        = i.get("exterior_severity", "moderate")
-        components      = i.get("likely_internal", [])
-        internal_costed = []
-        sub_min = sub_max = 0
-        for comp in components:
-            c = lookup_internal_cost(comp, severity)
-            internal_costed.append(InternalComponentEntry(
-                component   = comp,
-                damage_type = c["damage_type"],
-                severity    = severity,
-                cost_min    = c["cost_min"],
-                cost_max    = c["cost_max"],
-            ))
-            sub_min += c["cost_min"]
-            sub_max += c["cost_max"]
-        internal_inference_objs.append(InternalDamageInference(
-            exterior_part      = i.get("exterior_part", ""),
-            exterior_severity  = severity,
-            likely_internal    = components,
-            costed_components  = internal_costed,
-            subtotal_min       = sub_min,
-            subtotal_max       = sub_max,
-        ))
-
-    # Add internal damage costs to totals so the grand total covers everything.
-    total_min += sum(obj.subtotal_min for obj in internal_inference_objs)
-    total_max += sum(obj.subtotal_max for obj in internal_inference_objs)
+    # Internal (hidden) damage was computed deterministically in Stage 3b. It is
+    # probability-weighted and intentionally NOT folded into total_min/total_max —
+    # the firm total stays exterior-only; internal is a separate risk-adjusted figure.
 
     _save_reasoning_log(
         image_path              = image_path,
@@ -878,6 +1031,9 @@ def run(
         detections_with_bbox        = detections_with_bbox,
         merged_detections           = merged,
         internal_damage_inferences  = internal_inference_objs,
+        internal_expected_min       = internal_expected_min,
+        internal_expected_max       = internal_expected_max,
+        physical_teardown_required  = teardown_required,
         total_min                   = total_min,
         total_max                   = total_max,
         currency                    = "INR",

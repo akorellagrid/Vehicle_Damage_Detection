@@ -4,6 +4,7 @@
 // marker stays in localStorage — it is device-local UI state.
 
 import { apiListClaims, apiPutClaim, apiDeleteClaim } from "./dataApi";
+import type { CostBreakdown, InternalDamageInference } from "./api";
 
 export interface ClaimDetection {
   index: number;
@@ -21,6 +22,8 @@ export interface ClaimFinding {
   confidence: number; // 0–100
   costMin: number;
   costMax: number;
+  decision?: string; // repair | replace
+  breakdown?: CostBreakdown | null; // parts/labour/paint split
 }
 
 export type ClaimStatus = "auto-approved" | "pending-review" | "no-damage";
@@ -42,6 +45,11 @@ export interface Claim {
   approval: string; // raw backend decision
   status: ClaimStatus;
   inferenceS?: number; // pipeline inference time in seconds
+  // Hidden (internal) damage inference + its risk-adjusted totals (probabilistic).
+  internalInferences?: InternalDamageInference[];
+  internalExpectedMin?: number;
+  internalExpectedMax?: number;
+  teardownRequired?: boolean;
 }
 
 export type SeverityLevel = "Low" | "Med" | "High";
