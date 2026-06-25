@@ -239,42 +239,62 @@ def _build_unified_damage_map(
     per_view_reports: Dict[str, dict],
 ) -> List[DamagePartEntry]:
     """
-    Deduplicate damage across all views: same (part, damage_type) combination
-    seen in multiple views counts as ONE entry. Take the highest severity.
-    Price is looked up once — no double-counting.
+    Group damage across all views by PART (one physical unit → one row, one
+    repair/replace decision, one cost) — matching the single-view orchestrator.
+    Distinct damage CLASSES on the same part are collected into that part's
+    `damages` list (de-duplicated across views), then costed ONCE via assess_part
+    (hours-forward parts/labour/paint breakdown) — never per-damage and never
+    summed per view (that double-counted labour).
 
-    Dedup key is exact (part, damage_type) match only. Adjacent-part merging
-    is intentionally NOT done here — a dent on left_fender and a dent on
-    front_left_door are two real damage items even though those parts share a
-    boundary, and silently dropping one causes more harm than a minor cost
-    over-count. The PART_ADJACENCY graph is used for impact-zone detection
-    (see _find_impact_zones) not for dedup.
+    Adjacent-part merging is intentionally NOT done — a dent on left_fender and a
+    dent on front_left_door are two real parts. The PART_ADJACENCY graph is used
+    for impact-zone detection (see _find_impact_zones), not for grouping.
     """
-    from models.vlm_reasoning.cost_db import lookup_cost
+    from collections import OrderedDict
+    from pipeline.repair_replace import assess_part
+    from pipeline.schema import CostBreakdown
 
-    best: Dict[tuple, DamagePartEntry] = {}
+    # part -> {"damages": [{damage_type, severity}, ...] (deduped), "conf": max det conf}
+    by_part: "OrderedDict[str, dict]" = OrderedDict()
 
-    for view_name, report in per_view_reports.items():
+    for report in per_view_reports.values():
+        # Max detection confidence per part across all views (UI confidence column).
+        det_conf: Dict[str, float] = {}
+        for d in report.get("detections_with_bbox", []):
+            p = d.get("part", "")
+            if p:
+                det_conf[p] = max(det_conf.get(p, 0.0), float(d.get("confidence", 0.0) or 0.0))
+
         for entry in report.get("damage_part_map", []):
-            part    = entry.get("part", "")
-            damage  = entry.get("damage", "")
-            sev     = entry.get("severity", "minor")
+            part   = entry.get("part", "")
+            damage = entry.get("damage", "")
+            sev    = entry.get("severity", "minor")
             if not part or not damage:
                 continue
-            key = (part, damage)
-            existing = best.get(key)
-            if existing is None:
-                cmin, cmax = lookup_cost(damage, part)
-                best[key] = DamagePartEntry(
-                    damage=damage, part=part, severity=sev,
-                    cost_min=cmin, cost_max=cmax,
-                )
-            else:
-                # Upgrade severity if this view reports worse damage.
-                if _SEVERITY_RANK.get(sev, 1) > _SEVERITY_RANK.get(existing.severity, 1):
-                    best[key] = existing.model_copy(update={"severity": sev})
+            slot = by_part.setdefault(part, {"damages": [], "seen": set(), "conf": 0.0})
+            # Each report row may bundle multiple classes ("crumpled + dent"); split them.
+            for dmg in (d.strip() for d in damage.split("+")):
+                if dmg and dmg not in slot["seen"]:
+                    slot["seen"].add(dmg)
+                    slot["damages"].append({"damage_type": dmg, "severity": sev})
+            slot["conf"] = max(slot["conf"], det_conf.get(part, 0.0))
 
-    return list(best.values())
+    unified: List[DamagePartEntry] = []
+    for part, slot in by_part.items():
+        pa = assess_part(part, slot["damages"])
+        unified.append(DamagePartEntry(
+            damage          = " + ".join(pa["damage_types"]) or "damage",
+            part            = part,
+            severity        = pa["severity"],
+            damages         = pa["damage_types"],
+            cost_min        = pa["cost_min"],
+            cost_max        = pa["cost_max"],
+            decision        = pa["decision"],
+            decision_reason = pa["reason"],
+            breakdown       = CostBreakdown(**pa["breakdown"]),
+            confidence      = round(slot["conf"], 4),
+        ))
+    return unified
 
 
 # ── Step 6: Approval decision ─────────────────────────────────────────────────

@@ -253,9 +253,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           area: prettifyLabel(d.part),
           damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
           severity: capitalize(d.severity),
-          confidence: 0,
+          confidence: Math.round((d.confidence ?? 0) * 100),
           costMin: d.cost_min,
           costMax: d.cost_max,
+          decision: d.decision,
+          decisionReason: d.decision_reason,
+          breakdown: d.breakdown,
         })),
       );
       setProgress(100);

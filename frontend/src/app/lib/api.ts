@@ -28,6 +28,7 @@ export interface DamagePartEntry {
   decision?: string; // repair | replace
   decision_reason?: string;
   breakdown?: CostBreakdown | null;
+  confidence?: number; // 0–1: max detection confidence for this part (multi-view)
 }
 
 export interface DetectionWithBBox {

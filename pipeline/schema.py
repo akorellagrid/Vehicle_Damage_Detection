@@ -70,6 +70,7 @@ class DamagePartEntry(BaseModel):
     decision: str = ""         # repair | replace
     decision_reason: str = ""
     breakdown: Optional[CostBreakdown] = None
+    confidence: float = 0.0    # 0–1: max detection confidence for this part (multi-view; single-view derives in UI)
 
 
 class InternalComponentEntry(BaseModel):
