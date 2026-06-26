@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileText, CheckCircle, AlertTriangle, Clock, FileDown, FileType } from "lucide-react";
 import type { VehicleRegistration } from "../../types/vehicle";
 import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import { CostEstimationTable, DecisionBadge } from "../inspections/CostEstimationTable";
 import { formatCostRange } from "../../lib/api";
 import { getClaims, subscribeClaims, type Claim, type ClaimStatus } from "../../lib/claimsStore";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
@@ -272,6 +273,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                               <span style={{ fontSize: "9px", background: r.severity === "Severe" ? "#fee2e2" : r.severity === "Moderate" ? "#fff7ed" : "#fef9c3", color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e", padding: "1px 6px", borderRadius: "4px", fontWeight: 700 }}>
                                 {r.severity.toUpperCase()}
                               </span>
+                              <DecisionBadge decision={r.decision} />
                             </div>
                             <div style={{ fontSize: "11px", color: "#666660" }}>{r.damage}</div>
                           </div>
@@ -287,30 +289,22 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
 
                 {section === "Cost Breakdown" && (
                   <div>
-                    <h3 style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "14px" }}>Cost Breakdown</h3>
-                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                      <thead>
-                        <tr style={{ background: "#f5f5f0" }}>
-                          {["Component", "Damage", "Severity", "Estimated Cost"].map((h) => (
-                            <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.05em" }}>{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selected.findings.map((row, i) => (
-                          <tr key={i} style={{ borderBottom: "1px solid rgba(0,0,0,0.04)" }}>
-                            <td style={{ padding: "10px 12px", fontSize: "12px", color: "#444440" }}>{row.area}</td>
-                            <td style={{ padding: "10px 12px", fontSize: "12px", color: "#444440" }}>{row.damage}</td>
-                            <td style={{ padding: "10px 12px", fontSize: "12px", color: "#444440" }}>{row.severity}</td>
-                            <td style={{ padding: "10px 12px", fontSize: "12px", color: "#0a0a0a", fontWeight: 700 }}>{formatCostRange(row.costMin, row.costMax)}</td>
-                          </tr>
-                        ))}
-                        <tr style={{ background: "#fffbeb", borderTop: "2px solid var(--accent)" }}>
-                          <td colSpan={3} style={{ padding: "10px 12px", fontSize: "12px", fontWeight: 700, color: "#0a0a0a" }}>TOTAL ESTIMATE</td>
-                          <td style={{ padding: "10px 12px", fontSize: "14px", fontWeight: 800, color: "#0a0a0a" }}>{formatCostRange(selected.totalMin, selected.totalMax)}</td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    <h3 style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "4px" }}>Cost Breakdown</h3>
+                    <CostEstimationTable
+                      rows={selected.findings.map((f) => ({
+                        name: f.area,
+                        decision: f.decision,
+                        confidence: f.confidence,
+                        breakdown: f.breakdown,
+                      }))}
+                      internalInferences={selected.internalInferences ?? []}
+                    />
+                    {selected.teardownRequired && (
+                      <div style={{ marginTop: "14px", padding: "10px 12px", background: "#fdf2f2", border: "1px solid #e8c4c4", borderRadius: "6px" }}>
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: "#a33" }}>⚠ Physical teardown required</span>
+                        <p style={{ fontSize: "10px", color: "#a33", marginTop: "2px" }}>High-confidence structural internal damage inferred — confirm via physical inspection.</p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

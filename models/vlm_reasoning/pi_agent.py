@@ -36,6 +36,7 @@ from typing import Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw
 
 from models.vlm_reasoning.ollama_client import chat as ollama_chat, encode_image
+from models.vlm_reasoning.internal_damage_db import lookup_internal_likelihoods
 from pipeline.schema import CodeActTurn, CodeActAction, TrajectoryStep
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,8 @@ VALID_PARTS = frozenset({
 VALID_SEVERITY = frozenset({"minor", "moderate", "severe"})
 
 _CANONICAL_TOOLS = frozenset({
-    "run_damage_detection", "zoom_region", "detect_part", "Terminate",
+    "run_damage_detection", "zoom_region", "detect_part",
+    "infer_internal_damage", "Terminate",
 })
 _CANONICAL_TOOL_LOOKUP = {t.lower().replace(" ", "_"): t for t in _CANONICAL_TOOLS}
 
@@ -121,6 +123,12 @@ OPTIONAL TOOLS (use any, none, or repeat — your choice):
   Ask your vision to pinpoint a specific vehicle part you are unsure about.
   arguments: {"part_query": "e.g. left headlight", "reason": "why you are unsure"}
 
+• infer_internal_damage
+  When you detect MODERATE or SEVERE exterior damage, call this to get a list of
+  internal components that are likely also damaged (hidden beneath the exterior panel).
+  Only call for moderate/severe — do NOT call for minor cosmetic damage.
+  arguments: {"part": "the exterior part name e.g. hood", "severity": "moderate or severe"}
+
 • Terminate
   End and return your final findings.
   Each damage_item MUST include a bbox_pct (percentage coords 0–100) so the system
@@ -138,6 +146,12 @@ VERIFY BEFORE YOU FINISH (do not just detect-then-terminate):
     call zoom_region on it and look closer before you decide. Resolve your
     uncertainty list — don't guess.
   • If you are unsure WHICH part a damage is on, call detect_part.
+  • For damage that is moderate or severe, call infer_internal_damage once per
+    affected part: infer_internal_damage(part="hood", severity="moderate"). Internal
+    components are hidden — they cannot be seen in the image but may be damaged when the
+    exterior is crumpled, bent, or missing. The backend scores how likely each one is;
+    you do not need to reason about the internal cost yourself. Prioritise inspecting
+    the visible damage first — do not burn iterations calling this for every panel.
   • Only call Terminate once you have actually inspected the uncertain damages.
     A confident single-pass result is fine for clear, obvious damage — but do not
     terminate by reflex when something needs a closer look.
@@ -149,6 +163,7 @@ ANTI-HALLUCINATION RULES:
   • If the vehicle has no visible damage, Terminate with an empty damage_items list.
 
 Valid damage_type: dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+  ⚠ Use "crack" NOT "cracked" — exact spelling only, no variations.
 Valid part:        front_bumper | rear_bumper | hood | windshield | rear_windshield |
                    front_left_door | front_right_door | rear_left_door | rear_right_door |
                    left_fender | right_fender | trunk_lid | roof_panel |
@@ -169,6 +184,71 @@ OUTPUT ONLY THE JSON OBJECT. NO MARKDOWN. NO TEXT BEFORE OR AFTER IT.\
 
 # ── Sub-task prompts ──────────────────────────────────────────────────────────
 
+# ── DAMAGE_DETECTION_PROMPT — split for GEPA ──────────────────────────────────
+# The prompt has two zones:
+#
+#   _DETECTION_STATIC_SCHEMA  🔒 FROZEN. Built from the VALID_* sets so it can never
+#       drift from the code. Holds the output JSON keys, the class/part/severity
+#       enums, and the bbox_pct convention. The parser (_extract_json_objects) and
+#       backend (_pct_to_px) depend on every token here. GEPA must NEVER edit this.
+#
+#   DETECTION_GUIDANCE        ✏️ MUTABLE. The instructional wording — thoroughness,
+#       severity rubric, bbox-accuracy rules. This is the ONLY part GEPA rewrites.
+#
+# The live prompt = DETECTION_GUIDANCE + _DETECTION_STATIC_SCHEMA. GEPA proposes a new
+# DETECTION_GUIDANCE each round and reassembles; the frozen schema is appended every
+# time, so the vocabulary and JSON contract are guaranteed intact.
+
+_DETECTION_STATIC_SCHEMA = (
+    "Respond with ONLY this JSON (no markdown, no preamble):\n"
+    "{\n"
+    '  "detections": [\n'
+    "    {\n"
+    '      "class":       "dent",\n'
+    '      "confidence":  0.85,\n'
+    '      "bbox_pct":    [10, 20, 40, 60],\n'
+    '      "part":        "front_bumper",\n'
+    '      "severity":    "moderate",\n'
+    '      "description": "crumple deformation on lower bumper"\n'
+    "    }\n"
+    "  ]\n"
+    "}\n\n"
+    "Field values — use EXACTLY these tokens:\n"
+    "  class      -> one of: " + " | ".join(sorted(VALID_DAMAGE_CLASSES)) + "\n"
+    "  part       -> one of: " + " | ".join(sorted(VALID_PARTS)) + "\n"
+    "  severity   -> one of: minor | moderate | severe\n"
+    "  confidence -> your visual certainty 0.0-1.0\n"
+    "  bbox_pct   -> [x1, y1, x2, y2] as image PERCENTAGE coordinates 0-100, where\n"
+    "                x1,y1 = TOP-LEFT corner and x2,y2 = BOTTOM-RIGHT corner.\n"
+    "  description -> one-sentence visual description of what you see\n"
+    'If no damage is visible: {"detections": []}'
+)
+
+DETECTION_GUIDANCE = """\
+Inspect this vehicle image carefully.
+Identify ALL visible damage regions — be thorough and precise, do not miss any.
+
+Severity guidance:
+  - minor = surface only (light scratch, paint scuff)
+  - moderate = panel deformation, repair needed
+  - severe = structural damage, replacement needed
+
+BOUNDING-BOX ACCURACY – THIS MATTERS A LOT:
+  - The box must TIGHTLY hug ONLY the damaged area. Do NOT draw loose or overlapping boxes.
+  - Each distinct type of damage gets its OWN tight bounding box at its OWN location. Avoid stacking several
+    near-identical boxes in one spot.
+  - Place each box ON THE CAR, over the exact damage. Never put it on the road, sky,
+    background, or empty space beside the car.
+  - Sanity-check: x1 < x2 and y1 < y2, with the centre of the box precisely within the damaged area.
+
+Focus especially on front areas; ensure you correctly distinguish between dents, crumples, structural damage, paint issues, and missing parts. Avoid missing any damage or incorrectly classifying it."""
+
+# ── LIVE PRODUCTION PROMPT ────────────────────────────────────────────────────
+# This is the EXACT proven original (JSON-example-first ordering) that produced rich,
+# thorough detections. Reordering it (guidance-first) regressed detection quality, so
+# production uses this verbatim. The DETECTION_GUIDANCE / _DETECTION_STATIC_SCHEMA
+# constants above are GEPA's experiment targets — when GEPA finds a validated better
+# guidance, swap it in here after A/B confirming it does not regress.
 DAMAGE_DETECTION_PROMPT = """\
 Inspect this vehicle image carefully.
 Identify ALL visible damage regions — be thorough, do not miss any.
@@ -188,11 +268,13 @@ Respond with ONLY this JSON (no markdown, no preamble):
 }
 
 Field rules:
-  class      → one of: dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+  class      → one of:
+               dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
   confidence → your visual certainty 0.0–1.0
   bbox_pct   → [x1, y1, x2, y2] as image PERCENTAGE coordinates 0–100, where
                x1,y1 = TOP-LEFT corner and x2,y2 = BOTTOM-RIGHT corner.
-  part       → one of: front_bumper | rear_bumper | hood | windshield | rear_windshield |
+  part       → one of:
+               front_bumper | rear_bumper | hood | windshield | rear_windshield |
                front_left_door | front_right_door | rear_left_door | rear_right_door |
                left_fender | right_fender | trunk_lid | roof_panel |
                headlight | taillight | tire | side_mirror
@@ -422,8 +504,12 @@ def _resize_for_vlm(image_path: str, max_dim: int = 640) -> str:
         with Image.open(image_path) as img:
             img = img.convert("RGB")
             w, h = img.size
+            # Always re-encode to a clean JPEG before sending to Ollama — webp / odd
+            # encodings otherwise trigger HTTP 400 "Failed to load image or audio file".
             if max(w, h) <= max_dim:
-                return image_path
+                out = f"/tmp/vlm_r_{uuid.uuid4().hex[:8]}.jpg"
+                img.save(out, quality=92)
+                return out
             scale = max_dim / max(w, h)
             new_w, new_h = int(w * scale), int(h * scale)
             resized = img.resize((new_w, new_h), Image.LANCZOS)
@@ -573,7 +659,7 @@ class PiAgent:
     no SAM2 in the reasoning path (SAM2 is optionally used for segment_damage).
     """
 
-    def __init__(self, config: dict, progress_callback=None) -> None:
+    def __init__(self, config: dict, progress_callback=None, few_shot_examples: str = "") -> None:
         self.config      = config
         # Optional callable(tool, iteration, elapsed_s, summary, ok) — used by
         # Temporal heartbeat to surface per-tool progress in the UI.
@@ -581,6 +667,13 @@ class PiAgent:
         self.vlm_cfg     = config.get("vlm", {})
         self.model       = self.vlm_cfg.get("model_id", "qwen3.5:9b")
         self.base_url    = self.vlm_cfg.get("ollama_base_url", "http://localhost:11434")
+        # Append human correction examples to the system prompt when available.
+        # This is the temporal prompt — gets smarter with every HITL correction.
+        self._system_prompt = (
+            CODEACT_SYSTEM_PROMPT + "\n" + few_shot_examples
+            if few_shot_examples.strip()
+            else CODEACT_SYSTEM_PROMPT
+        )
         self.temperature = float(self.vlm_cfg.get("temperature", 0.7))
         # Qwen3.5 best-practices sampling (instruct / non-thinking mode). Thinking
         # mode is disabled: it spends the whole token budget on <think> and never
@@ -602,6 +695,8 @@ class PiAgent:
         # The VLM's own damage detections from run_damage_detection (for the UI
         # annotation + the approval corroboration check).
         self._vlm_detections: List[dict] = []
+        # Internal damage inferences collected during the loop (side-channel for orchestrator).
+        self._internal_inferences: List[dict] = []
 
     # ── Public entry point ────────────────────────────────────────────────────
 
@@ -625,8 +720,9 @@ class PiAgent:
         annotated_path: Optional[str] = None
         last_raw: Optional[str] = None
 
-        # Reset per-run VLM damage detections (used for approval corroboration).
+        # Reset per-run side-channels.
         self._vlm_detections = []
+        self._internal_inferences = []
 
         # Resize for VLM; tool helpers use the ORIGINAL full-res image path
         vlm_img_path = _resize_for_vlm(image_path, self.max_dim)
@@ -639,7 +735,7 @@ class PiAgent:
 
         # Initial conversation: system prompt + raw vehicle image
         messages: List[dict] = [
-            {"role": "system", "content": CODEACT_SYSTEM_PROMPT},
+            {"role": "system", "content": self._system_prompt},
             {
                 "role": "user",
                 "content": (
@@ -771,6 +867,7 @@ class PiAgent:
                     return {
                         "damage_items":         damage_items,
                         "vlm_detections":       self._vlm_detections,
+                        "internal_inferences":  self._internal_inferences,
                         "annotated_image_path": annotated_path,
                         "tool_calls":           tool_calls,
                         "warnings":             warnings,
@@ -848,6 +945,7 @@ class PiAgent:
         return {
             "damage_items":         fallback_items,
             "vlm_detections":       self._vlm_detections,
+            "internal_inferences":  self._internal_inferences,
             "annotated_image_path": annotated_path,
             "tool_calls":           tool_calls,
             "warnings":             warnings,
@@ -1009,6 +1107,48 @@ class PiAgent:
                     "summary": f"Part detection: '{query}'",
                 }
 
+            elif name == "infer_internal_damage":
+                part     = str(args.get("part", "")).strip().lower()
+                severity = str(args.get("severity", "")).strip().lower()
+                if not part or not severity:
+                    return {
+                        "type": "error",
+                        "error": "infer_internal_damage requires 'part' and 'severity' arguments",
+                        "summary": "missing arguments",
+                    }
+                if severity == "minor":
+                    return {
+                        "type": "json",
+                        "data": {"internal_components": [], "note": "minor damage — no internal inference needed"},
+                        "summary": "skipped: minor damage has no likely internal damage",
+                    }
+                likelihoods = lookup_internal_likelihoods(part)
+                # Store base likelihoods in side-channel; the orchestrator applies
+                # severity_weight + corroboration_factor + noisy-OR + threshold and costs
+                # them deterministically. The VLM does NOT see or reason about cost.
+                self._internal_inferences.append({
+                    "exterior_part":     part,
+                    "exterior_severity": severity,
+                    "likely_internal":   likelihoods,   # {component: base_likelihood}
+                })
+                components = list(likelihoods.keys())
+                logger.info(
+                    f"infer_internal_damage: {part}/{severity} → {len(components)} component(s): {components}"
+                )
+                return {
+                    "type": "json",
+                    "data": {
+                        "exterior_part":       part,
+                        "severity":            severity,
+                        "internal_components": components,
+                        "note": (
+                            "Logged. The backend will score the likelihood and cost of these "
+                            "hidden components. Continue inspecting visible damage."
+                        ),
+                    },
+                    "summary": f"Internal inference logged: {part}/{severity} → {len(components)} candidate(s)",
+                }
+
             else:
                 return {
                     "type": "error",
@@ -1026,13 +1166,17 @@ class PiAgent:
 
     # ── VLM-powered tool implementations ─────────────────────────────────────
 
-    def _vlm_damage_detection(self, image_path: str) -> dict:
+    def _vlm_damage_detection(self, image_path: str, prompt_override: Optional[str] = None) -> dict:
         """
         VLM-only damage detection forward pass.
 
         Encodes the vehicle image, asks Ollama to locate and classify all damage,
         parses the JSON response, converts bbox_pct to pixel coords, draws
         coloured numbered boxes, and returns the annotated image + structured list.
+
+        prompt_override: if given, used instead of the module DAMAGE_DETECTION_PROMPT.
+            GEPA uses this to evaluate candidate detection prompts in isolation
+            without mutating module state.
         """
         # Higher resolution for this single call → tighter, better-placed boxes.
         vlm_path = _resize_for_vlm(image_path, self.detect_dim)
@@ -1041,7 +1185,7 @@ class PiAgent:
         messages = [
             {
                 "role": "user",
-                "content": DAMAGE_DETECTION_PROMPT,
+                "content": prompt_override or DAMAGE_DETECTION_PROMPT,
                 "images": [b64],
             }
         ]
@@ -1222,3 +1366,4 @@ class PiAgent:
         img_rgb.save(out, quality=90)
         logger.info(f"Part detection '{part_query}': {part_info}")
         return out
+ 

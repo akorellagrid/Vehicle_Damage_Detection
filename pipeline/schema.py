@@ -44,19 +44,88 @@ class ToolCallRecord(BaseModel):
     success: bool
 
 
+class CostBreakdown(BaseModel):
+    """Structured parts / body-labour / paint split of a blended cost (cost-pinned:
+    parts_price + body_labor_cost + paint_labor_cost + paint_material == cost midpoint).
+    Frozen, seeded offline by scripts/seed_labor.py — see models/vlm_reasoning/labor_db.py."""
+    parts_price: int = 0
+    body_labor_hours: float = 0.0
+    body_labor_cost: int = 0
+    refinish_hours: float = 0.0
+    paint_labor_cost: int = 0
+    paint_material: int = 0
+    labor_type: str = "body"        # body | mechanical | frame | glass | electrical
+    difficulty_mult: float = 1.0
+
+
 class DamagePartEntry(BaseModel):
-    """A single damage-to-part mapping with cost estimate."""
-    damage: str                # dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+    """A part-level assessment: ALL damages on one part, with a single repair/replace
+    decision and cost (a part is one physical unit — never costed per-damage)."""
+    damage: str                # summary of damage classes on the part (e.g. "crumpled + dent")
     part: str                  # see CLAUDE.md for valid part label list
-    severity: str              # minor | moderate | severe
+    severity: str              # max severity across the part's damages
+    damages: List[str] = []    # all distinct damage classes on this part
     cost_min: int              # INR
     cost_max: int              # INR
+    decision: str = ""         # repair | replace
+    decision_reason: str = ""
+    breakdown: Optional[CostBreakdown] = None
+    confidence: float = 0.0    # 0–1: max detection confidence for this part (multi-view; single-view derives in UI)
+
+
+class InternalComponentEntry(BaseModel):
+    """A single internal component with its damage type, probability and cost estimate.
+
+    Internal damage is INFERRED, never visually confirmed (it is a 3D force-propagation
+    problem that cannot be recovered from one 2D photo). So every component carries a
+    `confidence` ∈ [0,1] — the marginalised prior P(component damaged | exterior panel,
+    severity, corroboration) — and `expected_cost_*` = confidence × raw cost. The raw
+    `cost_*` is the full repair cost IF the component is in fact damaged; the
+    `expected_cost_*` is the probability-weighted (risk-adjusted) figure.
+    """
+    component: str             # e.g. "radiator"
+    damage_type: str           # e.g. "crumpled"
+    severity: str              # inherited from exterior damage severity
+    confidence: float = 0.0    # P(damaged) ∈ [0,1] — likelihood × severity_weight × corroboration
+    cost_min: int              # INR — full cost if damaged
+    cost_max: int              # INR
+    expected_cost_min: int = 0 # INR — confidence × cost_min (risk-adjusted)
+    expected_cost_max: int = 0 # INR — confidence × cost_max
+    decision: str = ""         # repair | replace
+    decision_reason: str = ""
+    breakdown: Optional["CostBreakdown"] = None   # parts/labour/paint of the raw cost
+
+
+class InternalDamageInference(BaseModel):
+    """Internal components likely damaged based on exterior part + severity.
+
+    `subtotal_*` is the raw (worst-case, all-damaged) sum; `expected_*` is the
+    probability-weighted sum. Neither is folded into FinalDamageReport.total_* —
+    internal is presented as a SEPARATE risk-adjusted figure (anti price-anchoring).
+    """
+    exterior_part: str                              # e.g. "hood"
+    exterior_severity: str                          # "moderate" | "severe"
+    impact_score: float = 0.0                       # 0–1: severity × damage-energy × det-conf
+    likely_internal: List[str]                      # raw component names
+    costed_components: List[InternalComponentEntry] = Field(default_factory=list)
+    subtotal_min: int = 0                           # INR raw sum (worst-case)
+    subtotal_max: int = 0
+    expected_min: int = 0                           # INR probability-weighted sum
+    expected_max: int = 0
 
 
 class FinalDamageReport(BaseModel):
     """Top-level output of pipeline/orchestrator.py::run()."""
     image_path: str
     damage_part_map: List[DamagePartEntry]
+    internal_damage_inferences: List[InternalDamageInference] = Field(default_factory=list)
+    # Risk-adjusted internal totals — kept SEPARATE from total_min/total_max (which stay
+    # firm, exterior-only). Internal is probabilistic; never combined into one grand total.
+    internal_expected_min: int = 0
+    internal_expected_max: int = 0
+    # Set when a high-confidence structural internal is inferred — the 3D uncertainty
+    # cannot be resolved from the photo, so the correct action is physical teardown.
+    physical_teardown_required: bool = False
     detections_with_bbox: List["DetectionWithBBox"] = Field(default_factory=list)
     # Merged union (VLM ∪ SAM2) findings as source-tagged boxes for the UI.
     merged_detections: List[Dict[str, Any]] = Field(default_factory=list)
@@ -298,3 +367,46 @@ class Trajectory(BaseModel):
 # Forward reference resolution — DetectionWithBBox is defined after FinalDamageReport
 # which references it via a string annotation. model_rebuild() resolves the ref.
 FinalDamageReport.model_rebuild()
+
+
+# ── Multi-View Schemas ────────────────────────────────────────────────────────
+
+class ViewObservation(BaseModel):
+    """One view's observation of damage on a specific part."""
+    view: str                       # front | left | right | rear
+    damage_type: str
+    severity: str
+    confidence: float = 1.0        # defaults to 1.0 (orchestrator already corroborated)
+
+
+class ImpactZone(BaseModel):
+    """A cluster of adjacent damaged parts, indicating a physical impact zone."""
+    epicenter: str                  # most-damaged part at the centre of the cluster
+    connected_damage: List[str]     # other damaged parts adjacent to the epicenter
+    zone_severity: str              # "structural" (3+ connected) | "localized" (1-2)
+
+
+class Contradiction(BaseModel):
+    """Severity disagreement for the same part across different views."""
+    part: str
+    observations: List[ViewObservation]
+    reason: str
+
+
+class MultiViewDamageReport(BaseModel):
+    """Top-level output of pipeline/multi_view.py::build_multi_view_report()."""
+    claim_id: Optional[str] = None
+    views_processed: List[str]
+    part_observations: Dict[str, List[Dict[str, Any]]]  # part → ViewObservation dicts
+    impact_zones: List[ImpactZone]
+    contradictions: List[Contradiction]
+    corroboration_map: Dict[str, float]         # part → corroboration score (0.0–1.0)
+    unified_damage_map: List[DamagePartEntry]   # deduplicated across views, priced once
+    internal_damage_inferences: List[InternalDamageInference]  # aggregated from all views
+    per_view_detections: Dict[str, List[Dict[str, Any]]]  # view → detections_with_bbox list
+    total_min: int
+    total_max: int
+    currency: str = "INR"
+    approval_decision: str                      # AUTO_APPROVED | ESCALATE_TO_HUMAN
+    total_inference_s: float
+    warnings: List[str]

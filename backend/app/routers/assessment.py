@@ -18,7 +18,6 @@ local development without Docker.
 import asyncio
 import logging
 import os
-import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,6 +60,7 @@ async def assess_damage(
 
     image_bytes = await image.read()
     mime_type = image.content_type or "image/jpeg"
+    suffix = Path(image.filename).suffix if image.filename else ".jpg"
     job_id = uuid.uuid4().hex
 
     # Persist original image to DB immediately — the activity reads it from here.
@@ -89,27 +89,31 @@ async def assess_damage(
     if _temporal_enabled():
         await _start_workflow(job_id, claim_id, vehicle_id)
     else:
-        # Fallback: write temp file + legacy asyncio path (no Temporal needed).
-        suffix = Path(image.filename).suffix if image.filename else ".jpg"
-        tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix, prefix="vda_upload_")
-        try:
-            with os.fdopen(tmp_fd, "wb") as f:
-                f.write(image_bytes)
-        except Exception as exc:
-            os.unlink(tmp_path)
-            raise HTTPException(500, "Failed to prepare image.") from exc
+        # Fallback: legacy asyncio path (no Temporal needed). Persist the upload to a
+        # PERMANENT path (not a temp file) — GEPA re-reads the original image later as
+        # ground truth to score prompt candidates, so it must stay valid after the job.
         try:
             cfg = config.load_config()
         except FileNotFoundError as exc:
-            os.unlink(tmp_path)
-            raise HTTPException(500, str(exc)) from exc
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        config.NEW_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        save_path = config.NEW_UPLOAD_DIR / f"{job_id}{suffix}"
+        try:
+            save_path.write_bytes(image_bytes)
+        except Exception as exc:
+            logger.error(f"Failed to save upload: {exc}")
+            raise HTTPException(status_code=500, detail="Failed to prepare image for processing.")
         state.jobs[job_id] = {
             "status": "queued",
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "_tmp_path": tmp_path,
+            # No "_tmp_path": the permanent upload is intentionally kept so GEPA can read
+            # it later as ground truth. (force_human_review collection mode.)
         }
         asyncio.create_task(
-            run_assessment_job(job_id, Path(tmp_path), cfg, claim_id, vehicle_id)
+            run_assessment_job(job_id, save_path, cfg, claim_id, vehicle_id)
+        )
+        logger.info(
+            f"Job queued: {job_id} | original image saved to DB ({len(image_bytes):,} bytes)"
         )
 
     return {"job_id": job_id, "status": "processing"}

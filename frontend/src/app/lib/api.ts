@@ -7,12 +7,28 @@ export const API_BASE_URL: string =
 
 // ── Response contracts — mirror pipeline/schema.py ────────────────────────────
 
+export interface CostBreakdown {
+  parts_price: number;
+  body_labor_hours: number;
+  body_labor_cost: number;
+  refinish_hours: number;
+  paint_labor_cost: number;
+  paint_material: number;
+  labor_type: string; // body | mechanical | frame | glass | electrical
+  difficulty_mult: number;
+}
+
 export interface DamagePartEntry {
-  damage: string; // dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+  damage: string; // summary of damage classes on the part (e.g. "crumpled + dent")
   part: string; // front_bumper, hood, left_headlight, …
-  severity: string; // minor | moderate | severe
+  severity: string; // max severity across the part's damages
+  damages?: string[]; // all distinct damage classes on this part
   cost_min: number; // INR
   cost_max: number; // INR
+  decision?: string; // repair | replace
+  decision_reason?: string;
+  breakdown?: CostBreakdown | null;
+  confidence?: number; // 0–1: max detection confidence for this part (multi-view)
 }
 
 export interface DetectionWithBBox {
@@ -24,9 +40,39 @@ export interface DetectionWithBBox {
   confidence: number; // 0.0–1.0
 }
 
+export interface InternalComponentEntry {
+  component: string;
+  damage_type: string;
+  severity: string;
+  confidence: number; // 0.0–1.0 — P(damaged); internal is inferred, never confirmed
+  cost_min: number; // full cost if damaged
+  cost_max: number;
+  expected_cost_min: number; // confidence × cost_min (risk-adjusted)
+  expected_cost_max: number;
+  decision?: string; // repair | replace
+  decision_reason?: string;
+  breakdown?: CostBreakdown | null;
+}
+
+export interface InternalDamageInference {
+  exterior_part: string;
+  exterior_severity: string;
+  impact_score: number; // 0–1: severity × damage-energy × detection-confidence
+  likely_internal: string[];
+  costed_components: InternalComponentEntry[];
+  subtotal_min: number; // raw worst-case sum
+  subtotal_max: number;
+  expected_min: number; // probability-weighted sum
+  expected_max: number;
+}
+
 export interface FinalDamageReport {
   image_path: string;
   damage_part_map: DamagePartEntry[];
+  internal_damage_inferences: InternalDamageInference[];
+  internal_expected_min: number; // risk-adjusted internal total (kept separate from total_*)
+  internal_expected_max: number;
+  physical_teardown_required: boolean;
   detections_with_bbox: DetectionWithBBox[];
   merged_detections: Record<string, unknown>[];
   total_min: number;
@@ -60,6 +106,63 @@ function isPendingReview(r: AssessResult): r is PendingReviewResult {
 export function unwrapReport(r: AssessResult): FinalDamageReport {
   return isPendingReview(r) ? r.report : r;
 }
+
+/** Session id when the job escalated to human review, else null. */
+export function getSessionId(r: AssessResult): string | null {
+  return isPendingReview(r) ? r.session_id : null;
+}
+
+// ── Human review / correction (temporary ground-truth collection for GEPA) ─────
+
+export interface CorrectionAction {
+  action: "keep" | "edit" | "remove" | "add";
+  original: DamagePartEntry | null; // null for "add"
+  corrected: DamagePartEntry | null; // null for "remove"
+  reason?: string;
+}
+
+export interface SaveCorrectionPayload {
+  correction_actions: CorrectionAction[];
+  bbox_annotations?: unknown[];
+  final_damage_map: DamagePartEntry[];
+  annotated_by?: string;
+  notes?: string;
+}
+
+/**
+ * Submit a human-verified correction for an escalated session. Writes a line to
+ * data/feedback/corrections_log.jsonl on the backend — the ground-truth source the
+ * GEPA optimizer and the temporal few-shot prompt both read.
+ */
+export async function saveCorrection(
+  sessionId: string,
+  payload: SaveCorrectionPayload,
+): Promise<{ status: string; quality_score: number }> {
+  const res = await fetch(`${API_BASE_URL}/session/${encodeURIComponent(sessionId)}/save_correction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Saving correction failed"));
+  return res.json();
+}
+
+// Valid vocabulary — MUST match VALID_DAMAGE_CLASSES / VALID_PARTS in pi_agent.py.
+export const VALID_DAMAGE_CLASSES = [
+  "dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat",
+  "mirror_broken", "paint_damage", "scuff", "bent", "crumpled",
+  "missing_part", "detached_part", "wheel_damage", "structural_damage",
+];
+export const VALID_PARTS = [
+  "front_bumper", "rear_bumper", "hood", "grill", "windshield", "rear_windshield",
+  "left_fender", "right_fender",
+  "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
+  "front_left_window", "front_right_window", "rear_left_window", "rear_right_window",
+  "roof_panel", "trunk_lid", "tailgate", "quarter_panel",
+  "headlight", "taillight", "fog_lamp", "side_mirror",
+  "wheel", "tire", "rocker_panel", "radiator_support",
+];
+export const VALID_SEVERITIES = ["minor", "moderate", "severe"];
 
 // POST /assess is async: it returns a job id you poll via GET /job/{id}.
 interface AssessJobHandle {
@@ -148,6 +251,93 @@ export async function assessDamage(
   }
 
   throw new Error("Assessment timed out waiting for the AI pipeline.");
+}
+
+// ── Multi-view contracts ──────────────────────────────────────────────────────
+
+export interface ViewObservation {
+  view: string;       // front | left | right | rear
+  damage_type: string;
+  severity: string;
+  confidence: number;
+}
+
+export interface ImpactZone {
+  epicenter: string;           // most-damaged part at the centre
+  connected_damage: string[];  // adjacent damaged parts
+  zone_severity: string;       // "structural" | "localized"
+}
+
+export interface Contradiction {
+  part: string;
+  observations: ViewObservation[];
+  reason: string;
+}
+
+export interface MultiViewDamageReport {
+  claim_id: string | null;
+  views_processed: string[];
+  part_observations: Record<string, ViewObservation[]>;
+  impact_zones: ImpactZone[];
+  contradictions: Contradiction[];
+  corroboration_map: Record<string, number>; // part → 0.0–1.0
+  unified_damage_map: DamagePartEntry[];
+  internal_damage_inferences: InternalDamageInference[];
+  per_view_detections: Record<string, DetectionWithBBox[]>; // view → bbox list
+  total_min: number;
+  total_max: number;
+  currency: string;
+  approval_decision: string;
+  total_inference_s: number;
+  warnings: string[];
+}
+
+/**
+ * Submit 2–4 view images for multi-view damage assessment and wait for the result.
+ * At least 2 of the 4 named views (front/left/right/rear) must be provided.
+ * Polls GET /job/{id} until complete — total latency ≈ n_views × single-view time.
+ */
+export async function assessDamageMulti(
+  views: { front?: File; left?: File; right?: File; rear?: File },
+  opts: { claimId?: string; onJobStart?: (jobId: string) => void } = {},
+  onProgress?: (elapsedS: number) => void,
+  signal?: AbortSignal,
+): Promise<MultiViewDamageReport> {
+  const form = new FormData();
+  if (views.front) form.append("front", views.front);
+  if (views.left)  form.append("left",  views.left);
+  if (views.right) form.append("right", views.right);
+  if (views.rear)  form.append("rear",  views.rear);
+  if (opts.claimId) form.append("claim_id", opts.claimId);
+
+  const start = await fetch(`${API_BASE_URL}/assess/multi-view`, {
+    method: "POST",
+    body: form,
+    signal,
+  });
+  if (!start.ok) throw new Error(await parseError(start, "Multi-view assessment failed"));
+  const handle: AssessJobHandle = await start.json();
+  opts.onJobStart?.(handle.job_id);
+
+  const POLL_MS = 2000;
+  const MAX_WAIT_MS = 20 * 60 * 1000; // 20 min — 4 views × ~35s + margin
+  const began = Date.now();
+
+  while (Date.now() - began < MAX_WAIT_MS) {
+    await new Promise((r) => setTimeout(r, POLL_MS));
+    if (signal?.aborted) throw new Error("Assessment cancelled.");
+
+    const poll = await fetch(`${API_BASE_URL}/job/${handle.job_id}`, { signal });
+    if (!poll.ok) throw new Error(await parseError(poll, "Job lookup failed"));
+    const job: JobStatus = await poll.json();
+
+    if (job.status === "complete" && job.result)
+      return job.result as unknown as MultiViewDamageReport;
+    if (job.status === "failed") throw new Error(job.error || "Multi-view assessment failed.");
+    if (onProgress && typeof job.elapsed_s === "number") onProgress(job.elapsed_s);
+  }
+
+  throw new Error("Multi-view assessment timed out.");
 }
 
 /** URL of the SAM2 damage-mask overlay for a completed job. */

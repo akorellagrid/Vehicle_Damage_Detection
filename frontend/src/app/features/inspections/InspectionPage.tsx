@@ -5,11 +5,19 @@ import {
 } from "lucide-react";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import type { VehicleRegistration } from "../../types/vehicle";
-import { prettifyLabel, formatCostRange, type DetectionWithBBox } from "../../lib/api";
+import {
+  assessDamageMulti,
+  prettifyLabel,
+  capitalize,
+  formatCostRange,
+  type DetectionWithBBox,
+  type MultiViewDamageReport,
+} from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
 import { SeverityHeatmap } from "./SeverityHeatmap";
 import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
-import { AssistantChat } from "./AssistantChat";
+import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
+import { ReviewPanel } from "./ReviewPanel";
 import {
   getInspectionState,
   setInspectionState,
@@ -28,7 +36,7 @@ type Step = "select" | "upload" | "analyze" | "report";
 const stepOrder: Step[] = ["select", "upload", "analyze", "report"];
 
 export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProps) {
-  // ── Subscribe to store (single source of truth for all analysis state) ──────
+  // ── Subscribe to store (single source of truth for single-view analysis state) ──
   const [, forceUpdate] = useReducer((n) => n + 1, 0);
   useEffect(() => subscribeInspection(forceUpdate), []);
 
@@ -60,10 +68,26 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     analyzing, analysisDone, progress,
     results, detections,
     maskUrl, maskFailed, mergedUrl, mergedFailed, imageView,
-    totalMin, totalMax, approval, warnings, error, jobId,
+    totalMin, totalMax, approval, warnings, error,
+    internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
+    reviewSessionId, reviewFindings,
   } = getInspectionState();
 
-  // ── File handlers ─────────────────────────────────────────────────────────────
+  // ── Multi-view ("4-View Scan") mode — kept local, not part of the persistent
+  // store, since it's a separate input flow with its own trigger/results. ────────
+  const [viewMode, setViewMode] = useState<"single" | "multi">("single");
+  const MULTI_VIEWS = ["front", "left", "right", "rear"] as const;
+  type ViewKey = typeof MULTI_VIEWS[number];
+  const [multiFiles, setMultiFiles] = useState<Record<ViewKey, File | null>>({ front: null, left: null, right: null, rear: null });
+  const [multiPreviews, setMultiPreviews] = useState<Record<ViewKey, string | null>>({ front: null, left: null, right: null, rear: null });
+  const [multiReport, setMultiReport] = useState<MultiViewDamageReport | null>(null);
+  const [multiResults, setMultiResults] = useState<DisplayResult[]>([]);
+  const [multiAnalyzing, setMultiAnalyzing] = useState(false);
+  const [multiProgress, setMultiProgress] = useState(0);
+  const [multiError, setMultiError] = useState<string | null>(null);
+  const multiFileRefs = useRef<Record<ViewKey, HTMLInputElement | null>>({ front: null, left: null, right: null, rear: null });
+
+  // ── File handlers (single-view, via the store) ────────────────────────────────
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -74,6 +98,93 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   function handleRemove() {
     clearInspectionFile();
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  // ── File handlers (multi-view, local state only) ──────────────────────────────
+  function handleMultiFile(view: ViewKey, e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const prev = multiPreviews[view];
+    if (prev) URL.revokeObjectURL(prev);
+    setMultiFiles((m) => ({ ...m, [view]: f }));
+    setMultiPreviews((m) => ({ ...m, [view]: URL.createObjectURL(f) }));
+    setMultiReport(null);
+    setMultiResults([]);
+    setMultiError(null);
+  }
+
+  function removeMultiFile(view: ViewKey) {
+    const prev = multiPreviews[view];
+    if (prev) URL.revokeObjectURL(prev);
+    setMultiFiles((m) => ({ ...m, [view]: null }));
+    setMultiPreviews((m) => ({ ...m, [view]: null }));
+    const ref = multiFileRefs.current[view];
+    if (ref) ref.value = "";
+  }
+
+  async function startMultiAnalysis() {
+    const provided = Object.fromEntries(
+      MULTI_VIEWS.filter((v) => multiFiles[v] != null).map((v) => [v, multiFiles[v]!])
+    ) as { front?: File; left?: File; right?: File; rear?: File };
+    if (Object.keys(provided).length < 2) {
+      setMultiError("Upload at least 2 view photos for multi-view analysis.");
+      return;
+    }
+
+    setMultiError(null);
+    setMultiAnalyzing(true);
+    setMultiProgress(8);
+    setMultiResults([]);
+    setMultiReport(null);
+
+    const ticker = setInterval(() => {
+      setMultiProgress((p) => (p < 90 ? p + Math.random() * 3 : p));
+    }, 2000);
+
+    try {
+      const report = await assessDamageMulti(
+        provided,
+        { claimId: selectedVehicle?.id ? `CLM-${selectedVehicle.id}` : undefined },
+        (elapsed) => setMultiProgress(Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90)),
+      );
+      setMultiReport(report);
+      setMultiResults(
+        report.unified_damage_map.map((d) => ({
+          area: prettifyLabel(d.part),
+          damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
+          severity: capitalize(d.severity),
+          confidence: Math.round((d.confidence ?? 0) * 100),
+          costMin: d.cost_min,
+          costMax: d.cost_max,
+          decision: d.decision,
+          decisionReason: d.decision_reason,
+          breakdown: d.breakdown,
+        })),
+      );
+      setMultiProgress(100);
+      setInspectionState({
+        step: "analyze",
+        analysisDone: true,
+        totalMin: report.total_min,
+        totalMax: report.total_max,
+        approval: report.approval_decision,
+        warnings: report.warnings ?? [],
+        internalInferences: report.internal_damage_inferences ?? [],
+      });
+    } catch (e) {
+      setMultiError(e instanceof Error ? e.message : "Multi-view analysis failed.");
+    } finally {
+      clearInterval(ticker);
+      setMultiAnalyzing(false);
+    }
+  }
+
+  function handleStartAnalysis() {
+    if (viewMode === "multi") {
+      startMultiAnalysis();
+    } else if (file) {
+      runAnalysis(file, selectedVehicle);
+    }
   }
 
   // ── Overlay tabs ──────────────────────────────────────────────────────────────
@@ -175,6 +286,36 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     );
   }
 
+  // ── Multi-view: 2×2 grid of annotated images (one per uploaded view) ────────
+  function MultiViewImageGrid() {
+    const views = MULTI_VIEWS.filter((v) => multiPreviews[v]);
+    if (!views.length) return null;
+    const perViewDets = multiReport?.per_view_detections ?? {};
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        {views.map((view) => {
+          const src = multiPreviews[view]!;
+          const dets: DetectionWithBBox[] = (perViewDets[view] ?? []).map((d: any, i: number) => ({
+            index: d.index ?? i,
+            bbox: d.bbox ?? [],
+            damage: d.damage ?? "",
+            part: d.part ?? "",
+            severity: d.severity ?? "",
+            confidence: d.confidence ?? 0,
+          }));
+          return (
+            <div key={view}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                {view} view · {dets.length} region{dets.length !== 1 ? "s" : ""}
+              </div>
+              <AnnotatedImage src={src} detections={dets} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   function DetectionView() {
     if (!preview) return null;
 
@@ -187,7 +328,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       <div style={{ display: "grid", gridTemplateColumns: detections.length ? "1.6fr 1fr" : "1fr", gap: "20px", alignItems: "start" }}>
         <div>
           <ImageTabs />
-          {detections.length > 0 && (
+          {detections.length > 0 && imageView === "boxes" && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "12px" }}>
               {Array.from(new Set(detections.map((d) => d.damage))).map((cls) => (
                 <div key={cls} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -238,6 +379,14 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
   // ── Background banner (shown when analysis is running but step ≠ analyze) ───
   const showBgBanner = analyzing && step !== "analyze";
+
+  // Effective results/totals for the active mode (multi-view results are local,
+  // single-view results live in the store).
+  const activeResults = viewMode === "multi" ? multiResults : results;
+
+  const uploadDisabled =
+    (step === "upload" && viewMode === "single" && !file) ||
+    (step === "upload" && viewMode === "multi" && MULTI_VIEWS.filter((v) => multiFiles[v]).length < 2);
 
   return (
     <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -347,35 +496,98 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 Damage Photo — {selectedVehicle?.make} {selectedVehicle?.model}
               </h3>
               <p style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
-                Upload one clear photo of the damaged area. JPG, PNG, WEBP up to 10MB.
+                {viewMode === "single"
+                  ? "Upload one clear photo of the damaged area. JPG, PNG, WEBP up to 10MB."
+                  : "Upload 2–4 view photos (front, left, right, rear) for a consolidated multi-angle report."}
               </p>
             </div>
-            {preview ? (
-              <div style={{ position: "relative" }}>
-                <img src={preview} alt="Uploaded damage"
-                  style={{ width: "100%", maxHeight: "460px", objectFit: "contain", background: "#0a0a0a", borderRadius: "12px", display: "block" }} />
-                <button onClick={handleRemove}
-                  style={{ position: "absolute", top: "12px", right: "12px", width: "32px", height: "32px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
-                  <X size={16} />
+
+            {/* Mode toggle */}
+            <div style={{ display: "inline-flex", background: "#f0f0eb", borderRadius: "10px", padding: "3px", marginBottom: "20px", gap: "2px" }}>
+              {(["single", "multi"] as const).map((m) => (
+                <button key={m}
+                  onClick={() => setViewMode(m)}
+                  style={{
+                    padding: "7px 18px", borderRadius: "8px", border: "none", cursor: "pointer",
+                    fontSize: "12px", fontWeight: 700,
+                    background: viewMode === m ? "#ffffff" : "transparent",
+                    color: viewMode === m ? "#0a0a0a" : "#888882",
+                    boxShadow: viewMode === m ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
+                  }}>
+                  {m === "single" ? "Single Photo" : "4-View Scan"}
                 </button>
-                <button onClick={() => fileRef.current?.click()}
-                  style={{ marginTop: "12px", padding: "9px 16px", background: "#f5f5f0", color: "#444440", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                  <Upload size={13} /> Replace photo
-                </button>
+              ))}
+            </div>
+
+            {/* ── Multi-view 4-slot grid ── */}
+            {viewMode === "multi" && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                {MULTI_VIEWS.map((view) => {
+                  const prev = multiPreviews[view];
+                  return (
+                    <div key={view}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                        {view} view
+                      </div>
+                      {prev ? (
+                        <div style={{ position: "relative" }}>
+                          <img src={prev} alt={`${view} view`} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "10px", background: "#0a0a0a", display: "block" }} />
+                          <button onClick={() => removeMultiFile(view)}
+                            style={{ position: "absolute", top: "8px", right: "8px", width: "26px", height: "26px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
+                            <X size={13} />
+                          </button>
+                        </div>
+                      ) : (
+                        <button onClick={() => multiFileRefs.current[view]?.click()}
+                          style={{ width: "100%", height: "160px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "10px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", color: "#888882" }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
+                          <Camera size={22} color="#aaaaaa" />
+                          <span style={{ fontSize: "11px", color: "#aaaaaa" }}>Add {view} photo</span>
+                        </button>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        style={{ display: "none" }}
+                        ref={(el) => { multiFileRefs.current[view] = el; }}
+                        onChange={(e) => handleMultiFile(view, e)}
+                      />
+                    </div>
+                  );
+                })}
               </div>
-            ) : (
-              <button onClick={() => fileRef.current?.click()}
-                style={{ width: "100%", minHeight: "320px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "16px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", color: "#888882" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
-                <div style={{ width: "64px", height: "64px", background: "#e8e8e3", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Camera size={28} color="#888882" />
-                </div>
-                <span style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a" }}>Click to upload a photo</span>
-                <span style={{ fontSize: "12px", color: "#aaaaaa" }}>or drag &amp; drop your image here</span>
-              </button>
             )}
-            <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />
+
+            {/* ── Single-view upload ── */}
+            {viewMode === "single" && (<>
+              {preview ? (
+                <div style={{ position: "relative" }}>
+                  <img src={preview} alt="Uploaded damage"
+                    style={{ width: "100%", maxHeight: "460px", objectFit: "contain", background: "#0a0a0a", borderRadius: "12px", display: "block" }} />
+                  <button onClick={handleRemove}
+                    style={{ position: "absolute", top: "12px", right: "12px", width: "32px", height: "32px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
+                    <X size={16} />
+                  </button>
+                  <button onClick={() => fileRef.current?.click()}
+                    style={{ marginTop: "12px", padding: "9px 16px", background: "#f5f5f0", color: "#444440", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    <Upload size={13} /> Replace photo
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => fileRef.current?.click()}
+                  style={{ width: "100%", minHeight: "320px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "16px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", color: "#888882" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
+                  <div style={{ width: "64px", height: "64px", background: "#e8e8e3", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Camera size={28} color="#888882" />
+                  </div>
+                  <span style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a" }}>Click to upload a photo</span>
+                  <span style={{ fontSize: "12px", color: "#aaaaaa" }}>or drag &amp; drop your image here</span>
+                </button>
+              )}
+              <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />
+            </>)}
           </div>
         )}
 
@@ -388,29 +600,29 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             </p>
 
             {/* Idle — not started yet */}
-            {!analyzing && !analysisDone && (
+            {!(viewMode === "multi" ? multiAnalyzing : analyzing) && !(viewMode === "multi" ? analysisDone : analysisDone) && (
               <div style={{ textAlign: "center", padding: "20px 0" }}>
-                {preview && (
+                {viewMode === "single" && preview && (
                   <img src={preview} alt="To analyze"
                     style={{ width: "100%", maxHeight: "380px", objectFit: "contain", background: "#0a0a0a", borderRadius: "12px", display: "block", marginBottom: "24px" }} />
                 )}
-                {error && (
+                {(viewMode === "multi" ? multiError : error) && (
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", justifyContent: "center", maxWidth: "440px", margin: "0 auto 18px", padding: "10px 14px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "8px" }}>
                     <AlertTriangle size={14} color="#b91c1c" />
-                    <span style={{ fontSize: "11px", color: "#b91c1c", textAlign: "left" }}>{error}</span>
+                    <span style={{ fontSize: "11px", color: "#b91c1c", textAlign: "left" }}>{viewMode === "multi" ? multiError : error}</span>
                   </div>
                 )}
-                <button onClick={() => { if (file) runAnalysis(file, selectedVehicle); }} disabled={!file}
-                  style={{ padding: "13px 32px", background: file ? "var(--accent)" : "#e8e8e3", color: file ? "#0a0a0a" : "#888882", border: "none", borderRadius: "10px", fontSize: "14px", fontWeight: 700, cursor: file ? "pointer" : "not-allowed", display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <button onClick={handleStartAnalysis} disabled={viewMode === "single" ? !file : MULTI_VIEWS.filter((v) => multiFiles[v]).length < 2}
+                  style={{ padding: "13px 32px", background: (viewMode === "single" ? file : MULTI_VIEWS.filter((v) => multiFiles[v]).length >= 2) ? "var(--accent)" : "#e8e8e3", color: (viewMode === "single" ? file : MULTI_VIEWS.filter((v) => multiFiles[v]).length >= 2) ? "#0a0a0a" : "#888882", border: "none", borderRadius: "10px", fontSize: "14px", fontWeight: 700, cursor: (viewMode === "single" ? file : MULTI_VIEWS.filter((v) => multiFiles[v]).length >= 2) ? "pointer" : "not-allowed", display: "inline-flex", alignItems: "center", gap: "8px" }}>
                   <Zap size={16} /> Start AI Analysis
                 </button>
               </div>
             )}
 
             {/* Analysing in progress */}
-            {analyzing && (
+            {(viewMode === "multi" ? multiAnalyzing : analyzing) && (
               <div style={{ textAlign: "center", padding: "20px 0" }}>
-                {preview && (
+                {viewMode === "single" && preview && (
                   <div style={{ position: "relative", marginBottom: "24px" }}>
                     <img src={preview} alt="Analyzing"
                       style={{ width: "100%", maxHeight: "380px", objectFit: "contain", background: "#0a0a0a", borderRadius: "12px", display: "block", opacity: 0.6 }} />
@@ -425,10 +637,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <div style={{ maxWidth: "360px", margin: "0 auto" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
                     <span style={{ fontSize: "11px", color: "#888882" }}>Progress</span>
-                    <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a" }}>{Math.round(Math.min(progress, 100))}%</span>
+                    <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a" }}>{Math.round(Math.min(viewMode === "multi" ? multiProgress : progress, 100))}%</span>
                   </div>
                   <div style={{ background: "#f0f0eb", borderRadius: "4px", height: "8px", overflow: "hidden" }}>
-                    <div style={{ height: "100%", width: `${Math.min(progress, 100)}%`, background: "var(--accent)", borderRadius: "4px", transition: "width 0.4s ease" }} />
+                    <div style={{ height: "100%", width: `${Math.min(viewMode === "multi" ? multiProgress : progress, 100)}%`, background: "var(--accent)", borderRadius: "4px", transition: "width 0.4s ease" }} />
                   </div>
                   <p style={{ fontSize: "10px", color: "#aaaaaa", marginTop: "10px" }}>
                     You can navigate to other sections — the analysis keeps running in the background.
@@ -453,14 +665,24 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                           {esc ? "Analysis complete — flagged for human review" : "Analysis complete — auto-approved"}
                         </div>
                         <div style={{ fontSize: "11px", color: ban.fg }}>
-                          {detections.length} damage {detections.length === 1 ? "region" : "regions"} detected
+                          {viewMode === "multi"
+                            ? `${multiResults.length} unique damage item${multiResults.length === 1 ? "" : "s"} across ${multiReport?.views_processed.length ?? 0} views`
+                            : `${detections.length} damage ${detections.length === 1 ? "region" : "regions"} detected`}
                         </div>
                       </div>
                     </div>
                   );
                 })()}
 
-                {detections.length === 0 && results.length === 0 ? (
+                {viewMode === "multi" ? (
+                  multiResults.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "20px", fontSize: "12px", color: "#888882" }}>
+                      No visible damage was detected across the uploaded views.
+                    </div>
+                  ) : (
+                    <MultiViewImageGrid />
+                  )
+                ) : detections.length === 0 && results.length === 0 ? (
                   <div>
                     {preview && <AnnotatedImage src={preview} detections={[]} />}
                     <div style={{ textAlign: "center", padding: "20px", fontSize: "12px", color: "#888882" }}>
@@ -488,8 +710,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   </div>
                 </div>
 
-                {/* Grounded Q&A over the VLM analysis */}
-                {jobId && <AssistantChat jobId={jobId} />}
+                {/* TEMP: human review to collect GEPA ground truth (shown when escalated). */}
+                {viewMode === "single" && reviewSessionId && (
+                  <ReviewPanel sessionId={reviewSessionId} initialFindings={reviewFindings} />
+                )}
               </div>
             )}
           </div>
@@ -514,7 +738,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <p style={{ fontSize: "11px", color: "#888882" }}>
                   Generated {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
                   {(() => {
-                    const scored = results.filter((r) => r.confidence > 0);
+                    const scored = activeResults.filter((r) => r.confidence > 0);
                     if (!scored.length) return null;
                     const avg = Math.round(scored.reduce((s, r) => s + r.confidence, 0) / scored.length);
                     return ` | AI Confidence: ${avg}%`;
@@ -522,35 +746,102 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 </p>
               </div>
 
-              {preview && (
-                <div style={{ marginBottom: "20px" }}>
-                  <StackedImages />
-                </div>
-              )}
+              <div style={{ marginBottom: "20px" }}>
+                {viewMode === "multi" ? <MultiViewImageGrid /> : preview ? <StackedImages /> : null}
+              </div>
 
               <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "16px" }}>
                 <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Executive Summary</h4>
                 <p style={{ fontSize: "12px", color: "#444440", lineHeight: 1.75 }}>
                   This report presents an AI-assisted damage assessment for a {selectedVehicle?.year} {selectedVehicle?.make} {selectedVehicle?.model}.
-                  {" "}{results.length} damaged component{results.length === 1 ? " was" : "s were"} identified, with an estimated total repair cost of <strong>{formatCostRange(totalMin, totalMax)}</strong>.
+                  {" "}{activeResults.length} damaged component{activeResults.length === 1 ? " was" : "s were"} identified, with an estimated total repair cost of <strong>{formatCostRange(totalMin, totalMax)}</strong>.
                   {" "}The claim was {approval === "ESCALATE_TO_HUMAN" ? "flagged for human review" : "auto-approved"} by the assessment pipeline.
                 </p>
               </div>
 
               <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
                 <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Damage Findings</h4>
-                {results.length === 0 ? (
+                {activeResults.length === 0 ? (
                   <p style={{ fontSize: "11px", color: "#888882" }}>No damage findings recorded.</p>
                 ) : (
-                  results.map((r: DisplayResult, i) => (
-                    <div key={`${r.area}-${i}`} style={{ display: "flex", gap: "10px", marginBottom: "8px" }}>
+                  activeResults.map((r, i) => (
+                    <div key={`${r.area}-${i}`} style={{ display: "flex", gap: "10px", marginBottom: "8px", alignItems: "center" }}>
                       <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", minWidth: "120px" }}>{r.area}</span>
                       <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>{r.damage} ({formatCostRange(r.costMin, r.costMax)})</span>
+                      <DecisionBadge decision={r.decision} />
                       <span style={{ fontSize: "10px", fontWeight: 700, color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e" }}>{r.severity}</span>
                     </div>
                   ))
                 )}
               </div>
+
+              {/* Multi-view specific sections */}
+              {multiReport && multiReport.impact_zones.length > 0 && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Impact Zones</h4>
+                  {multiReport.impact_zones.map((z, i) => (
+                    <div key={i} style={{ display: "flex", gap: "10px", marginBottom: "8px", padding: "10px 12px", background: z.zone_severity === "structural" ? "#fff1f2" : "#fafafa", borderRadius: "8px", border: `1px solid ${z.zone_severity === "structural" ? "#fca5a5" : "rgba(0,0,0,0.05)"}` }}>
+                      <span style={{ fontSize: "11px", fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#0a0a0a", minWidth: "100px" }}>{prettifyLabel(z.epicenter)}</span>
+                      <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>
+                        + {z.connected_damage.map(prettifyLabel).join(", ")}
+                      </span>
+                      <span style={{ fontSize: "10px", fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c", textTransform: "uppercase" }}>{z.zone_severity}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {multiReport && multiReport.contradictions.length > 0 && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Severity Contradictions</h4>
+                  <p style={{ fontSize: "10px", color: "#888882", marginBottom: "8px" }}>Same damage reported at conflicting severities from different views — human review recommended.</p>
+                  {multiReport.contradictions.map((c, i) => (
+                    <div key={i} style={{ marginBottom: "8px", padding: "10px 12px", background: "#fffbeb", borderRadius: "8px", border: "1px solid var(--accent)" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", marginBottom: "4px" }}>{prettifyLabel(c.part)}</div>
+                      <div style={{ fontSize: "10px", color: "#666660" }}>{c.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {multiReport && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>View Corroboration</h4>
+                  <p style={{ fontSize: "10px", color: "#888882", marginBottom: "8px" }}>How many views confirmed each damaged part (1.0 = all views agree).</p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {Object.entries(multiReport.corroboration_map).map(([part, score]) => (
+                      <div key={part} style={{ padding: "5px 10px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#fafafa", borderRadius: "6px", border: `1px solid ${score >= 0.75 ? "#6ee7b7" : score >= 0.5 ? "var(--accent)" : "rgba(0,0,0,0.06)"}` }}>
+                        <span style={{ fontSize: "10px", fontWeight: 600, color: "#0a0a0a" }}>{prettifyLabel(part)}</span>
+                        <span style={{ fontSize: "10px", color: "#888882", marginLeft: "6px" }}>{Math.round(score * 100)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeResults.length > 0 && (
+                <CostEstimationTable
+                  rows={activeResults.map((r) => ({ name: r.area, decision: r.decision, confidence: r.confidence, breakdown: r.breakdown }))}
+                  internalInferences={internalInferences}
+                />
+              )}
+
+              {teardownRequired && (
+                <div style={{ marginTop: "14px", padding: "10px 12px", background: "#fdf2f2", border: "1px solid #e8c4c4", borderRadius: "6px" }}>
+                  <span style={{ fontSize: "11px", fontWeight: 700, color: "#a33" }}>⚠ Physical teardown required</span>
+                  <p style={{ fontSize: "10px", color: "#a33", marginTop: "2px" }}>High-confidence structural internal damage inferred — cannot be confirmed from the photo. Routed to an adjuster for physical inspection.</p>
+                </div>
+              )}
+
+              {internalInferences.length > 0 && (
+                <div style={{ paddingTop: "10px", marginTop: "6px" }}>
+                  <p style={{ fontSize: "10px", color: "#888882" }}>
+                    Hidden-damage source panels (impact score): {internalInferences.map((inf) =>
+                      `${prettifyLabel(inf.exterior_part)} ${Math.round(inf.impact_score * 100)}`).join(" · ")}.
+                    {" "}Risk-adjusted internal {formatCostRange(internalExpectedMin, internalExpectedMax)}.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -568,26 +859,29 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         </button>
 
         {step === "report" ? (
-          <button onClick={() => onNavigate("reports")}
-            style={{ padding: "10px 22px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
+          <button
+            onClick={() => onNavigate("reports")}
+            style={{ padding: "10px 22px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}
+          >
             <FileText size={13} /> View in Reports
           </button>
         ) : step === "analyze" && !analysisDone ? (
+          // No button here — the centered "Start AI Analysis" handles this step.
           <span />
         ) : (
           <button
             onClick={() => {
               if (step === "select" && selectedVehicle) setInspectionState({ step: "upload" });
-              else if (step === "upload" && file)        setInspectionState({ step: "analyze" });
+              else if (step === "upload" && !uploadDisabled) setInspectionState({ step: "analyze" });
               else if (step === "analyze" && analysisDone) setInspectionState({ step: "report" });
             }}
-            disabled={(step === "select" && !selectedVehicle) || (step === "upload" && !file)}
+            disabled={(step === "select" && !selectedVehicle) || uploadDisabled}
             style={{
               padding: "10px 22px",
-              background: (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "#e8e8e3" : "var(--accent)",
-              color:      (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "#888882" : "#0a0a0a",
+              background: (step === "select" && !selectedVehicle) || uploadDisabled ? "#e8e8e3" : "var(--accent)",
+              color:      (step === "select" && !selectedVehicle) || uploadDisabled ? "#888882" : "#0a0a0a",
               border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700,
-              cursor: (step === "select" && !selectedVehicle) || (step === "upload" && !file) ? "not-allowed" : "pointer",
+              cursor: (step === "select" && !selectedVehicle) || uploadDisabled ? "not-allowed" : "pointer",
               display: "flex", alignItems: "center", gap: "6px",
             }}>
             Continue <ChevronRight size={13} />

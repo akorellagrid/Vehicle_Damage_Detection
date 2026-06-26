@@ -1,6 +1,6 @@
 vlm:
   model_id: "qwen3.5:9b"               # Ollama model tag (the live brain runs via Ollama)
-  ollama_base_url: "http://localhost:11434"
+  ollama_base_url: "http://127.0.0.1:11434"   # IPv4 explicit: Ollama listens 127.0.0.1 only; "localhost" can resolve to ::1 -> ECONNREFUSED
   device: "mps"                        # Apple Silicon MPS; change to "cuda" on GPU host
   max_new_tokens_tool: 1024          # 512 truncated verbose thoughts mid-JSON → parse fails
   max_new_tokens_final: 1024
@@ -8,7 +8,10 @@ vlm:
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
   thinking: false
-  temperature: 0.0               # set to 0 for deterministic decoding (was 0.2; 0.7 made the VLM drop its own findings at Terminate)
+  temperature: 0.4              # 0.7 dropped findings at Terminate; 0.2 collapsed to one
+                                 # repeated label ("crumpled/severe/95%" on everything). 0.4 is
+                                 # the balance — and the orchestrator salvage path now backstops
+                                 # any Terminate drops, so temp no longer has to fight that.
   top_p: 0.8
   top_k: 20
   presence_penalty: 1.5               # curbs endless-repetition failure mode
@@ -23,6 +26,56 @@ approval:
   # Approval is based on the VISUAL assessment quality (whether the VLM's final
   # damage claims are corroborated by its own detection pass), NOT on cost.
   # There is no cost threshold — cost never gates approval.
+  #
+  # TEMP: force EVERY report to ESCALATE_TO_HUMAN so we collect verified ground-truth
+  # corrections for GEPA. Flip to false to restore normal auto-approve behaviour.
+  force_human_review: false
+
+# Internal (hidden) damage inference — probabilistic, never billed as firm cost.
+# Internal damage is a 3D force-propagation problem that cannot be recovered from a
+# single 2D photo, so we model it as a marginalised prior and surface a risk-adjusted
+# (probability-weighted) estimate + a teardown signal, NOT an asserted rupee figure.
+internal_damage:
+  # Severity is the ONLY axis that scales likelihood (it does NOT multiply cost).
+  severity_weight:
+    minor:    0.3
+    moderate: 0.6
+    severe:   1.0
+  # corroboration_factor: 1.0 when the exterior part was corroborated by the VLM's
+  # own run_damage_detection pass; 0.5 for a VLM-only (single-pass) claim.
+  corroboration_factor:
+    corroborated: 1.0
+    vlm_only:     0.5
+  # impact_score = severity_weight × damage_energy × max(floor, detection_confidence).
+  # Internal inference only fires for an exterior finding whose impact_score ≥ this —
+  # screens out severe-but-cosmetic damage (e.g. a severe scratch) from cascading.
+  trigger_threshold: 0.35
+  # Floor on the VLM's detection confidence so a low-confidence finding dampens (not
+  # zeroes) the impact score.
+  detection_confidence_floor: 0.5
+  # Drop any inferred component whose final confidence falls below this.
+  # confidence = base_likelihood × impact_score × corroboration_factor.
+  confidence_threshold: 0.5
+  # A structural internal at/above this confidence forces physical teardown + escalation.
+  teardown_confidence: 0.6
+  teardown_components:
+    - frame_rails
+    - frame_rail
+    - rear_frame_rails
+    - rear_frame_rail
+    - front_frame
+    - structural_rail
+    - floor_pan
+    - a_pillar
+    - b_pillar
+    - steering_rack
+    - axle_shaft
+
+# Where raw trajectories are saved. New folder (separate from the old data/trajectories/raw
+# junk, whose images live on teammates' machines and no longer exist locally).
+trajectory:
+  raw_dir: "data/trajectories/collected"
+  reasoning_log_dir: "data/reasoning_logs"
 
 # Qwen (VLM) is the SOLE brain. SAM2 below runs ONLY in the backend to produce the
 # segmentation masks and the merged-union (VLM ∪ SAM2) boxes shown in the UI — it is

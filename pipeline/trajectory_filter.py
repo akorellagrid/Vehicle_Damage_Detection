@@ -24,12 +24,14 @@ from pathlib import Path
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
-VALID_DAMAGE_CLASSES = {"dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat"}
+VALID_DAMAGE_CLASSES = {
+    "dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat",
+}
 VALID_PARTS = {
     "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
     "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
     "left_fender", "right_fender", "trunk_lid", "roof_panel",
-    "headlight", "taillight", "tire", "side_mirror"
+    "headlight", "taillight", "tire", "side_mirror",
 }
 COST_MIN_INR = 500
 COST_MAX_INR = 1_000_000

@@ -11,12 +11,15 @@ import type { VehicleRegistration } from "../types/vehicle";
 import {
   assessDamage,
   unwrapReport,
+  getSessionId,
   prettifyLabel,
   capitalize,
   jobMaskedImageUrl,
   jobMergedImageUrl,
   type DetectionWithBBox,
   type FinalDamageReport,
+  type DamagePartEntry,
+  type InternalDamageInference,
 } from "./api";
 import {
   saveClaim,
@@ -52,6 +55,14 @@ export interface InspectionState {
   warnings: string[];
   error: string | null;
   jobId: string | null;
+  // Hidden (internal) damage inference + its risk-adjusted totals (probabilistic).
+  internalInferences: InternalDamageInference[];
+  internalExpectedMin: number;
+  internalExpectedMax: number;
+  teardownRequired: boolean;
+  // TEMP human-review (GEPA ground-truth collection): set when a job escalates.
+  reviewSessionId: string | null;
+  reviewFindings: DamagePartEntry[];
 }
 
 const DEFAULT: InspectionState = {
@@ -75,6 +86,12 @@ const DEFAULT: InspectionState = {
   warnings: [],
   error: null,
   jobId: null,
+  internalInferences: [],
+  internalExpectedMin: 0,
+  internalExpectedMax: 0,
+  teardownRequired: false,
+  reviewSessionId: null,
+  reviewFindings: [],
 };
 
 let _state: InspectionState = { ...DEFAULT };
@@ -109,6 +126,12 @@ export function clearInspectionFile(): void {
     imageView: "boxes",
     error: null,
     jobId: null,
+    internalInferences: [],
+    internalExpectedMin: 0,
+    internalExpectedMax: 0,
+    teardownRequired: false,
+    reviewSessionId: null,
+    reviewFindings: [],
   });
 }
 
@@ -125,19 +148,23 @@ export function resetInspection(vehicle: import("../types/vehicle").VehicleRegis
 // ── Pure helpers (moved here so runAnalysis can use them) ─────────────────────
 
 function mapReport(report: FinalDamageReport): ClaimFinding[] {
-  const confOf = (damage: string, part: string) => {
-    const hit = report.detections_with_bbox.find(
-      (d) => d.damage === damage && d.part === part,
-    );
-    return hit ? Math.round(hit.confidence * 100) : 0;
+  // Entries are PART-LEVEL — confidence = max detection confidence for that part.
+  const confOf = (part: string): number => {
+    const confs = report.detections_with_bbox
+      .filter((d) => d.part === part)
+      .map((d) => d.confidence);
+    return confs.length ? Math.round(Math.max(...confs) * 100) : 0;
   };
   return report.damage_part_map.map((d) => ({
     area: prettifyLabel(d.part),
     damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
     severity: capitalize(d.severity),
-    confidence: confOf(d.damage, d.part),
+    confidence: confOf(d.part),
     costMin: d.cost_min,
     costMax: d.cost_max,
+    decision: d.decision,
+    decisionReason: d.decision_reason,
+    breakdown: d.breakdown,
   }));
 }
 
@@ -189,6 +216,10 @@ export async function runAnalysis(
     imageView: "boxes",
     warnings: [],
     jobId: null,
+    internalInferences: [],
+    teardownRequired: false,
+    reviewSessionId: null,
+    reviewFindings: [],
   });
 
   // Smooth indeterminate progress bar while the VLM job is polling.
@@ -215,12 +246,21 @@ export async function runAnalysis(
     const findings = mapReport(report);
     const boxes = refineBoxes(report);
 
+    // If the job escalated to human review, expose the session for the ReviewPanel.
+    const sessionId = getSessionId(raw);
+
     setInspectionState({
       results: findings,
       detections: boxes,
       warnings: report.warnings ?? [],
       totalMin: report.total_min,
       totalMax: report.total_max,
+      internalInferences: report.internal_damage_inferences ?? [],
+      internalExpectedMin: report.internal_expected_min ?? 0,
+      internalExpectedMax: report.internal_expected_max ?? 0,
+      teardownRequired: report.physical_teardown_required ?? false,
+      reviewSessionId: sessionId,
+      reviewFindings: report.damage_part_map,
       approval: report.approval_decision,
       progress: 100,
       analysisDone: true,
@@ -262,6 +302,10 @@ export async function runAnalysis(
         status: statusFromApproval(report.approval_decision, boxes.length),
         inferenceS: report.total_inference_s,
         jobId: getInspectionState().jobId ?? undefined,
+        internalInferences: report.internal_damage_inferences ?? [],
+        internalExpectedMin: report.internal_expected_min ?? 0,
+        internalExpectedMax: report.internal_expected_max ?? 0,
+        teardownRequired: report.physical_teardown_required ?? false,
       });
     } catch (saveErr) {
       console.warn("Could not save claim:", saveErr);
