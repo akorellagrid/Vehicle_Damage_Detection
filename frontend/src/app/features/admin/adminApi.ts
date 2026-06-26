@@ -104,6 +104,17 @@ export interface DetectionWithBBox {
   needs_review: boolean;
 }
 
+export interface ImpactZone {
+  epicenter: string;
+  connected_damage: string[];
+  zone_severity: string;
+}
+
+export interface Contradiction {
+  part: string;
+  reason: string;
+}
+
 export interface JobDetail {
   job_id: string;
   status: string;
@@ -113,6 +124,8 @@ export interface JobDetail {
   approval_decision: string | null;
   total_min: number | null;
   total_max: number | null;
+  is_multi_view: boolean;
+  views_processed: string[] | null;
   report: {
     damage_part_map: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
     detections_with_bbox: DetectionWithBBox[];
@@ -121,6 +134,13 @@ export interface JobDetail {
     total_max: number;
     approval_decision: string;
     warnings: string[];
+    // Multi-view only (present when is_multi_view is true)
+    unified_damage_map?: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
+    per_view_detections?: Record<string, DetectionWithBBox[]>;
+    views_processed?: string[];
+    impact_zones?: ImpactZone[];
+    contradictions?: Contradiction[];
+    corroboration_map?: Record<string, number>;
     [key: string]: unknown;
   } | null;
   session_id: string | null;
@@ -136,7 +156,11 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   return handleResponse(res);
 }
 
-export function getJobImageUrl(jobId: string, imageType: "original" | "annotated" | "masked" | "merged"): string {
+/**
+ * imageType is one of original/annotated/masked/merged, optionally suffixed
+ * with "__<view>" for multi-view jobs (e.g. "original__front").
+ */
+export function getJobImageUrl(jobId: string, imageType: string): string {
   return `${API_BASE}/admin/jobs/${jobId}/image/${imageType}?token=${encodeURIComponent(adminToken())}`;
 }
 
@@ -177,6 +201,8 @@ export interface DetectionCorrection {
   corrected_damage: string | null;
   corrected_part: string | null;
   corrected_severity: string | null;
+  /** Multi-view jobs only: which uploaded photo this detection belongs to. */
+  view?: string | null;
 }
 
 export interface AdminCorrectionIn {

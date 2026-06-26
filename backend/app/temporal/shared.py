@@ -37,6 +37,14 @@ class AssessResult:
 
 
 @dataclass
+class MultiViewAssessInput:
+    """Input to MultiViewAssessmentWorkflow. No corrections seeding (yet) —
+    orchestrator.run() per view has no seed-items hook for multi-view re-runs."""
+    job_id: str
+    claim_id: str | None = None
+
+
+@dataclass
 class NotifyInput:
     """Input to notify_activity — describes which escalation attempt this is."""
     job_id: str

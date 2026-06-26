@@ -106,9 +106,9 @@ const fmtDate = (iso: string | null | undefined) => {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-function buildDetections(report: JobDetail["report"]): DetItem[] {
-  if (!report?.detections_with_bbox) return [];
-  return (report.detections_with_bbox as DetectionWithBBox[]).map((d, i) => ({
+function detItemsFromRaw(raw: DetectionWithBBox[] | undefined): DetItem[] {
+  if (!raw) return [];
+  return raw.map((d, i) => ({
     uid: `ai-${i}`,
     index: typeof d.index === "number" ? d.index : i,
     source: "ai" as const,
@@ -127,7 +127,16 @@ function buildDetections(report: JobDetail["report"]): DetItem[] {
   }));
 }
 
-function buildCorrections(dets: DetItem[]): DetectionCorrection[] {
+function buildDetections(report: JobDetail["report"]): DetItem[] {
+  return detItemsFromRaw(report?.detections_with_bbox);
+}
+
+/** Multi-view jobs: each uploaded photo has its own independent detection list. */
+function buildViewDetections(report: JobDetail["report"], view: string): DetItem[] {
+  return detItemsFromRaw(report?.per_view_detections?.[view]);
+}
+
+function buildCorrections(dets: DetItem[], view?: string | null): DetectionCorrection[] {
   const out: DetectionCorrection[] = [];
   let humanIdx = -1;
   for (const det of dets) {
@@ -146,6 +155,7 @@ function buildCorrections(dets: DetItem[]): DetectionCorrection[] {
         corrected_damage: (ct !== 1 && !det.deleted) ? det.damage : null,
         corrected_part: (ct !== 1 && !det.deleted) ? det.part : null,
         corrected_severity: (ct !== 1 && !det.deleted) ? det.severity : null,
+        view: view ?? null,
       });
     } else if (!det.deleted) {
       // Only include human-drawn detections that were NOT subsequently trashed.
@@ -160,10 +170,32 @@ function buildCorrections(dets: DetItem[]): DetectionCorrection[] {
         corrected_damage: det.damage,
         corrected_part: det.part,
         corrected_severity: det.severity,
+        view: view ?? null,
       });
     }
   }
   return out;
+}
+
+/**
+ * Flattens corrections across every view for multi-view jobs (each view's
+ * detections are tagged with their own `view` so the backend can apply them
+ * independently — see _apply_corrections_for_sync_multi). Single-image jobs
+ * (activeView === null) behave exactly as before.
+ */
+function buildAllCorrections(
+  detectionsByView: Record<string, DetItem[]>,
+  activeView: string | null,
+  activeDets: DetItem[],
+): DetectionCorrection[] {
+  if (!activeView) return buildCorrections(activeDets);
+  const merged = { ...detectionsByView, [activeView]: activeDets };
+  return Object.entries(merged).flatMap(([v, dets]) => buildCorrections(dets, v));
+}
+
+/** original/annotated/masked/merged, namespaced per-view for multi-view jobs. */
+function imgTypeFor(tab: ImageTab, view: string | null): string {
+  return view ? `${tab}__${view}` : tab;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -179,6 +211,13 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   const [detections, setDetections] = useState<DetItem[]>([]);
   const [loading,    setLoading]    = useState(true);
   const [loadError,  setLoadError]  = useState<string | null>(null);
+
+  // Multi-view jobs only: `detections` always reflects the CURRENTLY VIEWED
+  // photo; the other views' (possibly already-edited) detections sit here
+  // until switchView() commits the active ones back in. null/empty for
+  // single-image jobs — every multi-view code path is gated on activeView.
+  const [activeView,       setActiveView]       = useState<string | null>(null);
+  const [detectionsByView, setDetectionsByView] = useState<Record<string, DetItem[]>>({});
 
   const [imgTab,       setImgTab]       = useState<ImageTab>("original");
   const [rightTab,     setRightTab]     = useState<RightTab>("detections");
@@ -228,7 +267,19 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
     getJobDetail(jobId)
       .then((j) => {
         setJob(j);
-        setDetections(buildDetections(j.report));
+        if (j.is_multi_view) {
+          const views = j.views_processed ?? Object.keys(j.report?.per_view_detections ?? {});
+          const byView: Record<string, DetItem[]> = {};
+          views.forEach((v) => { byView[v] = buildViewDetections(j.report, v); });
+          setDetectionsByView(byView);
+          const first = views[0] ?? null;
+          setActiveView(first);
+          setDetections(first ? byView[first] : []);
+        } else {
+          setActiveView(null);
+          setDetectionsByView({});
+          setDetections(buildDetections(j.report));
+        }
         setCurrentDecision(j.approval_decision ?? (j.report as any)?.approval_decision ?? null);
       })
       .catch((e) => setLoadError(e.message))
@@ -261,14 +312,27 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           const elapsed = Math.floor((Date.now() - rerunStartRef.current) / 1000);
           setRerunPhase("done");
           setJob(j);
-          setDetections(buildDetections(j.report));
+          let cnt: number;
+          let nextView: string | null = null;
+          if (j.is_multi_view) {
+            const views = j.views_processed ?? Object.keys(j.report?.per_view_detections ?? {});
+            const byView: Record<string, DetItem[]> = {};
+            views.forEach((v) => { byView[v] = buildViewDetections(j.report, v); });
+            setDetectionsByView(byView);
+            nextView = activeView && views.includes(activeView) ? activeView : (views[0] ?? null);
+            setActiveView(nextView);
+            setDetections(nextView ? byView[nextView] : []);
+            cnt = Object.values(byView).reduce((s, d) => s + d.length, 0);
+          } else {
+            setDetections(buildDetections(j.report));
+            cnt = (j.report?.detections_with_bbox as any[])?.length ?? 0;
+          }
           setActiveJobId(rerunJobId);
           setSelectedUid(null);
           setExpandedUid(null);
           setAltImgs({});
           setCurrentDecision(j.approval_decision ?? (j.report as any)?.approval_decision ?? null);
-          fetchJobImage(rerunJobId, "original").then(setImgSrc).catch(() => {});
-          const cnt = (j.report?.detections_with_bbox as any[])?.length ?? 0;
+          fetchJobImage(rerunJobId, imgTypeFor("original", nextView)).then(setImgSrc).catch(() => {});
           const escalated = j.status === "pending_review";
           addAudit("rerun", `Re-run complete in ${elapsed}s — ${cnt} detection(s) found${escalated ? " · escalated for review" : ""}`);
           showBanner("success", `Re-run complete in ${elapsed}s — AI found ${cnt} detection(s).${escalated ? " Escalated for human review." : " Review, then click \"Sync to User\"."}`);
@@ -292,13 +356,17 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
 
   useEffect(() => {
     if (!job) return;
-    fetchJobImage(activeJobId, "original").then(setImgSrc).catch(() => setImgSrc(null));
-  }, [job, activeJobId]);
+    fetchJobImage(activeJobId, imgTypeFor("original", activeView)).then(setImgSrc).catch(() => setImgSrc(null));
+  }, [job, activeJobId, activeView]);
+
+  // Switching views means the alt-image cache (annotated/masked/merged) is for
+  // a different photo entirely — drop it so the effect below refetches fresh.
+  useEffect(() => { setAltImgs({}); }, [activeView]);
 
   useEffect(() => {
     if (imgTab === "original" || altImgs[imgTab]) return;
-    fetchJobImage(activeJobId, imgTab).then((u) => setAltImgs((p) => ({ ...p, [imgTab]: u }))).catch(() => {});
-  }, [imgTab, jobId, altImgs]);
+    fetchJobImage(activeJobId, imgTypeFor(imgTab, activeView)).then((u) => setAltImgs((p) => ({ ...p, [imgTab]: u }))).catch(() => {});
+  }, [imgTab, jobId, altImgs, activeView]);
 
   // ── Canvas ────────────────────────────────────────────────────────────────
 
@@ -498,13 +566,27 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
     }));
   }
 
+  // ── Multi-view: switch which uploaded photo is being viewed/corrected ─────
+
+  function switchView(view: string) {
+    if (view === activeView) return;
+    // Commit the outgoing view's edits before swapping away from it.
+    if (activeView) setDetectionsByView((prev) => ({ ...prev, [activeView]: detections }));
+    setDetections(detectionsByView[view] ?? buildViewDetections(job?.report ?? null, view));
+    setActiveView(view);
+    setSelectedUid(null);
+    setExpandedUid(null);
+    setImgTab("original");
+  }
+
   // ── Actions ───────────────────────────────────────────────────────────────
 
   async function handleRerun() {
     setRerunning(true);
     try {
-      // Save corrections first — rerun endpoint requires them
-      const corrections = buildCorrections(detections);
+      // Save corrections first — rerun endpoint requires them. Multi-view: flatten
+      // ALL views' edits (not just the one currently on screen), tagged per view.
+      const corrections = buildAllCorrections(detectionsByView, activeView, detections);
       await saveAdminCorrection(activeJobId, { corrections, annotated_by: adminName });
       addAudit("save", `Auto-saved ${corrections.length} correction(s) before re-run`);
 
@@ -525,7 +607,8 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
     setSyncing(true);
     try {
       // Auto-save any final corrections on the active job (original or re-run).
-      const corrections = buildCorrections(detections);
+      // Multi-view: flatten ALL views' edits, tagged per view.
+      const corrections = buildAllCorrections(detectionsByView, activeView, detections);
       await saveAdminCorrection(activeJobId, { corrections, annotated_by: adminName });
 
       const API_BASE = (import.meta as any).env?.VITE_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
@@ -762,6 +845,18 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         {/* LEFT: canvas */}
         <div style={{ flex: "0 0 55%", display: "flex", flexDirection: "column", padding: "12px 6px 12px 12px", gap: "8px", overflow: "hidden" }}>
 
+          {/* Multi-view: switch which uploaded photo is being inspected/corrected */}
+          {job.is_multi_view && job.views_processed && job.views_processed.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+              <span style={{ fontSize: "10px", fontWeight: 700, color: "#aaaaaa", letterSpacing: "0.06em", flexShrink: 0 }}>VIEW</span>
+              <TabBar
+                tabs={job.views_processed.map((v) => [v, prettify(v)]) as [string, string][]}
+                active={activeView ?? job.views_processed[0]}
+                onSelect={switchView}
+              />
+            </div>
+          )}
+
           {/* Image tab bar + toolbar */}
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
             <TabBar
@@ -880,6 +975,50 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
                 <PRow label="Images"   value={job.available_images?.join(", ") || "—"} />
                 {rerunJobId && <PRow label="Re-run Job" value={rerunJobId.slice(0,16) + "…"} highlight />}
               </Card>
+
+              {job.is_multi_view && (
+                <Card title={`MULTI-VIEW ANALYSIS (${job.views_processed?.length ?? 0} photos)`}>
+                  <PRow label="Views" value={job.views_processed?.map(prettify).join(", ") || "—"} />
+
+                  {((job.report?.impact_zones as any[]) ?? []).length > 0 && (
+                    <div style={{ marginTop: "8px" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>IMPACT ZONES</div>
+                      {(job.report!.impact_zones as any[]).map((z, i) => (
+                        <div key={i} style={{ display: "flex", gap: "8px", padding: "6px 8px", marginBottom: "4px", background: z.zone_severity === "structural" ? "#fff1f2" : "#f5f5f0", borderRadius: "6px", fontSize: "11px" }}>
+                          <span style={{ fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#0a0a0a" }}>{prettify(z.epicenter)}</span>
+                          <span style={{ color: "#666660", flex: 1 }}>+ {(z.connected_damage ?? []).map(prettify).join(", ")}</span>
+                          <span style={{ fontWeight: 700, fontSize: "9px", textTransform: "uppercase", color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c" }}>{z.zone_severity}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {((job.report?.contradictions as any[]) ?? []).length > 0 && (
+                    <div style={{ marginTop: "8px" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>SEVERITY CONTRADICTIONS</div>
+                      {(job.report!.contradictions as any[]).map((c, i) => (
+                        <div key={i} style={{ padding: "6px 8px", marginBottom: "4px", background: "#fffbeb", border: "1px solid #f5c518", borderRadius: "6px" }}>
+                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a" }}>{prettify(c.part)}</div>
+                          <div style={{ fontSize: "10px", color: "#666660" }}>{c.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {job.report?.corroboration_map && Object.keys(job.report.corroboration_map as object).length > 0 && (
+                    <div style={{ marginTop: "8px" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>VIEW CORROBORATION</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {Object.entries(job.report.corroboration_map as Record<string, number>).map(([part, score]) => (
+                          <span key={part} style={{ fontSize: "10px", padding: "3px 8px", borderRadius: "6px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#f5f5f0" }}>
+                            <strong>{prettify(part)}</strong> {Math.round(score * 100)}%
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              )}
 
               {job.report?.warnings && (job.report.warnings as string[]).length > 0 && (
                 <Card title="WARNINGS">

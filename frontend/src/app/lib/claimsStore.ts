@@ -27,6 +27,26 @@ export interface ClaimFinding {
   breakdown?: CostBreakdown | null; // parts/labour/paint split
 }
 
+// One uploaded photo within a multi-view claim (2–4 views: front/left/right/rear).
+export interface ClaimView {
+  name: string; // "front" | "left" | "right" | "rear"
+  thumbnail: string; // downscaled data URL of this view's photo
+  imgW: number;
+  imgH: number;
+  detections: ClaimDetection[]; // this view's own detections, in its own pixel space
+}
+
+export interface ClaimImpactZone {
+  epicenter: string; // most-damaged part at the centre
+  connectedDamage: string[]; // adjacent damaged parts
+  zoneSeverity: string; // "structural" | "localized"
+}
+
+export interface ClaimContradiction {
+  part: string;
+  reason: string;
+}
+
 export type ClaimStatus = "auto-approved" | "pending-review" | "no-damage";
 
 export interface Claim {
@@ -55,6 +75,13 @@ export interface Claim {
   internalExpectedMin?: number;
   internalExpectedMax?: number;
   teardownRequired?: boolean;
+  warnings?: string[]; // pipeline notes (escalation reasons, teardown flags, etc.)
+  // Multi-view only (2–4 uploaded photos). Absent for single-photo claims.
+  views?: ClaimView[];
+  viewsProcessed?: string[];
+  impactZones?: ClaimImpactZone[];
+  contradictions?: ClaimContradiction[];
+  corroborationMap?: Record<string, number>; // part → 0.0–1.0
 }
 
 export type SeverityLevel = "Low" | "Med" | "High";

@@ -2,9 +2,9 @@
 // as PDF (via the browser print pipeline) or as a Word .doc (HTML blob). The
 // claim's photo is a data URL, so it embeds directly — no network needed.
 
-import { formatCostRange } from "./api";
+import { formatCostRange, prettifyLabel } from "./api";
 import { CLASS_COLORS } from "../features/inspections/AnnotatedImage";
-import type { Claim } from "./claimsStore";
+import type { Claim, ClaimDetection, ClaimView } from "./claimsStore";
 
 function esc(s: string): string {
   return s
@@ -32,17 +32,17 @@ const STATUS_TEXT: Record<string, string> = {
 
 const SEV_COLOR: Record<string, string> = { Severe: "#b91c1c", Moderate: "#c2410c", Minor: "#854d0e" };
 
-/** Annotated damage photo: the image with percent-positioned boxes over it. */
-function photoBlock(c: Claim): string {
-  if (!c.thumbnail) return "";
-  const boxes = (c.detections ?? [])
+/** Annotated photo: the image with percent-positioned boxes over it. */
+function annotatedImg(thumbnail: string, detections: ClaimDetection[], imgW: number, imgH: number): string {
+  if (!thumbnail) return "";
+  const boxes = (detections ?? [])
     .map((d) => {
-      if (!Array.isArray(d.bbox) || c.imgW <= 0 || c.imgH <= 0) return "";
+      if (!Array.isArray(d.bbox) || imgW <= 0 || imgH <= 0) return "";
       const [x1, y1, x2, y2] = d.bbox;
-      const left = (x1 / c.imgW) * 100;
-      const top = (y1 / c.imgH) * 100;
-      const w = ((x2 - x1) / c.imgW) * 100;
-      const h = ((y2 - y1) / c.imgH) * 100;
+      const left = (x1 / imgW) * 100;
+      const top = (y1 / imgH) * 100;
+      const w = ((x2 - x1) / imgW) * 100;
+      const h = ((y2 - y1) / imgH) * 100;
       const color = CLASS_COLORS[d.damage] ?? "#ef4444";
       return (
         `<div style="position:absolute;left:${left}%;top:${top}%;width:${w}%;height:${h}%;` +
@@ -54,10 +54,76 @@ function photoBlock(c: Claim): string {
     .join("");
   return (
     `<div style="position:relative;display:inline-block;max-width:100%;">` +
-    `<img src="${c.thumbnail}" style="max-width:100%;display:block;border-radius:8px;" />` +
+    `<img src="${thumbnail}" style="max-width:100%;display:block;border-radius:8px;" />` +
     boxes +
     `</div>`
   );
+}
+
+/** Damage photo section: a 2-column grid of every view for multi-view claims, or the single photo otherwise. */
+function photoBlock(c: Claim): string {
+  if (c.views && c.views.length > 0) {
+    const cells = c.views
+      .map(
+        (v: ClaimView) =>
+          `<div>` +
+          `<div style="font-size:10px;font-weight:700;color:#0a0a0a;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">${esc(v.name)} view · ${v.detections.length} region${v.detections.length === 1 ? "" : "s"}</div>` +
+          annotatedImg(v.thumbnail, v.detections, v.imgW, v.imgH) +
+          `</div>`,
+      )
+      .join("");
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">${cells}</div>`;
+  }
+  return annotatedImg(c.thumbnail, c.detections, c.imgW, c.imgH) || '<p class="muted">No photo attached.</p>';
+}
+
+/** Impact Zones / Severity Contradictions / View Corroboration — multi-view-specific analysis. */
+function multiViewAnalysisBlock(c: Claim): string {
+  let html = "";
+
+  if (c.impactZones && c.impactZones.length > 0) {
+    html += `<h2>Impact Zones</h2><table>${c.impactZones
+      .map(
+        (z) =>
+          `<tr style="background:${z.zoneSeverity === "structural" ? "#fff1f2" : "#fafafa"};">` +
+          `<td style="padding:8px 10px;font-weight:700;${z.zoneSeverity === "structural" ? "color:#b91c1c;" : ""}">${esc(prettifyLabel(z.epicenter))}</td>` +
+          `<td style="padding:8px 10px;color:#666;">+ ${esc(z.connectedDamage.map(prettifyLabel).join(", "))}</td>` +
+          `<td style="padding:8px 10px;font-weight:700;text-transform:uppercase;font-size:11px;${z.zoneSeverity === "structural" ? "color:#b91c1c;" : "color:#c2410c;"}">${esc(z.zoneSeverity)}</td>` +
+          `</tr>`,
+      )
+      .join("")}</table>`;
+  }
+
+  if (c.contradictions && c.contradictions.length > 0) {
+    html += `<h2>Severity Contradictions</h2><p class="muted">Same damage reported at conflicting severities from different views — human review recommended.</p>` +
+      c.contradictions
+        .map(
+          (ct) =>
+            `<div style="background:#fffbeb;border:1px solid #f5c518;border-radius:8px;padding:10px 12px;margin-bottom:8px;">` +
+            `<div style="font-weight:700;font-size:12px;">${esc(prettifyLabel(ct.part))}</div>` +
+            `<div style="font-size:11px;color:#666;">${esc(ct.reason)}</div></div>`,
+        )
+        .join("");
+  }
+
+  if (c.corroborationMap && Object.keys(c.corroborationMap).length > 0) {
+    html += `<h2>View Corroboration</h2><p class="muted">How many views confirmed each damaged part (100% = all views agree).</p><div>` +
+      Object.entries(c.corroborationMap)
+        .map(([part, score]) => {
+          const bg = score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#fafafa";
+          return `<span style="display:inline-block;background:${bg};border-radius:6px;padding:5px 10px;margin:0 6px 6px 0;font-size:11px;">` +
+            `<strong>${esc(prettifyLabel(part))}</strong> ${Math.round(score * 100)}%</span>`;
+        })
+        .join("") + `</div>`;
+  }
+
+  if (c.warnings && c.warnings.length > 0) {
+    html += `<h2>Pipeline Notes</h2><div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px 14px;">` +
+      c.warnings.map((w) => `<div style="font-size:11px;color:#9a3412;">• ${esc(w)}</div>`).join("") +
+      `</div>`;
+  }
+
+  return html;
 }
 
 function findingsRows(c: Claim): string {
@@ -66,8 +132,8 @@ function findingsRows(c: Claim): string {
     .map(
       (r) =>
         `<tr>` +
-        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.area)}</td>` +
-        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.damage)}</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.area)}${r.decisionReason ? `<div style="font-size:10px;color:#888;margin-top:2px;">${esc(r.decisionReason)}</div>` : ""}</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.damage)}${r.confidence > 0 ? `<div style="font-size:10px;color:#888;">${r.confidence}% conf.</div>` : ""}</td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;color:${SEV_COLOR[r.severity] ?? "#444"};font-weight:700;">${esc(r.severity)}</td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;font-weight:700;">${esc(formatCostRange(r.costMin, r.costMax))}</td>` +
         `</tr>`,
@@ -130,10 +196,12 @@ ${printScript}
     ${stat(conf > 0 ? `${conf}%` : "—", "AI Confidence")}
     <td style="width:10px;"></td>
     ${stat(String(c.detections.length), "Damage Regions")}
+    ${c.viewsProcessed?.length ? `<td style="width:10px;"></td>${stat(c.viewsProcessed.join(", "), "Views Processed")}` : ""}
+    ${c.inferenceS ? `<td style="width:10px;"></td>${stat(`${c.inferenceS.toFixed(1)}s`, "Inference Time")}` : ""}
   </tr></table>
 
-  <h2>Damage Photo</h2>
-  ${photoBlock(c) || '<p class="muted">No photo attached.</p>'}
+  <h2>${c.views?.length ? `Damage Photos (${c.views.length} views)` : "Damage Photo"}</h2>
+  ${photoBlock(c)}
 
   ${
     c.maskThumbnail
@@ -150,6 +218,8 @@ ${printScript}
   <p class="muted" style="margin-top:6px;">Union of the VLM damage boxes and SAM2 regions, source-coloured.</p>`
       : ""
   }
+
+  ${multiViewAnalysisBlock(c)}
 
   <h2>Cost Breakdown</h2>
   <table>

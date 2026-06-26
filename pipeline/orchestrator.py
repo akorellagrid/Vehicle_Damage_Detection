@@ -40,13 +40,61 @@ from pipeline.schema import (
 logger = logging.getLogger(__name__)
 
 
-VALID_DAMAGE_CLASSES = {"dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat"}
+VALID_DAMAGE_CLASSES = {
+    "grille",
+    "front_left_quarter_panel",
+    "front_right_quarter_panel",
+    "side_mirror",
+    "radiator_support",
+    "a_pillar",
+    "b_pillar",
+    "c_pillar",
+    "rocker_panel",
+    "quarter_panel",
+    "tailgate",
+    "license_plate",
+    "fog_lamp",
+    "wheel",
+}
 
 VALID_PARTS = {
-    "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
-    "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
-    "left_fender", "right_fender", "trunk_lid", "roof_panel",
-    "headlight", "taillight", "tire", "side_mirror",
+    "front_bumper",
+    "rear_bumper",
+    "hood",
+    "grille",
+    "windshield",
+    "rear_windshield",
+
+    "left_fender",
+    "right_fender",
+
+    "front_left_door",
+    "front_right_door",
+    "rear_left_door",
+    "rear_right_door",
+
+    "roof_panel",
+    "trunk_lid",
+    "tailgate",
+
+    "quarter_panel",
+
+    "headlight",
+    "taillight",
+    "fog_lamp",
+
+    "side_mirror",
+
+    "wheel",
+    "tire",
+
+    "a_pillar",
+    "b_pillar",
+    "c_pillar",
+
+    "rocker_panel",
+
+    "radiator_support",
 }
 VALID_SEVERITY = {"minor", "moderate", "severe"}
 

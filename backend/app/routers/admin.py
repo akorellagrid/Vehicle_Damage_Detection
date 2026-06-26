@@ -74,6 +74,10 @@ class DetectionCorrection(BaseModel):
     corrected_damage: str | None = None
     corrected_part: str | None = None
     corrected_severity: str | None = None
+    # Multi-view jobs only: which uploaded photo this detection belongs to
+    # (e.g. "front"/"left"/"right"/"rear") — each view's detections are indexed
+    # independently, so (view, detection_index) is the real key, not index alone.
+    view: str | None = None
 
 
 class AdminCorrectionIn(BaseModel):
@@ -216,6 +220,13 @@ def get_job_detail(
         .first()
     )
 
+    report = job_row.report or {}
+    # No job_type column exists on AssessmentJob (multi-view jobs share the same
+    # table/report column as single-image ones) — detect by report shape instead
+    # of adding a migration. unified_damage_map/per_view_detections only exist
+    # on a MultiViewDamageReport (pipeline/multi_view.py::build_multi_view_report).
+    is_multi_view = "unified_damage_map" in report
+
     job = {
         "job_id": job_row.job_id,
         "status": job_row.status,
@@ -232,6 +243,8 @@ def get_job_detail(
         "completed_at": job_row.completed_at.isoformat() if job_row.completed_at else None,
         "available_images": image_types,
         "existing_correction": correction.correction_data if correction else None,
+        "is_multi_view": is_multi_view,
+        "views_processed": report.get("views_processed") if is_multi_view else None,
     }
 
     # Extract structured VLM reasoning and attach it
@@ -371,12 +384,22 @@ def get_job_image(
     db: DBSession = Depends(get_db),
     admin: AdminUsers = Depends(current_admin),
 ):
-    """Serve an image for a job by type: original | annotated | masked | merged."""
+    """
+    Serve an image for a job by type: original | annotated | masked | merged.
+    Multi-view jobs persist images per-view under namespaced types
+    "{type}__{view}" (e.g. "original__front") — accept those too, falling back
+    within the same view rather than a different one.
+    """
     valid_types = ("original", "annotated", "masked", "merged")
-    if image_type not in valid_types:
-        raise HTTPException(status_code=400, detail=f"image_type must be one of {valid_types}")
+    base_type, _, view = image_type.partition("__")
+    if base_type not in valid_types:
+        raise HTTPException(status_code=400, detail=f"image_type must be one of {valid_types} (optionally suffixed with \"__<view>\")")
 
-    fallback_chain = [image_type, "annotated", "original"]
+    fallback_chain = (
+        [image_type, f"annotated__{view}", f"original__{view}"]
+        if view
+        else [image_type, "annotated", "original"]
+    )
     for t in fallback_chain:
         img = (
             db.query(ClaimImage)
@@ -559,6 +582,24 @@ def _apply_corrections_for_sync(
     return out
 
 
+def _apply_corrections_for_sync_multi(
+    per_view_dets: dict[str, list[dict]],
+    correction_data: dict,
+) -> dict[str, list[dict]]:
+    """
+    Multi-view equivalent of _apply_corrections_for_sync. Each view's detection
+    list is indexed independently (a "front" detection #1 and a "left" detection
+    #1 are unrelated), so corrections are split by their `view` tag before being
+    applied — reuses the single-view logic per view rather than duplicating it.
+    """
+    corrections = correction_data.get("corrections", [])
+    out: dict[str, list[dict]] = {}
+    for view_name, dets in per_view_dets.items():
+        view_corrections = [c for c in corrections if c.get("view") == view_name]
+        out[view_name] = _apply_corrections_for_sync(dets, {"corrections": view_corrections})
+    return out
+
+
 def _resolve_corrected_items(correction_data: dict) -> list[dict]:
     """
     Flatten a saved AdminCorrection record into a list of confirmed detections
@@ -594,6 +635,101 @@ def _resolve_corrected_items(correction_data: dict) -> list[dict]:
     return items
 
 
+async def _rerun_multi_view(
+    job_id: str,
+    parent: AssessmentJob,
+    db: DBSession,
+    admin: AdminUsers,
+) -> dict:
+    """
+    Multi-view re-run: starts a new MultiViewAssessmentWorkflow with ALL
+    originally-uploaded view images copied to the new job_id, not just the
+    primary one — re-running only the primary view would silently discard the
+    other 1-3 views. The workflow's get_view_images activity reads images by
+    job_id from claim_images, so this only needs a DB-to-DB copy, no filesystem
+    I/O. Correction-seeding is not supported here (orchestrator.run() has no
+    seed-items hook); this is a fresh AI pass over every view.
+    """
+    from .. import state
+    from ..temporal.shared import MultiViewAssessInput, TASK_QUEUE
+    from ..temporal.workflows.multi_view_assessment import MultiViewAssessmentWorkflow
+
+    report = parent.report or {}
+    views_processed = report.get("views_processed") or list((report.get("per_view_detections") or {}).keys())
+    if not views_processed:
+        raise HTTPException(status_code=400, detail="No views recorded for this multi-view job.")
+
+    new_job_id = uuid.uuid4().hex
+    copied_views: list[str] = []
+
+    for i, view_name in enumerate(views_processed):
+        img = (
+            db.query(ClaimImage)
+            .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == f"original__{view_name}")
+            .first()
+        )
+        if img is None and i == 0:
+            # Primary view is also saved under the bare "original" type.
+            img = (
+                db.query(ClaimImage)
+                .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == "original")
+                .first()
+            )
+        if img is None:
+            continue
+        db.add(ClaimImage(
+            job_id=new_job_id,
+            image_type=f"original__{view_name}",
+            mime_type=img.mime_type,
+            data=img.data,
+        ))
+        copied_views.append(view_name)
+
+    if len(copied_views) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Only {len(copied_views)} of {len(views_processed)} view image(s) could be retrieved — need at least 2 to re-run.",
+        )
+
+    db.add(AssessmentJob(
+        job_id=new_job_id,
+        claim_id=parent.claim_id,
+        vehicle_id=parent.vehicle_id,
+        parent_job_id=job_id,
+        status="processing",
+    ))
+    db.commit()
+
+    state.jobs[new_job_id] = {
+        "status": "queued",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "job_type": "multi_view",
+        "views": copied_views,
+    }
+
+    from temporalio.exceptions import WorkflowAlreadyStartedError
+    from ..temporal.client import get_temporal_client
+
+    try:
+        client = await get_temporal_client()
+        await client.start_workflow(
+            MultiViewAssessmentWorkflow.run,
+            MultiViewAssessInput(job_id=new_job_id, claim_id=parent.claim_id),
+            id=new_job_id,
+            task_queue=TASK_QUEUE,
+        )
+    except WorkflowAlreadyStartedError:
+        logger.warning(f"Re-run workflow already started for {new_job_id}")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to start re-run workflow: {exc}")
+
+    logger.info(
+        f"Admin multi-view re-run started: parent={job_id} new_job={new_job_id} "
+        f"views={copied_views} admin={admin.name}"
+    )
+    return {"new_job_id": new_job_id, "status": "processing", "parent_job_id": job_id}
+
+
 @router.post("/jobs/{job_id}/rerun")
 async def rerun_with_corrections(
     job_id: str,
@@ -624,6 +760,10 @@ async def rerun_with_corrections(
             status_code=400,
             detail="No saved corrections for this job — save corrections first.",
         )
+
+    is_multi_view = "unified_damage_map" in (parent.report or {})
+    if is_multi_view:
+        return await _rerun_multi_view(job_id, parent, db, admin)
 
     seed_items = _resolve_corrected_items(correction.correction_data)
 
@@ -848,26 +988,51 @@ def sync_claim_from_job(
 
     report    = job.report
     now_iso   = datetime.now(timezone.utc).isoformat()
+    is_multi_view = "unified_damage_map" in report
 
     # ── build transformed report fields ─────────────────────────────────────
 
     def pretty(s: str) -> str:
         return " ".join(w.capitalize() for w in s.replace("_", " ").split())
 
-    raw_dets = list(report.get("detections_with_bbox") or [])
-    raw_map  = report.get("damage_part_map") or []
+    def make_thumbnail(image_type: str, max_w: int = 800) -> tuple[str, int, int]:
+        """Downscaled JPEG data URL + natural size for a ClaimImage row, or ("",0,0) if missing."""
+        rec = db.query(ClaimImage).filter(ClaimImage.job_id == job_id, ClaimImage.image_type == image_type).first()
+        if not rec:
+            return "", 0, 0
+        try:
+            from PIL import Image as _PIL_Image
+            pil = _PIL_Image.open(_io.BytesIO(rec.data))
+            w, h = pil.size
+            if w > max_w:
+                ratio = max_w / w
+                pil = pil.resize((max_w, int(h * ratio)), _PIL_Image.LANCZOS)
+            buf = _io.BytesIO()
+            pil.convert("RGB").save(buf, format="JPEG", quality=78)
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), w, h
+        except Exception as exc:
+            logger.warning(f"Thumbnail creation failed ({exc}); storing raw base64")
+            return f"data:{rec.mime_type};base64," + base64.b64encode(rec.data).decode(), 0, 0
 
-    # ── Apply saved admin corrections (deleted bboxes removed, class edits
-    #    applied, human-drawn boxes added, costs re-looked up). ──────────────
     correction_rec = (
         db.query(AdminCorrection)
         .filter(AdminCorrection.job_id == job_id)
         .order_by(AdminCorrection.created_at.desc())
         .first()
     )
-    if correction_rec and correction_rec.correction_data:
-        raw_dets = _apply_corrections_for_sync(raw_dets, correction_rec.correction_data)
-        # Rebuild damage_part_map from corrected detections
+
+    views_patch: dict[str, Any] = {}
+
+    if is_multi_view:
+        # ── Multi-view: corrections are per-view (own index space each), so
+        # apply them per view, then flatten into a unified findings list. ────
+        per_view_dets: dict[str, list[dict]] = {
+            v: list(dets) for v, dets in (report.get("per_view_detections") or {}).items()
+        }
+        if correction_rec and correction_rec.correction_data:
+            per_view_dets = _apply_corrections_for_sync_multi(per_view_dets, correction_rec.correction_data)
+
+        raw_dets = [d for dets in per_view_dets.values() for d in dets]
         raw_map = [
             {
                 "part":     d.get("part", ""),
@@ -877,30 +1042,98 @@ def sync_claim_from_job(
                 "cost_max": d.get("cost_max", 0),
             }
             for d in raw_dets
-        ]
+        ] or (report.get("unified_damage_map") or [])
 
-    detections = [
-        {
-            "index":      d.get("index", i),
-            "bbox":       d.get("bbox", [0, 0, 100, 100]),
-            "damage":     d.get("damage", ""),
-            "part":       d.get("part", ""),
-            "severity":   d.get("severity", ""),
-            "confidence": d.get("confidence", 0),
+        views_processed = list(per_view_dets.keys()) or (report.get("views_processed") or [])
+        views_list = []
+        for view_name in views_processed:
+            thumb, w, h = make_thumbnail(f"original__{view_name}")
+            views_list.append({
+                "name": view_name,
+                "thumbnail": thumb,
+                "imgW": w,
+                "imgH": h,
+                "detections": [
+                    {
+                        "index":      d.get("index", i),
+                        "bbox":       d.get("bbox", [0, 0, 100, 100]),
+                        "damage":     d.get("damage", ""),
+                        "part":       d.get("part", ""),
+                        "severity":   d.get("severity", ""),
+                        "confidence": d.get("confidence", 0),
+                    }
+                    for i, d in enumerate(per_view_dets.get(view_name, []))
+                ],
+            })
+
+        detections = views_list[0]["detections"] if views_list else []
+        findings = [
+            {
+                "area":       pretty(e.get("part", "")),
+                "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
+                "severity":   e.get("severity", "moderate").capitalize(),
+                "confidence": 85,
+                "costMin":    e.get("cost_min", 0),
+                "costMax":    e.get("cost_max", 0),
+            }
+            for e in raw_map
+        ]
+        views_patch = {
+            "views": views_list,
+            "viewsProcessed": views_processed,
+            "impactZones": [
+                {"epicenter": z.get("epicenter", ""), "connectedDamage": z.get("connected_damage", []), "zoneSeverity": z.get("zone_severity", "")}
+                for z in (report.get("impact_zones") or [])
+            ],
+            "contradictions": [
+                {"part": c.get("part", ""), "reason": c.get("reason", "")}
+                for c in (report.get("contradictions") or [])
+            ],
+            "corroborationMap": report.get("corroboration_map") or {},
+            "warnings": report.get("warnings") or [],
         }
-        for i, d in enumerate(raw_dets)
-    ]
-    findings = [
-        {
-            "area":       pretty(e.get("part", "")),
-            "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
-            "severity":   e.get("severity", "moderate").capitalize(),
-            "confidence": 85,
-            "costMin":    e.get("cost_min", 0),
-            "costMax":    e.get("cost_max", 0),
-        }
-        for e in raw_map
-    ]
+    else:
+        raw_dets = list(report.get("detections_with_bbox") or [])
+        raw_map  = report.get("damage_part_map") or []
+
+        # ── Apply saved admin corrections (deleted bboxes removed, class edits
+        #    applied, human-drawn boxes added, costs re-looked up). ──────────────
+        if correction_rec and correction_rec.correction_data:
+            raw_dets = _apply_corrections_for_sync(raw_dets, correction_rec.correction_data)
+            # Rebuild damage_part_map from corrected detections
+            raw_map = [
+                {
+                    "part":     d.get("part", ""),
+                    "damage":   d.get("damage", ""),
+                    "severity": d.get("severity", "moderate"),
+                    "cost_min": d.get("cost_min", 0),
+                    "cost_max": d.get("cost_max", 0),
+                }
+                for d in raw_dets
+            ]
+
+        detections = [
+            {
+                "index":      d.get("index", i),
+                "bbox":       d.get("bbox", [0, 0, 100, 100]),
+                "damage":     d.get("damage", ""),
+                "part":       d.get("part", ""),
+                "severity":   d.get("severity", ""),
+                "confidence": d.get("confidence", 0),
+            }
+            for i, d in enumerate(raw_dets)
+        ]
+        findings = [
+            {
+                "area":       pretty(e.get("part", "")),
+                "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
+                "severity":   e.get("severity", "moderate").capitalize(),
+                "confidence": 85,
+                "costMin":    e.get("cost_min", 0),
+                "costMax":    e.get("cost_max", 0),
+            }
+            for e in raw_map
+        ]
 
     # Prefer the live approval_decision on the job row (may have been overridden
     # by /decision); fall back to the value embedded in the report JSON.
@@ -914,6 +1147,7 @@ def sync_claim_from_job(
 
     report_patch = {
         "detections":     detections,
+        **views_patch,
         "findings":       findings,
         "totalMin":       corrected_total_min or report.get("total_min", 0),
         "totalMax":       corrected_total_max or report.get("total_max", 0),
@@ -973,29 +1207,10 @@ def sync_claim_from_job(
 
     # ── create new claim from job data ───────────────────────────────────────
 
-    # thumbnail: encode original image from claim_images with PIL
-    thumbnail = ""
-    img_w, img_h = 0, 0
-    img_rec = (
-        db.query(ClaimImage)
-        .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == "original")
-        .first()
-    )
-    if img_rec:
-        try:
-            from PIL import Image as _PIL_Image
-            pil = _PIL_Image.open(_io.BytesIO(img_rec.data))
-            img_w, img_h = pil.size
-            # downscale to max 800 px wide for thumbnail
-            if img_w > 800:
-                ratio = 800 / img_w
-                pil = pil.resize((800, int(img_h * ratio)), _PIL_Image.LANCZOS)
-            buf = _io.BytesIO()
-            pil.convert("RGB").save(buf, format="JPEG", quality=78)
-            thumbnail = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
-        except Exception as exc:
-            logger.warning(f"Thumbnail creation failed ({exc}); storing raw base64")
-            thumbnail = f"data:{img_rec.mime_type};base64," + base64.b64encode(img_rec.data).decode()
+    # thumbnail: encode original image from claim_images with PIL (the primary
+    # view's image, for multi-view jobs — saved under the bare "original" type
+    # too, see _persist_all_view_images).
+    thumbnail, img_w, img_h = make_thumbnail("original")
 
     # vehicle label
     veh_obj = db.query(Vehicle).filter(Vehicle.client_id == job.vehicle_id).first()

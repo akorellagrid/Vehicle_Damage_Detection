@@ -51,10 +51,16 @@ async def close_temporal_client() -> None:
 def signal_human_review(job_id: str, decision: str) -> None:
     """
     Fire-and-forget signal that resolves a workflow's durable HITL wait_condition.
-    workflow_id == job_id everywhere in this design (see claim_assessment.py).
-    No-op if TEMPORAL_ENABLED=false. Safe to call from both async routes and
-    sync (threadpool) routes — always schedules onto the loop the Temporal
-    client lives on, never the caller's own thread/loop.
+    workflow_id == job_id everywhere in this design (see claim_assessment.py and
+    multi_view_assessment.py). No-op if TEMPORAL_ENABLED=false. Safe to call from
+    both async routes and sync (threadpool) routes — always schedules onto the
+    loop the Temporal client lives on, never the caller's own thread/loop.
+
+    Signalled by NAME ("submit_review"), not a typed method reference — both
+    ClaimAssessmentWorkflow and MultiViewAssessmentWorkflow define a signal
+    method of that name with the same signature, so this works for either
+    workflow type without the caller needing to know which one a given job_id
+    actually is.
     """
     if os.environ.get("TEMPORAL_ENABLED", "true").lower() in ("false", "0", "no"):
         return
@@ -62,13 +68,11 @@ def signal_human_review(job_id: str, decision: str) -> None:
         logger.warning(f"Temporal signal skipped for job {job_id}: client not yet initialised.")
         return
 
-    from .workflows.claim_assessment import ClaimAssessmentWorkflow
-
     async def _signal():
         try:
             client = await get_temporal_client()
             handle = client.get_workflow_handle(job_id)
-            await handle.signal(ClaimAssessmentWorkflow.submit_review, decision)
+            await handle.signal("submit_review", decision)
         except Exception as exc:
             logger.warning(f"Temporal signal failed for job {job_id}: {exc}")
 

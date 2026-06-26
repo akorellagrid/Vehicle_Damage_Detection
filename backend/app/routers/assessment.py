@@ -169,21 +169,34 @@ async def get_job_status(job_id: str):
             job["elapsed_s"] = round(elapsed)
         return job
 
-    # Temporal path.
+    # Temporal path. Both ClaimAssessmentWorkflow (single-image) and
+    # MultiViewAssessmentWorkflow (2-4 photos) register a "get_result" query of
+    # the same name/shape (WorkflowState) — query by string name so this code
+    # doesn't need to know which workflow type a given job_id actually is.
+    # result_type is required when querying by string: without it the SDK has
+    # no type hint to deserialize against and hands back a raw dict instead of
+    # a WorkflowState instance (AttributeError on wf_state.status below).
     from temporalio.service import RPCError
     from ..temporal.client import get_temporal_client
-    from ..temporal.workflows.claim_assessment import ClaimAssessmentWorkflow
+    from ..temporal.shared import WorkflowState
 
-    # Check legacy state.jobs first (set by the fallback path or legacy asyncio).
+    # Check legacy state.jobs first (set by the fallback path or legacy asyncio,
+    # or by a failure that happened before the workflow could even be started —
+    # there's no workflow to query in that case, so querying Temporal below
+    # would raise RPCError and incorrectly 404 a job that's actually "failed").
     if job_id in state.jobs:
         job = state.jobs[job_id]
         if job.get("status") in ("failed",):
+            if job.get("status") == "processing" and "started_at" in job:
+                started = datetime.fromisoformat(job["started_at"])
+                elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+                job["elapsed_s"] = round(elapsed)
             return job
 
     try:
         client = await get_temporal_client()
         handle = client.get_workflow_handle(job_id)
-        wf_state = await handle.query(ClaimAssessmentWorkflow.get_result)
+        wf_state = await handle.query("get_result", result_type=WorkflowState)
     except RPCError:
         raise HTTPException(404, f"Job {job_id} not found")
     except Exception as exc:
@@ -196,14 +209,23 @@ async def get_job_status(job_id: str):
         return {"status": "processing", "job_id": job_id}
 
     if status == "pending_review":
-        return {
-            "status": "complete",
-            "result": {
-                "session_id": wf_state.session_id or job_id,
-                "report": wf_state.report,
-                "status": "pending_review",
-            },
-        }
+        # Single-image jobs create a state.sessions HITL entry (session_id ==
+        # job_id) for the /session/{id} review UI, so their poller expects the
+        # report nested under {session_id, report, status}. Multi-view jobs
+        # never create that session (MultiViewDamageReport doesn't fit the
+        # FinalDamageReport-typed SessionState schema) — session_id stays None,
+        # so the multi-view poller (assessDamageMulti) gets the flat report
+        # directly, exactly like the "complete" case below.
+        if wf_state.session_id:
+            return {
+                "status": "complete",
+                "result": {
+                    "session_id": wf_state.session_id,
+                    "report": wf_state.report,
+                    "status": "pending_review",
+                },
+            }
+        return {"status": "complete", "result": wf_state.report}
 
     if status == "complete":
         return {"status": "complete", "result": wf_state.report}

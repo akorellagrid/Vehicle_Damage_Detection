@@ -44,15 +44,121 @@ logger = logging.getLogger(__name__)
 
 # ── Valid vocabulary ──────────────────────────────────────────────────────────
 
-VALID_DAMAGE_CLASSES = frozenset({
-    "dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat",
-})
-VALID_PARTS = frozenset({
-    "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
-    "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
-    "left_fender", "right_fender", "trunk_lid", "roof_panel",
-    "headlight", "taillight", "tire", "side_mirror",
-})
+VALID_DAMAGE_CLASSES = {
+
+    "dent",
+
+    "scratch",
+
+    "crack",
+
+    "glass_shatter",
+
+    "lamp_broken",
+
+    "mirror_broken",
+
+    "paint_damage",
+
+    "scuff",
+
+    "bent",
+
+    "crumpled",
+
+    "missing_part",
+
+    "detached_part",
+
+    "tire_flat",
+
+    "wheel_damage",
+
+    "structural_damage",
+
+}
+
+VALID_PARTS = {
+
+    "front_bumper",
+
+    "rear_bumper",
+
+    "hood",
+
+    "grill",
+
+    "windshield",
+
+    "rear_windshield",
+
+
+
+    "left_fender",
+
+    "right_fender",
+
+
+
+    "front_left_door",
+
+    "front_right_door",
+
+    "rear_left_door",
+
+    "rear_right_door",
+
+
+
+    "roof_panel",
+
+    "trunk_lid",
+
+    "tailgate",
+
+
+
+    "quarter_panel",
+
+
+
+    "headlight",
+
+    "taillight",
+
+    "fog_lamp",
+
+
+
+    "side_mirror",
+
+
+
+    "wheel",
+
+    "tire",
+
+
+    "front_left_window",
+
+    "front_right_window",
+
+    "rear_left_window",
+
+    "rear_right_window",
+
+    
+
+
+    "rocker_panel",
+
+
+
+    "radiator_support",
+
+}
+
+
 VALID_SEVERITY = frozenset({"minor", "moderate", "severe"})
 
 _CANONICAL_TOOLS = frozenset({
@@ -162,13 +268,30 @@ ANTI-HALLUCINATION RULES:
   • Be conservative on severity. When unsure, prefer the lower severity.
   • If the vehicle has no visible damage, Terminate with an empty damage_items list.
 
-Valid damage_type: dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
-  ⚠ Use "crack" NOT "cracked" — exact spelling only, no variations.
-Valid part:        front_bumper | rear_bumper | hood | windshield | rear_windshield |
-                   front_left_door | front_right_door | rear_left_door | rear_right_door |
-                   left_fender | right_fender | trunk_lid | roof_panel |
-                   headlight | taillight | tire | side_mirror
-Valid severity:    minor | moderate | severe
+Valid damage_type:
+  dent | scratch | crack | glass_shatter | lamp_broken |
+  tire_flat | mirror_broken | paint_damage | scuff |
+  bent | crumpled | missing_part | detached_part |
+  wheel_damage | structural_damage
+
+⚠️ Important:
+  Use "crack" NOT "cracked" — exact spelling only, no variations.
+
+Valid part:
+  front_bumper | rear_bumper | hood | grill |
+  windshield | rear_windshield |
+  left_fender | right_fender |
+  front_left_door | front_right_door |
+  rear_left_door | rear_right_door |
+  front_left_window | front_right_window |
+  rear_left_window | rear_right_window |
+  roof_panel | trunk_lid | tailgate |
+  quarter_panel | headlight | taillight |
+  fog_lamp | side_mirror | wheel | tire |
+  rocker_panel | radiator_support
+
+Valid severity:
+  minor | moderate | severe
 
 CLASS↔PART CONSTRAINTS — a mismatched pair is silently mispriced. Keep them valid:
   • glass_shatter → windshield, rear_windshield, headlight, taillight, any door,
@@ -1059,8 +1182,25 @@ class PiAgent:
                         "error": "zoom_region requires bbox [x1,y1,x2,y2]",
                         "summary": "missing bbox argument",
                     }
-                # bbox is in percentage coords (0-100) — convert to pixels.
+                # bbox is in percentage coords (0-100) — convert to pixels. Small VLMs
+                # frequently emit bbox_pct values outside 0-100 (seen 700+) or with
+                # x1>x2/y1>y2 swapped, which would explode into off-image or inverted
+                # pixel coords (PIL crop() then raises "lower less than upper") — clamp
+                # and sort first, matching the guard in _vlm_damage_detection.
                 try:
+                    bbox = [max(0.0, min(100.0, float(v))) for v in bbox]
+                    x1, x2 = sorted((bbox[0], bbox[2]))
+                    y1, y2 = sorted((bbox[1], bbox[3]))
+                    # Degenerate box (e.g. both edges clamped to the same boundary) —
+                    # widen to a minimum usable size, re-clamped within [0,100].
+                    MIN_PCT = 5.0
+                    if x2 - x1 < MIN_PCT:
+                        cx = (x1 + x2) / 2.0
+                        x1, x2 = max(0.0, cx - MIN_PCT / 2), min(100.0, cx + MIN_PCT / 2)
+                    if y2 - y1 < MIN_PCT:
+                        cy = (y1 + y2) / 2.0
+                        y1, y2 = max(0.0, cy - MIN_PCT / 2), min(100.0, cy + MIN_PCT / 2)
+                    bbox = [x1, y1, x2, y2]
                     with Image.open(image_path) as _img:
                         _iw, _ih = _img.size
                     bbox_px = [

@@ -78,6 +78,55 @@ graph TD
 
 ---
 
+## Multi-view assessment (2-4 photos)
+
+A claim can be submitted as 1-4 photos (front/left/right/rear) instead of a single
+image. Each uploaded view runs the **exact same** VLM brain loop above, independently
+and sequentially (Ollama is single-threaded, so parallelising views buys nothing).
+The per-view results are then merged by `pipeline/multi_view.py::build_multi_view_report`
+into a `MultiViewDamageReport`:
+
+- **`unified_damage_map`** — deduplicated damage across all views, priced once.
+- **`impact_zones`** — adjacent damaged parts seen across views, flagged
+  `structural` vs `localized`.
+- **`contradictions`** — the same part reported at conflicting severities by
+  different views, surfaced for human review rather than silently averaged.
+- **`corroboration_map`** — what fraction of views confirmed each damaged part.
+
+`POST /assess/multi-view` accepts any 1-4 of `front`/`left`/`right`/`rear`; poll the
+same `GET /job/{id}` as single-image.
+
+---
+
+## Durable orchestration & human review (Temporal)
+
+Both single-image and multi-view assessments run as **Temporal workflows**
+(`backend/app/temporal/`), not bare background tasks — each VLM tool call (or, for
+multi-view, each view's full pass) is its own durable, retryable activity, visible
+as a timeline in the Temporal UI.
+
+- **`ClaimAssessmentWorkflow`** — one activity per VLM turn / tool call
+  (`zoom_region`, `run_damage_detection`, `detect_part`) for a single image.
+- **`MultiViewAssessmentWorkflow`** — one activity per uploaded view (each view's
+  entire VLM loop runs as a single activity), then a merge activity.
+- **HITL escalation ladder** — when a report is `ESCALATE_TO_HUMAN`, the workflow
+  parks in a durable wait for up to **72 hours** (24h × 3), sending a reminder at
+  24h and 48h, and marking the job `review_expired` if nobody reviews it by 72h.
+  An admin's Approve/Reject decision signals the waiting workflow directly, closing
+  the wait immediately — both workflow types share the same signal/query names
+  (`submit_review`, `get_result`), so the admin API doesn't need to know which
+  workflow type a given job is.
+- **Fallback** — setting `TEMPORAL_ENABLED=false` runs the same logic via plain
+  `asyncio` background tasks (no Temporal server required) for local dev without
+  Docker; the escalation ladder and per-activity retries are unavailable in that mode.
+
+Admin review happens via the admin dashboard (`backend/app/routers/admin.py` +
+`frontend/src/app/features/admin/`) — correcting detections, re-running the AI with
+corrections, and approving/rejecting escalated claims, for both single-image and
+multi-view jobs.
+
+---
+
 ## Anti-hallucination contract
 
 - **Untrained models emit no damage labels** — they cannot hallucinate damage they
@@ -96,6 +145,7 @@ graph TD
 |---|---|
 | VLM brain | `qwen3.5:9b` via Ollama (`localhost:11434`) |
 | Backend API | FastAPI (`backend/app/main.py`) |
+| Durable orchestration | Temporal (`backend/app/temporal/`) — workflows + activities + HITL escalation timers |
 | Frontend | React + Vite (MUI, Radix UI, Tailwind) |
 | Database | PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16`) via Docker |
 | Image storage | BYTEA in PostgreSQL `claim_images` table — no filesystem dependency |
@@ -118,6 +168,10 @@ graph TD
   ```
 - SAM2 weight at `models/part_segmentation/weights/sam2.1_hiera_base_plus.pt`
   (stock ultralytics SAM2 — download separately if not present via Git LFS).
+- **Temporal** server (durable workflow orchestration) — runs via Docker Compose
+  alongside Postgres; no separate install needed. Skip this by setting
+  `TEMPORAL_ENABLED=false` to fall back to plain `asyncio` background tasks
+  (no escalation timers, no per-activity retries — local-dev convenience only).
 
 ### Environment
 
@@ -133,10 +187,11 @@ DATABASE_URL=postgresql+psycopg2://admin:secret@localhost:5433/damage_ai
 # Terminal 1 — VLM brain
 ollama serve
 
-# Terminal 2 — PostgreSQL (Docker)
-cd docker && docker compose up postgres -d
+# Terminal 2 — PostgreSQL + Temporal (Docker)
+cd docker && docker compose up postgres temporal -d
+# Temporal Web UI → http://localhost:8080 (optional: docker compose up temporal-ui -d)
 
-# Terminal 3 — Backend API
+# Terminal 3 — Backend API (also starts the in-process Temporal worker)
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -147,6 +202,8 @@ cd frontend && npm install && npm run dev
 ```
 
 First request is slower while the VLM loads into memory; subsequent runs are faster.
+Set `TEMPORAL_ENABLED=false` in the backend's environment to skip Terminal 2's
+`temporal` service entirely and run the legacy `asyncio`-only fallback instead.
 
 ### Quick CLI check (no UI)
 
@@ -182,17 +239,24 @@ models/vehicle_detection/
   __init__.py        ← stock YOLOv8 vehicle ROI (untrained, optional)
 pipeline/
   orchestrator.py    ← run(): brain loop → backend cost → SAM2 masks → approval
+  multi_view.py      ← build_multi_view_report(): merges per-view reports
   schema.py          ← Pydantic contracts (FinalDamageReport, SessionState, etc.)
 backend/app/
-  main.py            ← FastAPI app, CORS, startup warmup
-  routers/           ← /assess /job /session /vehicles /claims /images ...
+  main.py            ← FastAPI app, CORS, startup warmup, Temporal worker lifespan
+  routers/           ← /assess /assess/multi-view /job /session /admin/* /images ...
+  temporal/
+    workflows/       ← ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow
+    activities/      ← per-tool-call (vlm_loop.py) and per-view (multi_view_loop.py)
+                         activities, persistence, HITL notify
+    worker.py        ← registers workflows/activities; runs in-process or standalone
   models.py          ← SQLAlchemy ORM (users, vehicles, claims, claim_images, ...)
   migrations/
     schema.sql       ← PostgreSQL init script (mounted by Docker Compose)
 frontend/
   src/               ← React/Vite UI (MUI + Radix UI + Tailwind)
+  src/app/features/admin/ ← admin review dashboard (correct, re-run, approve/reject)
 docker/
-  docker-compose.yml ← postgres (pgvector:pg16, port 5433) + pgadmin
+  docker-compose.yml ← postgres (pgvector:pg16, port 5433) + temporal + temporal-ui + pgadmin
 configs/global_config.yaml  ← model id, sampling params, SAM2 weights, thresholds
 ```
 

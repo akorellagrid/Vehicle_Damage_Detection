@@ -22,10 +22,17 @@ import {
   getInspectionState,
   setInspectionState,
   subscribeInspection,
-  clearInspectionFile,
   runAnalysis,
   type DisplayResult,
 } from "../../lib/inspectionStore";
+import {
+  saveClaim,
+  makeThumbnail,
+  newClaimId,
+  statusFromApproval,
+  type ClaimView,
+  type ClaimDetection,
+} from "../../lib/claimsStore";
 
 interface InspectionPageProps {
   onNavigate: (page: string) => void;
@@ -60,7 +67,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return subscribeVehicles(load);
   }, []);
 
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   // ── Read current state from the module-level store ───────────────────────────
   const {
@@ -73,9 +79,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     reviewSessionId, reviewFindings,
   } = getInspectionState();
 
-  // ── Multi-view ("4-View Scan") mode — kept local, not part of the persistent
-  // store, since it's a separate input flow with its own trigger/results. ────────
-  const [viewMode, setViewMode] = useState<"single" | "multi">("single");
+  // ── Photo slots — up to 4 generic photos. 1 routes through the single-image
+  // pipeline, 2-4 route through the multi-view pipeline (slots map positionally
+  // onto the backend's named front/left/right/rear fields, which only care about
+  // having >=2 filled, not which slot is which). Kept local, not part of the
+  // persistent store, since multi-view is a separate input flow with its own
+  // trigger/results. ──────────────────────────────────────────────────────────
   const MULTI_VIEWS = ["front", "left", "right", "rear"] as const;
   type ViewKey = typeof MULTI_VIEWS[number];
   const [multiFiles, setMultiFiles] = useState<Record<ViewKey, File | null>>({ front: null, left: null, right: null, rear: null });
@@ -87,39 +96,55 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   const [multiError, setMultiError] = useState<string | null>(null);
   const multiFileRefs = useRef<Record<ViewKey, HTMLInputElement | null>>({ front: null, left: null, right: null, rear: null });
 
-  // ── File handlers (single-view, via the store) ────────────────────────────────
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    clearInspectionFile();
-    setInspectionState({ file: f, preview: URL.createObjectURL(f) });
+  const filledSlots = MULTI_VIEWS.filter((v) => multiFiles[v]);
+  // Derived, not user-chosen: 1 photo = single-image pipeline, 2+ = multi-view.
+  const viewMode: "single" | "multi" = filledSlots.length >= 2 ? "multi" : "single";
+
+  // Keep the store's single-image file/preview in sync with the slots whenever
+  // exactly one photo is present, so the existing single-image render paths
+  // (Step 2/3/4, all driven by the store) keep working unchanged. The store's
+  // preview gets its OWN blob URL (never reuses multiPreviews[view]'s string) —
+  // sharing one URL between the store and a slot meant revoking it here (when
+  // a 2nd/3rd/4th photo got added) also killed the slot's still-in-use <img>.
+  function syncSingleFromSlots(files: Record<ViewKey, File | null>) {
+    const filled = MULTI_VIEWS.filter((v) => files[v]);
+    const prevStorePreview = getInspectionState().preview;
+    if (filled.length === 1) {
+      const newPreview = URL.createObjectURL(files[filled[0]]!);
+      if (prevStorePreview) URL.revokeObjectURL(prevStorePreview);
+      setInspectionState({ file: files[filled[0]], preview: newPreview });
+    } else {
+      if (prevStorePreview) URL.revokeObjectURL(prevStorePreview);
+      setInspectionState({ file: null, preview: null });
+    }
   }
 
-  function handleRemove() {
-    clearInspectionFile();
-    if (fileRef.current) fileRef.current.value = "";
-  }
-
-  // ── File handlers (multi-view, local state only) ──────────────────────────────
-  function handleMultiFile(view: ViewKey, e: React.ChangeEvent<HTMLInputElement>) {
+  // ── File handlers (photo slots) ────────────────────────────────────────────────
+  function handleSlotFile(view: ViewKey, e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
     const prev = multiPreviews[view];
     if (prev) URL.revokeObjectURL(prev);
-    setMultiFiles((m) => ({ ...m, [view]: f }));
-    setMultiPreviews((m) => ({ ...m, [view]: URL.createObjectURL(f) }));
+    const nextFiles = { ...multiFiles, [view]: f };
+    const nextPreviews = { ...multiPreviews, [view]: URL.createObjectURL(f) };
+    setMultiFiles(nextFiles);
+    setMultiPreviews(nextPreviews);
     setMultiReport(null);
     setMultiResults([]);
     setMultiError(null);
+    syncSingleFromSlots(nextFiles);
   }
 
-  function removeMultiFile(view: ViewKey) {
+  function removeSlotFile(view: ViewKey) {
     const prev = multiPreviews[view];
     if (prev) URL.revokeObjectURL(prev);
-    setMultiFiles((m) => ({ ...m, [view]: null }));
-    setMultiPreviews((m) => ({ ...m, [view]: null }));
+    const nextFiles = { ...multiFiles, [view]: null };
+    const nextPreviews = { ...multiPreviews, [view]: null };
+    setMultiFiles(nextFiles);
+    setMultiPreviews(nextPreviews);
     const ref = multiFileRefs.current[view];
     if (ref) ref.value = "";
+    syncSingleFromSlots(nextFiles);
   }
 
   async function startMultiAnalysis() {
@@ -141,26 +166,28 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       setMultiProgress((p) => (p < 90 ? p + Math.random() * 3 : p));
     }, 2000);
 
+    const thisClaimId = newClaimId();
+    let capturedJobId: string | undefined;
+
     try {
       const report = await assessDamageMulti(
         provided,
-        { claimId: selectedVehicle?.id ? `CLM-${selectedVehicle.id}` : undefined },
+        { claimId: thisClaimId, onJobStart: (jobId) => { capturedJobId = jobId; } },
         (elapsed) => setMultiProgress(Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90)),
       );
       setMultiReport(report);
-      setMultiResults(
-        report.unified_damage_map.map((d) => ({
-          area: prettifyLabel(d.part),
-          damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
-          severity: capitalize(d.severity),
-          confidence: Math.round((d.confidence ?? 0) * 100),
-          costMin: d.cost_min,
-          costMax: d.cost_max,
-          decision: d.decision,
-          decisionReason: d.decision_reason,
-          breakdown: d.breakdown,
-        })),
-      );
+      const findings = report.unified_damage_map.map((d) => ({
+        area: prettifyLabel(d.part),
+        damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
+        severity: capitalize(d.severity),
+        confidence: Math.round((d.confidence ?? 0) * 100),
+        costMin: d.cost_min,
+        costMax: d.cost_max,
+        decision: d.decision,
+        decisionReason: d.decision_reason,
+        breakdown: d.breakdown,
+      }));
+      setMultiResults(findings);
       setMultiProgress(100);
       setInspectionState({
         step: "analyze",
@@ -171,6 +198,63 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         warnings: report.warnings ?? [],
         internalInferences: report.internal_damage_inferences ?? [],
       });
+
+      // Save claim in the background — never block the UI. Build one thumbnail
+      // + detection set per uploaded view so Claims/Reports can show every
+      // photo that was analyzed, not just a single representative image.
+      try {
+        const perViewDets = report.per_view_detections ?? {};
+        const views: ClaimView[] = await Promise.all(
+          (Object.entries(provided) as [string, File][]).map(async ([name, file]) => {
+            const thumb = await makeThumbnail(file);
+            const dets: DetectionWithBBox[] = perViewDets[name] ?? [];
+            return {
+              name,
+              thumbnail: thumb.dataUrl,
+              imgW: thumb.w,
+              imgH: thumb.h,
+              detections: dets.map((d): ClaimDetection => ({
+                index: d.index, bbox: d.bbox, damage: d.damage, part: d.part,
+                severity: d.severity, confidence: d.confidence,
+              })),
+            };
+          }),
+        );
+        const primary = views[0];
+        saveClaim({
+          id: thisClaimId,
+          createdAt: new Date().toISOString(),
+          vehicle: selectedVehicle
+            ? `${selectedVehicle.year} ${selectedVehicle.make} ${selectedVehicle.model}`
+            : "Unregistered vehicle",
+          vehicleId: selectedVehicle?.id,
+          thumbnail: primary.thumbnail,
+          imgW: primary.imgW,
+          imgH: primary.imgH,
+          detections: primary.detections,
+          findings,
+          totalMin: report.total_min,
+          totalMax: report.total_max,
+          approval: report.approval_decision,
+          status: statusFromApproval(report.approval_decision, findings.length),
+          inferenceS: report.total_inference_s,
+          jobId: capturedJobId,
+          internalInferences: report.internal_damage_inferences ?? [],
+          internalExpectedMin: 0,
+          internalExpectedMax: 0,
+          teardownRequired: false,
+          warnings: report.warnings ?? [],
+          views,
+          viewsProcessed: report.views_processed,
+          impactZones: report.impact_zones.map((z) => ({
+            epicenter: z.epicenter, connectedDamage: z.connected_damage, zoneSeverity: z.zone_severity,
+          })),
+          contradictions: report.contradictions.map((c) => ({ part: c.part, reason: c.reason })),
+          corroborationMap: report.corroboration_map,
+        });
+      } catch (saveErr) {
+        console.error("Failed to save multi-view claim:", saveErr);
+      }
     } catch (e) {
       setMultiError(e instanceof Error ? e.message : "Multi-view analysis failed.");
     } finally {
@@ -488,106 +572,55 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           </div>
         )}
 
-        {/* ── Step 2: Upload Photo ── */}
+        {/* ── Step 2: Upload Photos ── */}
         {step === "upload" && (
           <div>
-            <div style={{ marginBottom: "16px" }}>
+            <div style={{ marginBottom: "20px" }}>
               <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a" }}>
-                Damage Photo — {selectedVehicle?.make} {selectedVehicle?.model}
+                Upload Photos — {selectedVehicle?.make} {selectedVehicle?.model}
               </h3>
               <p style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
-                {viewMode === "single"
-                  ? "Upload one clear photo of the damaged area. JPG, PNG, WEBP up to 10MB."
-                  : "Upload 2–4 view photos (front, left, right, rear) for a consolidated multi-angle report."}
+                Upload 1 to 4 clear photos of the damaged area. JPG, PNG, WEBP up to 10MB.
+                Adding more than one gives a consolidated multi-angle report.
               </p>
             </div>
 
-            {/* Mode toggle */}
-            <div style={{ display: "inline-flex", background: "#f0f0eb", borderRadius: "10px", padding: "3px", marginBottom: "20px", gap: "2px" }}>
-              {(["single", "multi"] as const).map((m) => (
-                <button key={m}
-                  onClick={() => setViewMode(m)}
-                  style={{
-                    padding: "7px 18px", borderRadius: "8px", border: "none", cursor: "pointer",
-                    fontSize: "12px", fontWeight: 700,
-                    background: viewMode === m ? "#ffffff" : "transparent",
-                    color: viewMode === m ? "#0a0a0a" : "#888882",
-                    boxShadow: viewMode === m ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
-                  }}>
-                  {m === "single" ? "Single Photo" : "4-View Scan"}
-                </button>
-              ))}
-            </div>
-
-            {/* ── Multi-view 4-slot grid ── */}
-            {viewMode === "multi" && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                {MULTI_VIEWS.map((view) => {
-                  const prev = multiPreviews[view];
-                  return (
-                    <div key={view}>
-                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
-                        {view} view
-                      </div>
-                      {prev ? (
-                        <div style={{ position: "relative" }}>
-                          <img src={prev} alt={`${view} view`} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "10px", background: "#0a0a0a", display: "block" }} />
-                          <button onClick={() => removeMultiFile(view)}
-                            style={{ position: "absolute", top: "8px", right: "8px", width: "26px", height: "26px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
-                            <X size={13} />
-                          </button>
-                        </div>
-                      ) : (
-                        <button onClick={() => multiFileRefs.current[view]?.click()}
-                          style={{ width: "100%", height: "160px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "10px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", color: "#888882" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
-                          onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
-                          <Camera size={22} color="#aaaaaa" />
-                          <span style={{ fontSize: "11px", color: "#aaaaaa" }}>Add {view} photo</span>
-                        </button>
-                      )}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        style={{ display: "none" }}
-                        ref={(el) => { multiFileRefs.current[view] = el; }}
-                        onChange={(e) => handleMultiFile(view, e)}
-                      />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              {MULTI_VIEWS.map((view, i) => {
+                const prev = multiPreviews[view];
+                return (
+                  <div key={view}>
+                    <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                      Photo {i + 1}{i === 0 ? "" : " (optional)"}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ── Single-view upload ── */}
-            {viewMode === "single" && (<>
-              {preview ? (
-                <div style={{ position: "relative" }}>
-                  <img src={preview} alt="Uploaded damage"
-                    style={{ width: "100%", maxHeight: "460px", objectFit: "contain", background: "#0a0a0a", borderRadius: "12px", display: "block" }} />
-                  <button onClick={handleRemove}
-                    style={{ position: "absolute", top: "12px", right: "12px", width: "32px", height: "32px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
-                    <X size={16} />
-                  </button>
-                  <button onClick={() => fileRef.current?.click()}
-                    style={{ marginTop: "12px", padding: "9px 16px", background: "#f5f5f0", color: "#444440", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    <Upload size={13} /> Replace photo
-                  </button>
-                </div>
-              ) : (
-                <button onClick={() => fileRef.current?.click()}
-                  style={{ width: "100%", minHeight: "320px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "16px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", color: "#888882" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
-                  <div style={{ width: "64px", height: "64px", background: "#e8e8e3", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Camera size={28} color="#888882" />
+                    {prev ? (
+                      <div style={{ position: "relative" }}>
+                        <img src={prev} alt={`Photo ${i + 1}`} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "10px", background: "#0a0a0a", display: "block" }} />
+                        <button onClick={() => removeSlotFile(view)}
+                          style={{ position: "absolute", top: "8px", right: "8px", width: "26px", height: "26px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}>
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={() => multiFileRefs.current[view]?.click()}
+                        style={{ width: "100%", height: "160px", background: "#fafafa", border: "2px dashed rgba(0,0,0,0.15)", borderRadius: "10px", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", color: "#888882" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = "#fafafa")}>
+                        <Camera size={22} color="#aaaaaa" />
+                        <span style={{ fontSize: "11px", color: "#aaaaaa" }}>Add photo</span>
+                      </button>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      style={{ display: "none" }}
+                      ref={(el) => { multiFileRefs.current[view] = el; }}
+                      onChange={(e) => handleSlotFile(view, e)}
+                    />
                   </div>
-                  <span style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a" }}>Click to upload a photo</span>
-                  <span style={{ fontSize: "12px", color: "#aaaaaa" }}>or drag &amp; drop your image here</span>
-                </button>
-              )}
-              <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />
-            </>)}
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -757,6 +790,38 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   {" "}{activeResults.length} damaged component{activeResults.length === 1 ? " was" : "s were"} identified, with an estimated total repair cost of <strong>{formatCostRange(totalMin, totalMax)}</strong>.
                   {" "}The claim was {approval === "ESCALATE_TO_HUMAN" ? "flagged for human review" : "auto-approved"} by the assessment pipeline.
                 </p>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "12px" }}>
+                  <div style={{ padding: "5px 10px", background: "#fafafa", borderRadius: "6px", border: "1px solid rgba(0,0,0,0.06)" }}>
+                    <span style={{ fontSize: "10px", color: "#888882" }}>Decision: </span>
+                    <span style={{ fontSize: "10px", fontWeight: 700, color: approval === "ESCALATE_TO_HUMAN" ? "#854d0e" : "#065f46" }}>
+                      {approval === "ESCALATE_TO_HUMAN" ? "Escalated to human review" : approval === "AUTO_APPROVED" ? "Auto-approved" : approval || "Unknown"}
+                    </span>
+                  </div>
+                  {(() => {
+                    const scored = activeResults.filter((r) => r.confidence > 0);
+                    if (!scored.length) return null;
+                    const avg = Math.round(scored.reduce((s, r) => s + r.confidence, 0) / scored.length);
+                    return (
+                      <div style={{ padding: "5px 10px", background: "#fafafa", borderRadius: "6px", border: "1px solid rgba(0,0,0,0.06)" }}>
+                        <span style={{ fontSize: "10px", color: "#888882" }}>Avg AI confidence: </span>
+                        <span style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a" }}>{avg}%</span>
+                      </div>
+                    );
+                  })()}
+                  {viewMode === "multi" && multiReport && (
+                    <>
+                      <div style={{ padding: "5px 10px", background: "#fafafa", borderRadius: "6px", border: "1px solid rgba(0,0,0,0.06)" }}>
+                        <span style={{ fontSize: "10px", color: "#888882" }}>Views processed: </span>
+                        <span style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a" }}>{multiReport.views_processed.join(", ")}</span>
+                      </div>
+                      <div style={{ padding: "5px 10px", background: "#fafafa", borderRadius: "6px", border: "1px solid rgba(0,0,0,0.06)" }}>
+                        <span style={{ fontSize: "10px", color: "#888882" }}>Inference time: </span>
+                        <span style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a" }}>{multiReport.total_inference_s.toFixed(1)}s</span>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
@@ -765,11 +830,19 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   <p style={{ fontSize: "11px", color: "#888882" }}>No damage findings recorded.</p>
                 ) : (
                   activeResults.map((r, i) => (
-                    <div key={`${r.area}-${i}`} style={{ display: "flex", gap: "10px", marginBottom: "8px", alignItems: "center" }}>
-                      <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", minWidth: "120px" }}>{r.area}</span>
-                      <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>{r.damage} ({formatCostRange(r.costMin, r.costMax)})</span>
-                      <DecisionBadge decision={r.decision} />
-                      <span style={{ fontSize: "10px", fontWeight: 700, color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e" }}>{r.severity}</span>
+                    <div key={`${r.area}-${i}`} style={{ marginBottom: "8px", padding: "8px 10px", background: "#fafafa", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.05)" }}>
+                      <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                        <span style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", minWidth: "120px" }}>{r.area}</span>
+                        <span style={{ fontSize: "11px", color: "#666660", flex: 1 }}>{r.damage} ({formatCostRange(r.costMin, r.costMax)})</span>
+                        {r.confidence > 0 && (
+                          <span style={{ fontSize: "10px", color: "#888882" }}>{r.confidence}% confidence</span>
+                        )}
+                        <DecisionBadge decision={r.decision} />
+                        <span style={{ fontSize: "10px", fontWeight: 700, color: r.severity === "Severe" ? "#b91c1c" : r.severity === "Moderate" ? "#c2410c" : "#854d0e" }}>{r.severity}</span>
+                      </div>
+                      {r.decisionReason && (
+                        <div style={{ fontSize: "10px", color: "#888882", marginTop: "4px", paddingLeft: "130px" }}>{r.decisionReason}</div>
+                      )}
                     </div>
                   ))
                 )}
@@ -824,6 +897,17 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   rows={activeResults.map((r) => ({ name: r.area, decision: r.decision, confidence: r.confidence, breakdown: r.breakdown }))}
                   internalInferences={internalInferences}
                 />
+              )}
+
+              {warnings.length > 0 && (
+                <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
+                  <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Pipeline Notes</h4>
+                  <div style={{ padding: "10px 14px", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "8px" }}>
+                    {warnings.map((w, i) => (
+                      <div key={i} style={{ fontSize: "10px", color: "#9a3412" }}>• {w}</div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {teardownRequired && (

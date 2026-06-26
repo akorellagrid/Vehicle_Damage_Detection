@@ -48,8 +48,16 @@ from .activities.persistence import (
     persist_report_activity,
     update_job_status_activity,
 )
+from .activities.multi_view_loop import (
+    get_view_images_activity,
+    run_view_activity,
+    finalize_multi_view_report_activity,
+    persist_view_images_activity,
+    persist_multi_view_report_activity,
+)
 from .activities.notify import notify_activity
 from .workflows.claim_assessment import ClaimAssessmentWorkflow, TASK_QUEUE
+from .workflows.multi_view_assessment import MultiViewAssessmentWorkflow
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +104,7 @@ async def start_worker() -> None:
     worker = Worker(
         client,
         task_queue=TASK_QUEUE,
-        workflows=[ClaimAssessmentWorkflow],
+        workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
             init_conversation_activity,
@@ -110,6 +118,11 @@ async def start_worker() -> None:
             persist_report_activity,
             update_job_status_activity,
             notify_activity,
+            get_view_images_activity,
+            run_view_activity,
+            finalize_multi_view_report_activity,
+            persist_view_images_activity,
+            persist_multi_view_report_activity,
         ],
         workflow_runner=_sandbox_runner(),
         activity_executor=ThreadPoolExecutor(max_workers=max_activities),
@@ -153,7 +166,7 @@ async def _main() -> None:
     worker = Worker(
         client,
         task_queue=TASK_QUEUE,
-        workflows=[ClaimAssessmentWorkflow],
+        workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
             init_conversation_activity,
@@ -167,6 +180,11 @@ async def _main() -> None:
             persist_report_activity,
             update_job_status_activity,
             notify_activity,
+            get_view_images_activity,
+            run_view_activity,
+            finalize_multi_view_report_activity,
+            persist_view_images_activity,
+            persist_multi_view_report_activity,
         ],
         workflow_runner=_sandbox_runner(),
         activity_executor=ThreadPoolExecutor(max_workers=max_activities),

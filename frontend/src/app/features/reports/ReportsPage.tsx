@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FileText, CheckCircle, AlertTriangle, Clock, FileDown, FileType } from "lucide-react";
 import type { VehicleRegistration } from "../../types/vehicle";
-import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
 import { CostEstimationTable, DecisionBadge } from "../inspections/CostEstimationTable";
 import { formatCostRange } from "../../lib/api";
 import { getClaims, subscribeClaims, type Claim, type ClaimStatus } from "../../lib/claimsStore";
@@ -220,11 +220,17 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                       repair cost of <strong>{formatCostRange(selected.totalMin, selected.totalMax)}</strong>. The claim was{" "}
                       {selected.status === "pending-review" ? "flagged for human review" : selected.status === "no-damage" ? "assessed with no visible damage" : "auto-approved"} by the assessment pipeline.
                     </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginTop: "20px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "12px", marginTop: "20px" }}>
                       {[
                         { label: "Total Repair Cost", value: formatCostRange(selected.totalMin, selected.totalMax) },
                         { label: "AI Confidence", value: avgConfidence(selected) > 0 ? `${avgConfidence(selected)}%` : "—" },
                         { label: "Damage Regions", value: String(selected.detections.length) },
+                        ...(selected.viewsProcessed?.length
+                          ? [{ label: "Views Processed", value: selected.viewsProcessed.join(", ") }]
+                          : []),
+                        ...(selected.inferenceS
+                          ? [{ label: "Inference Time", value: `${selected.inferenceS.toFixed(1)}s` }]
+                          : []),
                       ].map((stat) => (
                         <div key={stat.label} style={{ background: "#f5f5f0", borderRadius: "10px", padding: "14px", textAlign: "center" }}>
                           <div style={{ fontSize: "16px", fontWeight: 800, color: "#0a0a0a" }}>{stat.value}</div>
@@ -237,24 +243,10 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
 
                 {section === "Damage Photo" && (
                   <div>
-                    <h3 style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "14px" }}>Damage Photo</h3>
-                    <AnnotatedImage src={selected.thumbnail} detections={selected.detections} naturalSize={{ w: selected.imgW, h: selected.imgH }} />
-                    {selected.maskThumbnail && (
-                      <div style={{ marginTop: "20px" }}>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>
-                          SAM2 Damage Mask
-                        </div>
-                        <img src={selected.maskThumbnail} alt="SAM2 damage mask" style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)" }} />
-                      </div>
-                    )}
-                    {selected.mergedThumbnail && (
-                      <div style={{ marginTop: "20px" }}>
-                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>
-                          Merged (VLM ∪ SAM2)
-                        </div>
-                        <img src={selected.mergedThumbnail} alt="Merged VLM and SAM2 overlay" style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)" }} />
-                      </div>
-                    )}
+                    <h3 style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "14px" }}>
+                      {selected.views?.length ? `Damage Photos (${selected.views.length} views)` : "Damage Photo"}
+                    </h3>
+                    <ClaimImages claim={selected} />
                   </div>
                 )}
 
@@ -276,6 +268,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                               <DecisionBadge decision={r.decision} />
                             </div>
                             <div style={{ fontSize: "11px", color: "#666660" }}>{r.damage}</div>
+                            {r.decisionReason && <div style={{ fontSize: "10px", color: "#888882", marginTop: "2px" }}>{r.decisionReason}</div>}
                           </div>
                           <div style={{ textAlign: "right", flexShrink: 0 }}>
                             <div style={{ fontSize: "12px", fontWeight: 700, color: "#0a0a0a" }}>{formatCostRange(r.costMin, r.costMax)}</div>
@@ -284,6 +277,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                         </div>
                       ))
                     )}
+                    <ClaimAnalysisExtras claim={selected} />
                   </div>
                 )}
 

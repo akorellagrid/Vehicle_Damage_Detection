@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
-import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
 import { ClaimChatWidget } from "./ClaimChatWidget";
 import { formatCostRange } from "../../lib/api";
 import {
@@ -178,11 +178,11 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
             </button>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: selected.detections.length ? "1.6fr 1fr" : "1fr", gap: "20px", alignItems: "start" }}>
+          <div style={{ display: "grid", gridTemplateColumns: selected.detections.length || selected.views?.length ? "1.6fr 1fr" : "1fr", gap: "20px", alignItems: "start" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <AnnotatedImage src={selected.thumbnail} detections={selected.detections} naturalSize={{ w: selected.imgW, h: selected.imgH }} />
-              {/* Detection legend: number badge ↔ damage label, matches boxes on image */}
-              {selected.detections.length > 0 && (
+              <ClaimImages claim={selected} />
+              {/* Detection legend: number badge ↔ damage label, matches boxes on image (single-photo claims only — multi-view grids already label per-view counts) */}
+              {!selected.views?.length && selected.detections.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                   {selected.detections.map((d, i) => {
                     const COLORS: Record<string, string> = { dent: "#dd8a37", scratch: "#759e1d", crack: "#1775ba", glass_shatter: "#7e53d4", lamp_broken: "#305ad8", tire_flat: "#808788" };
@@ -210,11 +210,13 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
                       <span style={{ background: "#0a0a0a", color: "#fff", fontSize: "10px", fontWeight: 800, borderRadius: "4px", padding: "1px 5px", fontFamily: "monospace", flexShrink: 0 }}>{i + 1}</span>
                       <span style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{f.area}</span>
+                      {f.confidence > 0 && <span style={{ fontSize: "9px", color: "#888882" }}>{f.confidence}% conf.</span>}
                       <span style={{ fontSize: "9px", fontWeight: 700, color: f.severity === "Severe" ? "#b91c1c" : f.severity === "Moderate" ? "#c2410c" : "#854d0e", background: f.severity === "Severe" ? "#fee2e2" : f.severity === "Moderate" ? "#fff7ed" : "#fef9c3", padding: "1px 6px", borderRadius: "4px" }}>
                         {f.severity.toUpperCase()}
                       </span>
                     </div>
                     <div style={{ fontSize: "11px", color: "#666660" }}>{f.damage} — {formatCostRange(f.costMin, f.costMax)}</div>
+                    {f.decisionReason && <div style={{ fontSize: "10px", color: "#888882", marginTop: "2px" }}>{f.decisionReason}</div>}
                   </div>
                 ))
               )}
@@ -225,6 +227,8 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
               </div>
             </div>
           </div>
+
+          <ClaimAnalysisExtras claim={selected} />
         </div>
 
         {/* Floating AI assistant, grounded in this claim's findings */}

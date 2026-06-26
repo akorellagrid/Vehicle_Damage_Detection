@@ -306,6 +306,7 @@ export async function runAnalysis(
         internalExpectedMin: report.internal_expected_min ?? 0,
         internalExpectedMax: report.internal_expected_max ?? 0,
         teardownRequired: report.physical_teardown_required ?? false,
+        warnings: report.warnings ?? [],
       });
     } catch (saveErr) {
       console.warn("Could not save claim:", saveErr);
