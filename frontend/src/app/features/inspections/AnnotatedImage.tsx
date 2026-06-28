@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { DetectionWithBBox } from "../../lib/api";
 
 // Per-damage-class colours (kept readable; loosely matches the backend palette).
+// MUST cover every class in VALID_DAMAGE_CLASSES (models/vlm_reasoning/pi_agent.py)
+// so each damage type is visually distinct in the instance overlay.
 const CLASS_COLORS: Record<string, string> = {
   dent: "#dd8a37",
   scratch: "#759e1d",
@@ -9,6 +11,15 @@ const CLASS_COLORS: Record<string, string> = {
   glass_shatter: "#7e53d4",
   lamp_broken: "#305ad8",
   tire_flat: "#808788",
+  mirror_broken: "#0ea5e9",
+  paint_damage: "#16a34a",
+  scuff: "#a3a30d",
+  bent: "#e0731a",
+  crumpled: "#c2410c",
+  missing_part: "#be123c",
+  detached_part: "#db2777",
+  wheel_damage: "#6b7280",
+  structural_damage: "#991b1b",
 };
 const DEFAULT_COLOR = "#ef4444";
 

@@ -3,12 +3,15 @@ vlm:
   ollama_base_url: "http://127.0.0.1:11434"   # IPv4 explicit: Ollama listens 127.0.0.1 only; "localhost" can resolve to ::1 -> ECONNREFUSED
   device: "mps"                        # Apple Silicon MPS; change to "cuda" on GPU host
   max_new_tokens_tool: 1024          # 512 truncated verbose thoughts mid-JSON → parse fails
-  max_new_tokens_final: 1024
+  max_new_tokens_final: 2048         # Terminate w/ many damage_items needs room; the loop
+                                     # retries a truncated Terminate at THIS larger budget
+                                     # (a 9-item final answer overflowed 1024 → parse fail →
+                                     # never terminated → wasted all iterations → fallback).
   # Qwen3.5 "Best Practices" — instruct / non-thinking sampling.
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
   thinking: false
-  temperature: 0.4              # 0.7 dropped findings at Terminate; 0.2 collapsed to one
+  temperature: 0.4             # 0.7 dropped findings at Terminate; 0.2 collapsed to one
                                  # repeated label ("crumpled/severe/95%" on everything). 0.4 is
                                  # the balance — and the orchestrator salvage path now backstops
                                  # any Terminate drops, so temp no longer has to fight that.
@@ -17,7 +20,8 @@ vlm:
   presence_penalty: 1.5               # curbs endless-repetition failure mode
   num_ctx: 8192                       # wider context so multi-image history keeps the system prompt
   do_sample: true
-  max_iterations: 6
+  max_iterations: 8                  # was 6; gives the brain a couple more turns to zoom/
+                                     # corroborate before the hard cap forces a fallback
   codeact_max_retries: 2
   image_max_dim: 640                  # downscale for the multi-turn loop (token budget)
   image_detect_dim: 1024             # higher res for the single damage-detection pass → tighter bboxes
@@ -49,13 +53,13 @@ internal_damage:
   # impact_score = severity_weight × damage_energy × max(floor, detection_confidence).
   # Internal inference only fires for an exterior finding whose impact_score ≥ this —
   # screens out severe-but-cosmetic damage (e.g. a severe scratch) from cascading.
-  trigger_threshold: 0.35
+  trigger_threshold: 0.18
   # Floor on the VLM's detection confidence so a low-confidence finding dampens (not
   # zeroes) the impact score.
   detection_confidence_floor: 0.5
   # Drop any inferred component whose final confidence falls below this.
   # confidence = base_likelihood × impact_score × corroboration_factor.
-  confidence_threshold: 0.5
+  confidence_threshold: 0.10
   # A structural internal at/above this confidence forces physical teardown + escalation.
   teardown_confidence: 0.6
   teardown_components:

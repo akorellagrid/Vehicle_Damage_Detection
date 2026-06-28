@@ -77,12 +77,24 @@ interface ReasoningCommentDraft {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const DAMAGE_CLASSES = ["dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat"];
+// MUST match the backend VALID_DAMAGE_CLASSES / VALID_PARTS sets
+// (models/vlm_reasoning/pi_agent.py) so an admin can keep or correct a detection
+// to ANY class/part the model can produce. Out of sync = admin cannot record the
+// right ground truth, which corrupts the GEPA correction set.
+const DAMAGE_CLASSES = [
+  "dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat",
+  "mirror_broken", "paint_damage", "scuff", "bent", "crumpled",
+  "missing_part", "detached_part", "wheel_damage", "structural_damage",
+];
 const PARTS = [
-  "front_bumper","rear_bumper","hood","windshield","rear_windshield",
-  "front_left_door","front_right_door","rear_left_door","rear_right_door",
-  "left_fender","right_fender","trunk_lid","roof_panel",
-  "headlight","taillight","tire",
+  "front_bumper", "rear_bumper", "hood", "grill",
+  "windshield", "rear_windshield",
+  "left_fender", "right_fender",
+  "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
+  "front_left_window", "front_right_window", "rear_left_window", "rear_right_window",
+  "roof_panel", "trunk_lid", "tailgate", "quarter_panel",
+  "headlight", "taillight", "fog_lamp", "side_mirror",
+  "wheel", "tire", "rocker_panel", "radiator_support",
 ];
 const SEVERITIES = ["minor", "moderate", "severe"];
 const MANUAL_COLOR = "#8b5cf6";

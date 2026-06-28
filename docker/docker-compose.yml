@@ -1,10 +1,10 @@
 services:
-
   # ── Application ──────────────────────────────────────────────────────────────
 
   api:
     build:
-      context: ../backend
+      context: ..
+      dockerfile: backend/Dockerfile
 
     container_name: fastapi-api
 
@@ -25,8 +25,12 @@ services:
       TEMPORAL_ENABLED: "true"
 
     volumes:
-      - ../backend:/app
-      - ../models:/models
+      - ../backend:/app/backend
+      - ../pipeline:/app/pipeline
+      - ../shared:/app/shared
+      - ../configs:/app/configs
+      - ../models:/app/models
+      - ../data:/app/data
 
     networks:
       - damage-net
@@ -85,8 +89,6 @@ services:
   # ── Temporal ─────────────────────────────────────────────────────────────────
 
   temporal:
-    # auto-setup creates the temporal + temporal_visibility databases in postgres
-    # and runs schema migrations automatically on first boot.
     image: temporalio/auto-setup:1.25.0
 
     container_name: temporal
@@ -98,13 +100,11 @@ services:
         condition: service_healthy
 
     environment:
-      # Use the existing postgres service as Temporal's persistence backend.
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: admin
       POSTGRES_PWD: secret
-      POSTGRES_SEEDS: postgres        # service name on the shared network
-      # Visibility backend (same postgres)
+      POSTGRES_SEEDS: postgres
       VISIBILITY_DBNAME: temporal_visibility
       DEFAULT_NAMESPACE: default
       DEFAULT_NAMESPACE_RETENTION: 72h
@@ -135,16 +135,13 @@ services:
 
     environment:
       TEMPORAL_ADDRESS: temporal:7233
-      # Allow CORS from the frontend dev server and any localhost port.
       TEMPORAL_CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://localhost:8000
 
     ports:
-      - "8080:8080"      # Temporal Web UI → http://localhost:8080
+      - "8080:8080"
 
     networks:
       - damage-net
-
-# ── Volumes & networks ──────────────────────────────────────────────────────
 
 volumes:
   postgres_data:

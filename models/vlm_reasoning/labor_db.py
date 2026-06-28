@@ -58,7 +58,7 @@ LABOR_DB: Dict[str, dict] = {
         "category": "panel",
         "labor_type": "body",
         "difficulty_mult": 1.0,
-        "parts_price": 5000,
+        "parts_price": 16000,
         "repair": {
             "body": 4.5,
             "refinish": 2.5

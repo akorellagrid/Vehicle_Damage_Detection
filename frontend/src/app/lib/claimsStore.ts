@@ -70,6 +70,9 @@ export interface Claim {
   humanRevised?: boolean;    // set to true after admin syncs corrections to this claim
   adminRevisionAt?: string;  // ISO timestamp of last admin revision
   revisionJobId?: string;    // job ID whose results were synced
+  adminDecision?: string;    // ADMIN_APPROVED | ADMIN_REJECTED — explicit human verdict
+  reviewedBy?: string;       // name of the admin who reviewed/decided
+  adminNotes?: string;       // optional reviewer notes attached to the decision
   // Hidden (internal) damage inference + its risk-adjusted totals (probabilistic).
   internalInferences?: InternalDamageInference[];
   internalExpectedMin?: number;

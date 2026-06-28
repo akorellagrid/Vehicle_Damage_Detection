@@ -32,14 +32,24 @@ import {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
+// MUST match the backend VALID_DAMAGE_CLASSES / VALID_PARTS sets
+// (models/vlm_reasoning/pi_agent.py). Out of sync = the admin cannot keep or
+// correct a detection to a class/part the model actually produces, which
+// corrupts the GEPA ground-truth set.
 const DAMAGE_TYPES = [
   "dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat",
+  "mirror_broken", "paint_damage", "scuff", "bent", "crumpled",
+  "missing_part", "detached_part", "wheel_damage", "structural_damage",
 ];
 const PARTS = [
-  "front_bumper", "rear_bumper", "hood", "windshield", "rear_windshield",
+  "front_bumper", "rear_bumper", "hood", "grill",
+  "windshield", "rear_windshield",
+  "left_fender", "right_fender",
   "front_left_door", "front_right_door", "rear_left_door", "rear_right_door",
-  "left_fender", "right_fender", "trunk_lid", "roof_panel",
-  "left_headlight", "right_headlight", "tire",
+  "front_left_window", "front_right_window", "rear_left_window", "rear_right_window",
+  "roof_panel", "trunk_lid", "tailgate", "quarter_panel",
+  "headlight", "taillight", "fog_lamp", "side_mirror",
+  "wheel", "tire", "rocker_panel", "radiator_support",
 ];
 const SEVERITIES = ["minor", "moderate", "severe"];
 
@@ -49,14 +59,24 @@ const SEV_COLOR: Record<string, { bg: string; fg: string }> = {
   severe:   { bg: "#fee2e2", fg: "#b91c1c" },
 };
 
-// Distinct colors per damage type for canvas boxes
+// Distinct colors per damage type for canvas boxes — covers every class in the
+// backend VALID_DAMAGE_CLASSES set (models/vlm_reasoning/pi_agent.py).
 const DMG_BOX_COLOR: Record<string, string> = {
-  dent:          "#2563eb",
-  scratch:       "#0891b2",
-  crack:         "#7c3aed",
-  glass_shatter: "#059669",
-  lamp_broken:   "#dc2626",
-  tire_flat:     "#b45309",
+  dent:              "#2563eb",
+  scratch:           "#0891b2",
+  crack:             "#7c3aed",
+  glass_shatter:     "#059669",
+  lamp_broken:       "#dc2626",
+  tire_flat:         "#b45309",
+  mirror_broken:     "#0ea5e9",
+  paint_damage:      "#16a34a",
+  scuff:             "#a3a30d",
+  bent:              "#e0731a",
+  crumpled:          "#c2410c",
+  missing_part:      "#be123c",
+  detached_part:     "#db2777",
+  wheel_damage:      "#6b7280",
+  structural_damage: "#991b1b",
 };
 
 type ImageTab = "original" | "annotated" | "masked" | "merged";

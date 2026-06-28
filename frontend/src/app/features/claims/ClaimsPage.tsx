@@ -139,22 +139,36 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           <ArrowLeft size={14} /> All claims
         </button>
 
-        {selected.humanRevised && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px", padding: "12px 16px" }}>
-            <ShieldCheck size={18} color="#16a34a" />
-            <div>
-              <div style={{ fontSize: "13px", fontWeight: 700, color: "#15803d" }}>Assessment Updated By Human Adjuster</div>
-              <div style={{ fontSize: "11px", color: "#16a34a", marginTop: "2px" }}>
-                Detections and cost estimates have been reviewed and corrected by a licensed adjuster.
-                {selected.adminRevisionAt && (
-                  <span style={{ marginLeft: "8px", opacity: 0.8 }}>
-                    · Updated {new Date(selected.adminRevisionAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                  </span>
+        {selected.humanRevised && (() => {
+          const rejected = selected.adminDecision === "ADMIN_REJECTED";
+          const c = rejected
+            ? { bg: "#fef2f2", border: "#fecaca", icon: "#dc2626", title: "#b91c1c", body: "#dc2626" }
+            : { bg: "#f0fdf4", border: "#bbf7d0", icon: "#16a34a", title: "#15803d", body: "#16a34a" };
+          return (
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", background: c.bg, border: `1px solid ${c.border}`, borderRadius: "10px", padding: "12px 16px" }}>
+              <ShieldCheck size={18} color={c.icon} />
+              <div>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: c.title }}>
+                  {rejected ? "Claim Reviewed & Rejected by Human Adjuster" : "Claim Reviewed & Approved by Human Adjuster"}
+                </div>
+                <div style={{ fontSize: "11px", color: c.body, marginTop: "2px" }}>
+                  {rejected
+                    ? "A licensed adjuster reviewed this assessment and declined the claim. Please contact your agent for next steps."
+                    : "Detections and cost estimates have been reviewed and confirmed by a licensed adjuster."}
+                  {selected.reviewedBy && <span style={{ marginLeft: "8px", opacity: 0.85 }}>· Reviewed by {selected.reviewedBy}</span>}
+                  {selected.adminRevisionAt && (
+                    <span style={{ marginLeft: "8px", opacity: 0.8 }}>
+                      · {new Date(selected.adminRevisionAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </span>
+                  )}
+                </div>
+                {selected.adminNotes && (
+                  <div style={{ fontSize: "11px", color: c.body, marginTop: "4px", fontStyle: "italic" }}>Reviewer note: {selected.adminNotes}</div>
                 )}
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         <div style={{ background: "#ffffff", borderRadius: "12px", border: selected.humanRevised ? "1px solid #bbf7d0" : "1px solid rgba(0,0,0,0.06)", padding: "28px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>

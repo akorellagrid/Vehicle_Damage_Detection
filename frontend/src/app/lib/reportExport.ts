@@ -2,7 +2,7 @@
 // as PDF (via the browser print pipeline) or as a Word .doc (HTML blob). The
 // claim's photo is a data URL, so it embeds directly — no network needed.
 
-import { formatCostRange, prettifyLabel } from "./api";
+import { formatCostRange, prettifyLabel, capitalize } from "./api";
 import { CLASS_COLORS } from "../features/inspections/AnnotatedImage";
 import type { Claim, ClaimDetection, ClaimView } from "./claimsStore";
 
@@ -147,15 +147,278 @@ function findingsRows(c: Claim): string {
   return rows + total;
 }
 
+const LABOR_TYPE_TEXT: Record<string, string> = {
+  body: "body panel work",
+  mechanical: "mechanical work",
+  frame: "structural / frame work",
+  glass: "glass replacement",
+  electrical: "electrical work",
+};
+
+/** Money line item: label + value, with optional sub-note. */
+function costLine(label: string, value: string, note = ""): string {
+  return (
+    `<tr>` +
+    `<td style="padding:6px 10px;color:#444;">${esc(label)}${note ? `<div style="font-size:10px;color:#999;">${esc(note)}</div>` : ""}</td>` +
+    `<td style="padding:6px 10px;text-align:right;font-weight:600;white-space:nowrap;">${esc(value)}</td>` +
+    `</tr>`
+  );
+}
+
+/**
+ * Cost Justification & Repair Strategy — the "why this much money" section.
+ * For each damaged part: the repair-vs-replace decision in plain language, then
+ * an itemised breakdown (OEM parts, body labour hours, paint/refinish, difficulty)
+ * so every rupee is accounted for. This is what turns a bare total into a
+ * defensible estimate.
+ */
+function costJustificationBlock(c: Claim): string {
+  if (!c.findings.length) return "";
+
+  const cards = c.findings
+    .map((r) => {
+      const isReplace = r.decision === "replace";
+      const verbBadge = isReplace
+        ? `<span style="display:inline-block;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">REPLACE</span>`
+        : `<span style="display:inline-block;background:#dcfce7;color:#166534;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">REPAIR</span>`;
+
+      // Plain-language justification of the decision.
+      const decisionProse = isReplace
+        ? `The <strong>${esc(r.area)}</strong> is being <strong>replaced</strong> rather than repaired. ` +
+          `At ${esc(r.severity.toLowerCase())} severity, the damage exceeds the point where reshaping and refilling would restore structural integrity and finish quality, so a new OEM part is fitted and refinished to match.` +
+          (r.decisionReason ? ` <span style="color:#888;">(${esc(r.decisionReason)})</span>` : "")
+        : `The <strong>${esc(r.area)}</strong> can be <strong>repaired</strong> — no new panel is required. ` +
+          `The damaged area is reshaped/pulled, filled, and refinished, which keeps the cost well below a full replacement.` +
+          (r.decisionReason ? ` <span style="color:#888;">(${esc(r.decisionReason)})</span>` : "");
+
+      // Itemised money breakdown when we have the structured data.
+      const b = r.breakdown;
+      let lines = "";
+      if (b) {
+        if (isReplace && b.parts_price > 0) {
+          lines += costLine("OEM replacement part", formatCostRange(b.parts_price, b.parts_price), "Genuine part, sourced new");
+        } else if (!isReplace && b.parts_price > 0) {
+          lines += costLine("Repair materials / consumables", formatCostRange(b.parts_price, b.parts_price), "Filler, fixings, sundries");
+        }
+        if (b.body_labor_hours > 0) {
+          lines += costLine(
+            `${LABOR_TYPE_TEXT[b.labor_type] ?? "labour"} — ${b.body_labor_hours.toFixed(1)} hr`,
+            formatCostRange(b.body_labor_cost, b.body_labor_cost),
+            "Remove, fit/repair, align",
+          );
+        }
+        if (b.refinish_hours > 0 || b.paint_labor_cost > 0) {
+          lines += costLine(
+            `Paint & refinish — ${b.refinish_hours.toFixed(1)} hr`,
+            formatCostRange(b.paint_labor_cost + b.paint_material, b.paint_labor_cost + b.paint_material),
+            "Prep, colour match, clear coat + materials",
+          );
+        }
+        if (b.difficulty_mult && b.difficulty_mult !== 1) {
+          lines += costLine(
+            `Difficulty factor ×${b.difficulty_mult}`,
+            "applied above",
+            b.difficulty_mult > 1 ? "Harder access / structural or specialist work" : "Simpler than baseline",
+          );
+        }
+      }
+
+      const lineTable = lines
+        ? `<table style="width:100%;margin-top:8px;border-top:1px solid #eee;">${lines}` +
+          `<tr style="background:#fafafa;"><td style="padding:8px 10px;font-weight:700;">Part subtotal</td>` +
+          `<td style="padding:8px 10px;text-align:right;font-weight:800;white-space:nowrap;">${esc(formatCostRange(r.costMin, r.costMax))}</td></tr></table>`
+        : `<div style="margin-top:6px;font-weight:700;">Estimated: ${esc(formatCostRange(r.costMin, r.costMax))}</div>`;
+
+      return (
+        `<div style="border:1px solid #eee;border-radius:10px;padding:14px 16px;margin-bottom:12px;page-break-inside:avoid;">` +
+        `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">` +
+        `<div style="font-size:14px;font-weight:700;color:#0a0a0a;">${esc(r.area)} <span style="font-weight:400;color:#888;font-size:12px;">· ${esc(r.damage)}</span></div>` +
+        `${verbBadge}</div>` +
+        `<p style="font-size:12px;color:#444;line-height:1.6;margin:0;">${decisionProse}</p>` +
+        lineTable +
+        `</div>`
+      );
+    })
+    .join("");
+
+  return (
+    `<h2>Cost Justification &amp; Repair Strategy</h2>` +
+    `<p class="muted">Why the estimate is what it is — each damaged part's repair-vs-replace decision and a line-by-line account of parts, labour, and refinishing. Costs are forward-computed from native labour hours and OEM parts pricing.</p>` +
+    cards +
+    `<div style="background:#fffbeb;border:1px solid #f5c518;border-radius:8px;padding:12px 16px;margin-top:6px;">` +
+    `<div style="display:flex;justify-content:space-between;align-items:center;">` +
+    `<span style="font-weight:700;">TOTAL REPAIR ESTIMATE</span>` +
+    `<span style="font-weight:800;font-size:16px;">${esc(formatCostRange(c.totalMin, c.totalMax))}</span></div></div>`
+  );
+}
+
+/** Repair/replace verb for narrative prose. */
+function decisionVerb(d?: string): string {
+  if (d === "replace") return "requires replacement";
+  if (d === "repair") return "can be repaired";
+  return "needs assessment";
+}
+
+/**
+ * Detailed damage narrative — the "why" behind the report. Explains each
+ * exterior finding (severity → repair/replace decision) and, crucially, the
+ * internal cascade: why a severely-damaged exterior panel implies hidden
+ * component damage behind it. This is the human-readable explanation the
+ * cost table alone doesn't convey.
+ */
+function damageNarrativeBlock(c: Claim): string {
+  const sevRank: Record<string, number> = { Severe: 3, Moderate: 2, Minor: 1 };
+  const exterior = [...c.findings].sort((a, b) => (sevRank[b.severity] ?? 0) - (sevRank[a.severity] ?? 0));
+  const internal = c.internalInferences ?? [];
+
+  if (exterior.length === 0 && internal.length === 0) return "";
+
+  let html = `<h2>Damage Assessment & Reasoning</h2>`;
+
+  // ── Exterior findings ──
+  if (exterior.length > 0) {
+    html += `<h3 style="font-size:13px;margin:14px 0 6px;color:#0a0a0a;">Exterior Damage</h3><ul style="margin:0;padding-left:20px;">`;
+    html += exterior
+      .map((r) => {
+        const dmg = r.damage.replace(new RegExp(`^${r.severity}\\s+`, "i"), "");
+        return (
+          `<li style="margin-bottom:6px;line-height:1.6;">` +
+          `The <strong>${esc(r.area)}</strong> shows ${esc(r.severity.toLowerCase())} ${esc(dmg.toLowerCase())} ` +
+          `and <strong>${esc(decisionVerb(r.decision))}</strong> (est. ${esc(formatCostRange(r.costMin, r.costMax))}).` +
+          (r.decisionReason ? ` ${esc(r.decisionReason)}` : "") +
+          `</li>`
+        );
+      })
+      .join("");
+    html += `</ul>`;
+  }
+
+  // ── Internal cascade (the causal "why") ──
+  if (internal.length > 0) {
+    html += `<h3 style="font-size:13px;margin:16px 0 6px;color:#0a0a0a;">Likely Internal Damage &amp; Why</h3><ul style="margin:0;padding-left:20px;">`;
+    html += internal
+      .map((inf) => {
+        const comps = inf.costed_components ?? [];
+        const compNames = comps.length > 0
+          ? comps.map((cc) => prettifyLabel(cc.component))
+          : (inf.likely_internal ?? []).map(prettifyLabel);
+        const replaceComps = comps.filter((cc) => cc.decision === "replace").map((cc) => prettifyLabel(cc.component));
+        let li =
+          `<li style="margin-bottom:8px;line-height:1.6;">` +
+          `Because the <strong>${esc(prettifyLabel(inf.exterior_part))}</strong> sustained ${esc(inf.exterior_severity)} impact ` +
+          `(impact score ${Math.round(inf.impact_score * 100)}%), the force likely carried through to the hidden components behind it: ` +
+          `<strong>${esc(compNames.join(", "))}</strong>.`;
+        if (replaceComps.length > 0) {
+          li += ` ${replaceComps.length === 1 ? "This part" : "These parts"} (${esc(replaceComps.join(", "))}) would most likely need <strong>replacement</strong>.`;
+        }
+        if ((inf.expected_max ?? 0) > 0) {
+          li += ` Risk-adjusted internal cost: ${esc(formatCostRange(inf.expected_min, inf.expected_max))}.`;
+        }
+        return li + `</li>`;
+      })
+      .join("");
+    html += `</ul>`;
+    html += `<p class="muted" style="margin-top:8px;">Internal damage cannot be confirmed from photos (it is a 3D force-propagation problem) — these are probability-weighted estimates, not asserted costs.`;
+    if (c.teardownRequired) {
+      html += ` <strong style="color:#b91c1c;">A physical teardown is required to confirm the structural components above.</strong>`;
+    }
+    html += `</p>`;
+  }
+
+  return html;
+}
+
+/** Risk-adjusted internal component table — every inferred hidden component with its probability and expected cost. */
+function internalDamageTable(c: Claim): string {
+  const internal = c.internalInferences ?? [];
+  const rows: string[] = [];
+  for (const inf of internal) {
+    for (const cc of inf.costed_components ?? []) {
+      rows.push(
+        `<tr>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(prettifyLabel(cc.component))}` +
+        `<div style="font-size:10px;color:#888;">behind ${esc(prettifyLabel(inf.exterior_part))}</div></td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(prettifyLabel(cc.damage_type))}</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${Math.round((cc.confidence ?? 0) * 100)}%</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${cc.decision ? esc(capitalize(cc.decision)) : "—"}</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;font-weight:700;">${esc(formatCostRange(cc.expected_cost_min, cc.expected_cost_max))}</td>` +
+        `</tr>`,
+      );
+    }
+  }
+  if (rows.length === 0) return "";
+
+  const total =
+    `<tr style="background:#fff7ed;">` +
+    `<td colspan="4" style="padding:10px;font-weight:700;border-top:2px solid #fdba74;">RISK-ADJUSTED INTERNAL ESTIMATE</td>` +
+    `<td style="padding:10px;font-weight:800;border-top:2px solid #fdba74;">${esc(formatCostRange(c.internalExpectedMin ?? 0, c.internalExpectedMax ?? 0))}</td>` +
+    `</tr>`;
+
+  return (
+    `<h2>Internal (Hidden) Damage — Risk-Adjusted</h2>` +
+    `<p class="muted">Probability-weighted estimate of components behind the damaged panels. Not part of the firm total above; surfaced for adjuster review.</p>` +
+    `<table><thead><tr style="background:#f5f5f0;">` +
+    `<th style="text-align:left;padding:8px 10px;font-size:11px;color:#666;">Component</th>` +
+    `<th style="text-align:left;padding:8px 10px;font-size:11px;color:#666;">Likely Damage</th>` +
+    `<th style="text-align:left;padding:8px 10px;font-size:11px;color:#666;">Probability</th>` +
+    `<th style="text-align:left;padding:8px 10px;font-size:11px;color:#666;">Action</th>` +
+    `<th style="text-align:left;padding:8px 10px;font-size:11px;color:#666;">Expected Cost</th>` +
+    `</tr></thead><tbody>${rows.join("")}${total}</tbody></table>`
+  );
+}
+
 /** Build the full report as a standalone HTML document. */
 export function buildReportHtml(c: Claim, forPrint = false): string {
   const conf = avgConfidence(c);
   const statusText = STATUS_TEXT[c.status] ?? c.status;
+  const internalCount = (c.internalInferences ?? []).reduce((n, inf) => n + (inf.costed_components?.length ?? 0), 0);
+  const internalSentence =
+    internalCount > 0
+      ? ` Beyond the visible exterior damage, the severity of impact suggests ${internalCount} hidden internal component${internalCount === 1 ? "" : "s"} may also be affected, with a risk-adjusted estimate of <strong>${esc(formatCostRange(c.internalExpectedMin ?? 0, c.internalExpectedMax ?? 0))}</strong>${c.teardownRequired ? ", and a physical teardown is recommended to confirm structural damage" : ""}.`
+      : "";
+  // Human review verdict, if an admin has reviewed this claim. ADMIN_APPROVED /
+  // ADMIN_REJECTED come from the admin dashboard's decision override; humanRevised
+  // marks any claim an admin has touched.
+  const rejected = c.adminDecision === "ADMIN_REJECTED";
+  const reviewedByText = c.reviewedBy ? ` by ${esc(c.reviewedBy)}` : "";
+  const decisionSentence = c.humanRevised
+    ? rejected
+      ? ` This assessment was reviewed and <strong>rejected${reviewedByText}</strong>; please contact your agent for next steps.`
+      : ` This assessment was reviewed and <strong>approved${reviewedByText}</strong> after human inspection.`
+    : ` The claim was ${esc(statusText.toLowerCase())} by the assessment pipeline.`;
+
   const summary =
     `This report presents an AI-assisted damage assessment for a ${esc(c.vehicle)}. ` +
     `${c.findings.length} damaged component${c.findings.length === 1 ? " was" : "s were"} identified, with an ` +
-    `estimated total repair cost of <strong>${esc(formatCostRange(c.totalMin, c.totalMax))}</strong>. ` +
-    `The claim was ${esc(statusText.toLowerCase())} by the assessment pipeline.`;
+    `estimated total repair cost of <strong>${esc(formatCostRange(c.totalMin, c.totalMax))}</strong>.` +
+    decisionSentence +
+    internalSentence;
+
+  // Prominent verdict banner placed at the top of the report body.
+  const verdictBanner = (() => {
+    let label: string, bg: string, border: string, fg: string;
+    if (c.humanRevised && rejected) {
+      label = `Rejected after human review${reviewedByText}`;
+      bg = "#fef2f2"; border = "#fca5a5"; fg = "#991b1b";
+    } else if (c.humanRevised) {
+      label = `Approved after human review${reviewedByText}`;
+      bg = "#ecfdf5"; border = "#6ee7b7"; fg = "#065f46";
+    } else if (c.status === "pending-review") {
+      label = "Pending human review";
+      bg = "#fffbeb"; border = "#f5c518"; fg = "#854d0e";
+    } else {
+      label = "Auto-approved by AI pipeline";
+      bg = "#ecfdf5"; border = "#6ee7b7"; fg = "#065f46";
+    }
+    const notes = c.humanRevised && c.adminNotes
+      ? `<div style="font-size:11px;color:${fg};margin-top:4px;">Reviewer note: ${esc(c.adminNotes)}</div>`
+      : "";
+    const stamp = c.humanRevised && c.adminRevisionAt
+      ? `<div style="font-size:10px;color:${fg};opacity:0.8;margin-top:2px;">Reviewed ${esc(fmtDate(c.adminRevisionAt))}</div>`
+      : "";
+    return `<div style="background:${bg};border:1px solid ${border};border-radius:8px;padding:12px 16px;margin-bottom:18px;">` +
+      `<div style="font-size:13px;font-weight:700;color:${fg};">${label}</div>${notes}${stamp}</div>`;
+  })();
 
   const stat = (value: string, label: string) =>
     `<td style="text-align:center;padding:14px;background:#f5f5f0;border-radius:8px;">` +
@@ -188,6 +451,8 @@ ${printScript}
     <div class="muted">Generated ${esc(fmtDate(c.createdAt))}${conf > 0 ? ` &nbsp;|&nbsp; AI Confidence: ${conf}%` : ""}</div>
   </div>
 
+  ${verdictBanner}
+
   <h2>Executive Summary</h2>
   <p>${summary}</p>
   <table style="margin-top:12px;"><tr>
@@ -199,6 +464,8 @@ ${printScript}
     ${c.viewsProcessed?.length ? `<td style="width:10px;"></td>${stat(c.viewsProcessed.join(", "), "Views Processed")}` : ""}
     ${c.inferenceS ? `<td style="width:10px;"></td>${stat(`${c.inferenceS.toFixed(1)}s`, "Inference Time")}` : ""}
   </tr></table>
+
+  ${damageNarrativeBlock(c)}
 
   <h2>${c.views?.length ? `Damage Photos (${c.views.length} views)` : "Damage Photo"}</h2>
   ${photoBlock(c)}
@@ -233,6 +500,10 @@ ${printScript}
     </thead>
     <tbody>${findingsRows(c)}</tbody>
   </table>
+
+  ${costJustificationBlock(c)}
+
+  ${internalDamageTable(c)}
 
   <p class="muted" style="margin-top:28px;border-top:1px solid #eee;padding-top:10px;">
     Generated by AutoReg AI — AI-assisted assessment. Cost figures computed from the COST_DB reference table.

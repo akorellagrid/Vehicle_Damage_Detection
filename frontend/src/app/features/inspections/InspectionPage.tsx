@@ -240,9 +240,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           inferenceS: report.total_inference_s,
           jobId: capturedJobId,
           internalInferences: report.internal_damage_inferences ?? [],
-          internalExpectedMin: 0,
-          internalExpectedMax: 0,
-          teardownRequired: false,
+          internalExpectedMin: (report.internal_damage_inferences ?? []).reduce((s, inf) => s + (inf.expected_min ?? 0), 0),
+          internalExpectedMax: (report.internal_damage_inferences ?? []).reduce((s, inf) => s + (inf.expected_max ?? 0), 0),
+          teardownRequired: (report.warnings ?? []).some((w) => w.includes("TEARDOWN_REQUIRED") || w.includes("teardown")),
           warnings: report.warnings ?? [],
           views,
           viewsProcessed: report.views_processed,
@@ -690,17 +690,55 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   const ban = esc
                     ? { bg: "#fffbeb", border: "var(--accent)", fg: "#854d0e" }
                     : { bg: "#d1fae5", border: "#10b981", fg: "#065f46" };
+
+                  // Extract escalation reasons from warnings (lines prefixed "ESCALATED:")
+                  const escReasons = warnings
+                    .filter((w) => w.startsWith("ESCALATED:"))
+                    .map((w) => w.replace(/^ESCALATED:\s*/, ""));
+
+                  // Human-readable labels for common reason patterns
+                  const friendlyReason = (r: string) => {
+                    if (r.includes("no damage") || r.includes("no items"))
+                      return "No damage detected in either AI pass";
+                    if (r.includes("exceeds threshold"))
+                      return r.replace(/total_max\s+/, "Repair cost ");
+                    if (r.includes("structural impact zone"))
+                      return "Structural impact zone detected — collision damage suspected";
+                    if (r.includes("severity contradiction"))
+                      return "Conflicting severity readings across views";
+                    if (r.includes("teardown"))
+                      return "Physical teardown required to confirm internal damage";
+                    if (r.includes("individually escalated"))
+                      return r.replace(/view '(\w+)' was individually escalated.*/, "View $1 failed quality check");
+                    return r;
+                  };
+
                   return (
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 16px", background: ban.bg, borderRadius: "10px", marginBottom: "20px", border: `1px solid ${ban.border}` }}>
-                      {esc ? <AlertTriangle size={18} color="#d97706" /> : <CheckCircle size={18} color="#10b981" />}
-                      <div>
-                        <div style={{ fontSize: "13px", fontWeight: 600, color: ban.fg }}>
-                          {esc ? "Analysis complete — flagged for human review" : "Analysis complete — auto-approved"}
-                        </div>
-                        <div style={{ fontSize: "11px", color: ban.fg }}>
-                          {viewMode === "multi"
-                            ? `${multiResults.length} unique damage item${multiResults.length === 1 ? "" : "s"} across ${multiReport?.views_processed.length ?? 0} views`
-                            : `${detections.length} damage ${detections.length === 1 ? "region" : "regions"} detected`}
+                    <div style={{ padding: "12px 16px", background: ban.bg, borderRadius: "10px", marginBottom: "20px", border: `1px solid ${ban.border}` }}>
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
+                        {esc ? <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: "1px" }} /> : <CheckCircle size={18} color="#10b981" style={{ flexShrink: 0, marginTop: "1px" }} />}
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: "13px", fontWeight: 600, color: ban.fg }}>
+                            {esc ? "Analysis complete — flagged for human review" : "Analysis complete — auto-approved"}
+                          </div>
+                          <div style={{ fontSize: "11px", color: ban.fg, marginTop: "2px" }}>
+                            {viewMode === "multi"
+                              ? `${multiResults.length} unique damage item${multiResults.length === 1 ? "" : "s"} across ${multiReport?.views_processed.length ?? 0} views`
+                              : `${detections.length} damage ${detections.length === 1 ? "region" : "regions"} detected`}
+                          </div>
+                          {esc && escReasons.length > 0 && (
+                            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
+                              <div style={{ fontSize: "10px", fontWeight: 700, color: "#92400e", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                                Why it was escalated
+                              </div>
+                              {escReasons.map((r, i) => (
+                                <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
+                                  <span style={{ fontSize: "11px", color: "#92400e", flexShrink: 0 }}>•</span>
+                                  <span style={{ fontSize: "11px", color: "#92400e" }}>{friendlyReason(r)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -791,13 +829,94 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                   {" "}The claim was {approval === "ESCALATE_TO_HUMAN" ? "flagged for human review" : "auto-approved"} by the assessment pipeline.
                 </p>
 
+                {/* ── Detailed damage narrative — exterior findings, the internal
+                       cascade they imply, and the repair/replace reasoning. ── */}
+                {(() => {
+                  const verb = (d?: string) =>
+                    d === "replace" ? "requires replacement" : d === "repair" ? "can be repaired" : "needs assessment";
+
+                  // Exterior findings, worst severity first.
+                  const sevRank: Record<string, number> = { Severe: 3, Moderate: 2, Minor: 1 };
+                  const exterior = [...activeResults].sort(
+                    (a, b) => (sevRank[b.severity] ?? 0) - (sevRank[a.severity] ?? 0),
+                  );
+
+                  if (exterior.length === 0 && internalInferences.length === 0) return null;
+
+                  return (
+                    <div style={{ marginTop: "14px", display: "flex", flexDirection: "column", gap: "12px" }}>
+                      {/* Exterior damage explanation */}
+                      {exterior.length > 0 && (
+                        <div>
+                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>
+                            Exterior Damage
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "5px" }}>
+                            {exterior.map((r, i) => (
+                              <li key={i} style={{ fontSize: "12px", color: "#444440", lineHeight: 1.6 }}>
+                                The <strong>{r.area}</strong> shows {r.severity.toLowerCase()} {r.damage.toLowerCase().replace(new RegExp(`^${r.severity.toLowerCase()}\\s+`), "")}
+                                {" "}and <strong>{verb(r.decision)}</strong> (est. {formatCostRange(r.costMin, r.costMax)}).
+                                {r.decisionReason ? ` ${r.decisionReason}` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Internal cascade explanation — the "why" of hidden damage */}
+                      {internalInferences.length > 0 && (
+                        <div>
+                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>
+                            Likely Internal Damage & Why
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                            {internalInferences.map((inf, i) => {
+                              const comps = inf.costed_components ?? [];
+                              const compNames = (comps.length > 0
+                                ? comps.map((c) => prettifyLabel(c.component))
+                                : (inf.likely_internal ?? []).map(prettifyLabel));
+                              const replaceComps = comps.filter((c) => c.decision === "replace").map((c) => prettifyLabel(c.component));
+                              return (
+                                <li key={i} style={{ fontSize: "12px", color: "#444440", lineHeight: 1.6 }}>
+                                  Because the <strong>{prettifyLabel(inf.exterior_part)}</strong> sustained {inf.exterior_severity} impact
+                                  {" "}(impact score {Math.round(inf.impact_score * 100)}%), the force likely carried through to hidden components behind it:
+                                  {" "}<strong>{compNames.join(", ")}</strong>.
+                                  {replaceComps.length > 0 && (
+                                    <> {replaceComps.length === 1 ? "This part" : "These parts"} ({replaceComps.join(", ")}) would most likely need <strong>replacement</strong>.</>
+                                  )}
+                                  {(inf.expected_max ?? 0) > 0 && (
+                                    <> Risk-adjusted internal cost: {formatCostRange(inf.expected_min, inf.expected_max)}.</>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          <p style={{ fontSize: "10px", color: "#888882", marginTop: "8px", lineHeight: 1.5 }}>
+                            Internal damage cannot be confirmed from photos (it is a 3D force-propagation problem) — these are
+                            probability-weighted estimates, not asserted costs.{" "}
+                            {teardownRequired && <strong style={{ color: "#a33" }}>A physical teardown is required to confirm structural components.</strong>}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "12px" }}>
-                  <div style={{ padding: "5px 10px", background: "#fafafa", borderRadius: "6px", border: "1px solid rgba(0,0,0,0.06)" }}>
+                  <div style={{ padding: "5px 10px", background: approval === "ESCALATE_TO_HUMAN" ? "#fffbeb" : "#fafafa", borderRadius: "6px", border: `1px solid ${approval === "ESCALATE_TO_HUMAN" ? "var(--accent)" : "rgba(0,0,0,0.06)"}` }}>
                     <span style={{ fontSize: "10px", color: "#888882" }}>Decision: </span>
                     <span style={{ fontSize: "10px", fontWeight: 700, color: approval === "ESCALATE_TO_HUMAN" ? "#854d0e" : "#065f46" }}>
                       {approval === "ESCALATE_TO_HUMAN" ? "Escalated to human review" : approval === "AUTO_APPROVED" ? "Auto-approved" : approval || "Unknown"}
                     </span>
                   </div>
+                  {approval === "ESCALATE_TO_HUMAN" && warnings.filter((w) => w.startsWith("ESCALATED:")).length > 0 && (
+                    <div style={{ width: "100%", marginTop: "4px", padding: "8px 10px", background: "#fffbeb", borderRadius: "6px", border: "1px solid var(--accent)" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#92400e", marginBottom: "4px" }}>Escalation reason</div>
+                      {warnings.filter((w) => w.startsWith("ESCALATED:")).map((w, i) => (
+                        <div key={i} style={{ fontSize: "10px", color: "#92400e" }}>• {w.replace(/^ESCALATED:\s*/, "")}</div>
+                      ))}
+                    </div>
+                  )}
                   {(() => {
                     const scored = activeResults.filter((r) => r.confidence > 0);
                     if (!scored.length) return null;

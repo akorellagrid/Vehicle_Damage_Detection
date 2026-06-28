@@ -268,14 +268,30 @@ ANTI-HALLUCINATION RULES:
   • Be conservative on severity. When unsure, prefer the lower severity.
   • If the vehicle has no visible damage, Terminate with an empty damage_items list.
 
-Valid damage_type:
-  dent | scratch | crack | glass_shatter | lamp_broken |
-  tire_flat | mirror_broken | paint_damage | scuff |
-  bent | crumpled | missing_part | detached_part |
-  wheel_damage | structural_damage
+Valid damage_type — pick the SINGLE best match using these definitions:
+  dent              → smooth concave depression in metal; paint mostly intact, panel not torn.
+  crumpled          → metal folded/collapsed/accordioned by a heavy hit (panel shape destroyed).
+                      Use this over "dent" when the panel is caved-in or wrinkled, not just dimpled.
+  bent              → panel or part pushed out of its proper plane/angle but not folded (e.g. a
+                      bent bumper edge, bent door). Between a dent and crumpled.
+  scratch           → thin line cut into the paint/clearcoat; you can see a distinct scrape line.
+  scuff             → dull rubbed/marred area from light contact; no clear line, no metal showing.
+  paint_damage      → discoloured, chipped, peeling, oxidised or transferred paint; substrate not deformed.
+  crack             → a split/fracture line in a RIGID surface (glass or plastic bumper), not metal.
+  glass_shatter     → glass broken, spider-webbed, or shattered (windshield, window, lamp lens).
+  lamp_broken       → headlight/taillight/fog-lamp housing or lens broken or smashed.
+  mirror_broken     → side-mirror glass or housing broken/hanging.
+  tire_flat         → tyre deflated, shredded, or sidewall blown.
+  wheel_damage      → rim/alloy bent, cracked, gouged, or buckled (the metal wheel, not the tyre).
+  missing_part      → a component is entirely GONE (empty mounting point).
+  detached_part     → a component is hanging off / partly torn away but still attached.
+  structural_damage → frame/chassis/structural member deformation, or damage so severe the
+                      vehicle's structure is compromised (use sparingly, only when clearly structural).
 
 ⚠️ Important:
   Use "crack" NOT "cracked" — exact spelling only, no variations.
+  One damage = one class. If two could fit, pick the MORE SEVERE/specific one
+  (crumpled > bent > dent; glass_shatter > crack; structural_damage only if truly structural).
 
 Valid part:
   front_bumper | rear_bumper | hood | grill |
@@ -373,8 +389,12 @@ Focus especially on front areas; ensure you correctly distinguish between dents,
 # constants above are GEPA's experiment targets — when GEPA finds a validated better
 # guidance, swap it in here after A/B confirming it does not regress.
 DAMAGE_DETECTION_PROMPT = """\
-Inspect this vehicle image carefully.
-Identify ALL visible damage regions — be thorough, do not miss any.
+You are inspecting a damaged vehicle. Your job is to find and report ALL damage on the car.
+
+IMPORTANT: This vehicle has been submitted for a damage claim — assume damage IS present.
+Look carefully at every panel, bumper, door, fender, hood, roof, glass, lamps, and tyres.
+Report everything you see, even if subtle. Do NOT return an empty detections list unless the
+car is genuinely completely undamaged (this is rare for claim submissions).
 
 Respond with ONLY this JSON (no markdown, no preamble):
 {
@@ -391,27 +411,39 @@ Respond with ONLY this JSON (no markdown, no preamble):
 }
 
 Field rules:
-  class      → one of:
-               dent | scratch | crack | glass_shatter | lamp_broken | tire_flat
+  class      → one of: """ + " | ".join(sorted(VALID_DAMAGE_CLASSES)) + """
+    Definitions (pick the SINGLE best match):
+      dent=smooth concave dimple, paint intact · crumpled=metal folded/caved-in/accordioned
+      bent=pushed out of plane but not folded · scratch=thin cut line in paint
+      scuff=dull rubbed mark, no line · paint_damage=chipped/peeling/discoloured paint
+      crack=split in glass or plastic bumper (NOT metal) · glass_shatter=broken/spider-webbed glass
+      lamp_broken=lamp lens/housing broken · mirror_broken=mirror glass/housing broken
+      tire_flat=tyre deflated/shredded · wheel_damage=rim/alloy bent or gouged
+      missing_part=component gone · detached_part=component hanging off
+      structural_damage=frame/structure deformed (use sparingly)
+    If two fit, choose the more severe/specific (crumpled>bent>dent; glass_shatter>crack).
   confidence → your visual certainty 0.0–1.0
   bbox_pct   → [x1, y1, x2, y2] as image PERCENTAGE coordinates 0–100, where
                x1,y1 = TOP-LEFT corner and x2,y2 = BOTTOM-RIGHT corner.
   part       → one of:
-               front_bumper | rear_bumper | hood | windshield | rear_windshield |
-               front_left_door | front_right_door | rear_left_door | rear_right_door |
-               left_fender | right_fender | trunk_lid | roof_panel |
-               headlight | taillight | tire | side_mirror
+               """ + " | ".join(sorted(VALID_PARTS)) + """
   severity   → minor (surface only) | moderate (panel deformation, repair needed) |
                severe (structural damage, replacement needed)
   description → one-sentence visual description of what you see
 
 CLASS↔PART must be a valid pair (a mismatch is silently mispriced):
-  glass_shatter → windshield | rear_windshield | headlight | taillight | any door | side_mirror
-  crack         → windshield | rear_windshield | front_bumper | rear_bumper
-  lamp_broken   → headlight | taillight
-  tire_flat     → tire
-  dent / scratch → body panels only (bumpers, hood, doors, fenders, roof_panel,
-                   trunk_lid, side_mirror) — NEVER on glass, lamps, or tire.
+  glass_shatter            → windshield | rear_windshield | any window | headlight | taillight | side_mirror
+  crack                    → windshield | rear_windshield | front_bumper | rear_bumper
+  lamp_broken              → headlight | taillight | fog_lamp
+  mirror_broken            → side_mirror
+  tire_flat                → tire
+  wheel_damage             → wheel
+  dent | scratch | paint_damage | scuff | crumpled | bent | structural_damage
+                           → body panels only (bumpers, hood, doors, fenders,
+                             roof_panel, trunk_lid, tailgate, quarter_panel,
+                             rocker_panel, grill, radiator_support) — NEVER on
+                             glass, lamps, or tire.
+  missing_part | detached_part → any part that is gone or hanging off.
 
 BOUNDING-BOX ACCURACY — this matters a lot:
   • The box must TIGHTLY hug ONLY the damaged area — like shrink-wrap. Do NOT draw a
@@ -420,9 +452,7 @@ BOUNDING-BOX ACCURACY — this matters a lot:
     near-identical boxes in one spot.
   • The box must be ON THE CAR, over the damage. Never put it on the road, sky,
     background, or empty space beside the car.
-  • Sanity-check: x1 < x2 and y1 < y2, and the centre of the box sits on the damage.
-
-If no damage is visible: {"detections": []}"""
+  • Sanity-check: x1 < x2 and y1 < y2, and the centre of the box sits on the damage."""
 
 _PART_DETECTION_PROMPT = """\
 Inspect this vehicle image. Locate: "{part_query}"
@@ -902,10 +932,16 @@ class PiAgent:
 
             # Inner retry loop: JSON parse / policy violation recovery
             vlm_elapsed_s = 0.0
+            # Per-turn token budget. A Terminate with many damage_items can exceed
+            # max_tok_tool and get truncated mid-array → unparseable JSON. When we
+            # detect that (raw contains "Terminate" but won't parse), we retry the
+            # SAME turn at max_tok_final so the full final answer fits, instead of
+            # burning iterations and falling back to run_damage_detection.
+            turn_budget = self.max_tok_tool
             for attempt in range(self.max_retry + 1):
                 try:
                     t_vlm = time.time()
-                    raw = self._call_model(messages, max_tokens=self.max_tok_tool)
+                    raw = self._call_model(messages, max_tokens=turn_budget)
                     vlm_elapsed_s = round(time.time() - t_vlm, 3)
                 except Exception as e:
                     warnings.append(f"Ollama call error iter={iteration} attempt={attempt}: {e}")
@@ -916,6 +952,25 @@ class PiAgent:
                 turn, parse_err = _parse_codeact_turn(raw)
 
                 if parse_err:
+                    # Truncated-Terminate recovery: the model was emitting its final
+                    # answer but ran out of tokens. Retry with the larger final budget.
+                    looks_like_terminate = raw is not None and '"Terminate"' in raw
+                    if looks_like_terminate and turn_budget < self.max_tok_final:
+                        turn_budget = self.max_tok_final
+                        warnings.append(
+                            "Terminate JSON truncated at token cap — retrying turn "
+                            f"with larger budget ({self.max_tok_final} tokens)."
+                        )
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                "Your Terminate JSON was cut off. Keep 'thought' to ONE short "
+                                "sentence and output the COMPLETE JSON object with the full "
+                                "damage_items list — nothing else."
+                            ),
+                        })
+                        turn = None
+                        continue
                     if attempt < self.max_retry:
                         messages.append({
                             "role": "user",

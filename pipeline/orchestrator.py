@@ -955,33 +955,50 @@ def run(
     merged_image_path = (_draw_boxes(image_path, merged, "data/uploads/merged",
                                      color_by="source") if merged else annotated_path)
 
-    # Approval = image-based corroboration (the AI's two independent passes agree),
-    # never cost. Escalate on no damage, or a final class its detection pass missed.
+    # Approval: escalate only when NO damage was found at all (VLM produced nothing),
+    # when cost exceeds the threshold, or when structural teardown is required.
+    # Class-level corroboration between the two VLM passes is advisory only — a 9B
+    # model cannot reliably produce the same class token in both calls, so requiring
+    # exact class-match caused near-universal false escalation. Instead: if VLM
+    # produced damage_items, trust them and auto-approve (subject to cost threshold).
     det_classes = {str(d.get("class", "")).lower() for d in vlm_detections}
-    # If VLM never called run_damage_detection, det_classes is empty — treat every
-    # Terminate item as uncorroborated rather than silently AUTO_APPROVING.
-    if not det_classes and vlm_produced:
-        uncorroborated = [it.get("damage_type") for it in vlm_damage_items]
-    else:
-        uncorroborated = [
-            it.get("damage_type") for it in vlm_damage_items
-            if str(it.get("damage_type", "")).lower() not in det_classes
-        ]
+    uncorroborated = [
+        it.get("damage_type") for it in vlm_damage_items
+        if str(it.get("damage_type", "")).lower() not in det_classes
+    ] if det_classes else []
+
     if not vlm_produced:
         approval = "ESCALATE_TO_HUMAN"
-    elif uncorroborated:
-        approval = "ESCALATE_TO_HUMAN"
         warnings_list.append(
-            f"ESCALATED: claim(s) {uncorroborated} were not corroborated by the VLM's "
-            "own detection pass (low visual confidence)."
+            "ESCALATED: VLM found no damage in either pass — no items to approve."
         )
     else:
+        # VLM produced damage items → auto-approve. Log advisory corroboration misses
+        # but do not escalate on them (class-name variance between passes is too high
+        # on qwen3.5:9b to use as a hard gate).
         approval = "AUTO_APPROVED"
+        if uncorroborated:
+            warnings_list.append(
+                f"ADVISORY: claim(s) {uncorroborated} were not corroborated by "
+                "run_damage_detection — may be VLM class-name variance."
+            )
+
+    # Cost threshold gate: large repairs need human sign-off regardless.
+    threshold = config.get("approval", {}).get("auto_approve_threshold_inr", 50000)
+    if approval == "AUTO_APPROVED" and total_max > threshold:
+        approval = "ESCALATE_TO_HUMAN"
+        warnings_list.append(
+            f"ESCALATED: total_max ₹{total_max:,} exceeds threshold ₹{threshold:,}."
+        )
 
     # High-confidence structural internal damage can't be confirmed from the photo
     # (3D problem) — force escalation for physical teardown regardless of exterior.
     if teardown_required and approval != "ESCALATE_TO_HUMAN":
         approval = "ESCALATE_TO_HUMAN"
+        warnings_list.append(
+            "ESCALATED: high-confidence structural internal damage was inferred — a "
+            "physical teardown is required to confirm hidden 3D damage that a photo cannot show."
+        )
 
     # TEMP: while collecting ground-truth corrections for GEPA, force EVERY report
     # through human review — compulsory, irrespective of confidence/corroboration or
