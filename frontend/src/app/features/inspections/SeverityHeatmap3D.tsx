@@ -129,9 +129,10 @@ interface CarBodyProps {
   detections: DetectionWithBBox[];
   hovered: string | null;
   onHoverPart: (part: string | null) => void;
+  dragging: React.MutableRefObject<boolean>;
 }
 
-function CarBody({ detections, hovered, onHoverPart }: CarBodyProps) {
+function CarBody({ detections, hovered, onHoverPart, dragging }: CarBodyProps) {
   const { scene } = useGLTF("/models/car.glb");
   const meshes = useCarMeshes(scene);
   const lastZoneRef = useRef<string | null>(null);
@@ -161,6 +162,7 @@ function CarBody({ detections, hovered, onHoverPart }: CarBodyProps) {
   function handlePointerMove(classify: (p: THREE.Vector3) => string | null) {
     return (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
+      if (dragging.current) return;   // don't re-render the scene mid-orbit (prevents shake)
       const zone = classify(e.point);
       if (zone !== lastZoneRef.current) {
         lastZoneRef.current = zone;
@@ -214,11 +216,12 @@ interface SeverityHeatmap3DProps {
 
 export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const dragging = useRef(false);
   const dets = useMemo(() => detections, [detections]);
 
   return (
-    <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <div style={{ flex: "1 1 620px", minWidth: "500px", maxWidth: "860px" }}>
+    <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", flexWrap: "wrap", fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <div style={{ flex: "1 1 420px", minWidth: "320px", maxWidth: "860px" }}>
 
         {/* Severity legend pills */}
         <div style={{ display: "flex", gap: "5px", marginBottom: "12px", flexWrap: "wrap" }}>
@@ -243,18 +246,23 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
             <ambientLight intensity={0.9} />
             <directionalLight position={[5, 6, 4]} intensity={1.2} castShadow />
             <directionalLight position={[-5, 3, -4]} intensity={0.4} />
-            <CarBody detections={dets} hovered={hovered} onHoverPart={setHovered} />
-            <ContactShadows position={[0, 0.01, 0]} opacity={0.35} scale={6} blur={2} far={2} />
+            <CarBody detections={dets} hovered={hovered} onHoverPart={setHovered} dragging={dragging} />
+            <ContactShadows position={[0, 0.01, 0]} opacity={0.35} scale={6} blur={2} far={2} frames={1} />
             <OrbitControls
+              makeDefault
+              enableDamping
+              dampingFactor={0.08}
               enablePan={false}
               minDistance={3}
               maxDistance={8}
               maxPolarAngle={Math.PI / 2.05}
+              onStart={() => { dragging.current = true; setHovered(null); }}
+              onEnd={() => { dragging.current = false; }}
             />
           </Canvas>
         </div>
 
-        <p style={{ fontSize: "10px", color: "#888882", marginTop: "8px" }}>
+        <p style={{ fontSize: "10px", color: "#685D54", marginTop: "8px" }}>
           Drag to rotate, scroll to zoom — hover a colored panel to inspect that damage.
         </p>
       </div>

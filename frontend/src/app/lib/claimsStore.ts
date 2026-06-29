@@ -185,10 +185,35 @@ export function newClaimId(): string {
 
 // ── Notifications (derived from claims) ───────────────────────────────────────
 
-/** Number of claims created since the user last opened notifications. */
+const DISMISSED_KEY = "vda_notifs_dismissed";
+
+/** Ids the user has dismissed from the notifications list (device-local). */
+export function getDismissedNotifications(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]")); }
+  catch { return new Set(); }
+}
+function setDismissed(ids: Set<string>): void {
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify([...ids]));
+  emit();
+}
+/** Dismiss a single notification. */
+export function dismissNotification(id: string): void {
+  const d = getDismissedNotifications();
+  d.add(id);
+  setDismissed(d);
+}
+/** Dismiss every given notification id (Clear all). */
+export function dismissAllNotifications(ids: string[]): void {
+  const d = getDismissedNotifications();
+  ids.forEach((id) => d.add(id));
+  setDismissed(d);
+}
+
+/** Number of claims created since the user last opened notifications (excludes dismissed). */
 export function getUnseenCount(): number {
   const seen = localStorage.getItem(SEEN_KEY) || "";
-  return cache.filter((c) => c.createdAt > seen).length;
+  const dismissed = getDismissedNotifications();
+  return cache.filter((c) => c.createdAt > seen && !dismissed.has(c.id)).length;
 }
 
 /** Mark all current claims as seen (clears the badge). */

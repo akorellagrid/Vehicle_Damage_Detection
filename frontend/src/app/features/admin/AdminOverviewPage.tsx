@@ -1,14 +1,10 @@
 import { useEffect, useState } from "react";
 import {
-  AlertTriangle, CheckCircle, ClipboardList,
-  RefreshCw, Users, FileText,
+  AlertTriangle, CheckCircle, ClipboardList, RefreshCw, XCircle,
+  Activity, Clock, ArrowRight, Cpu, ArrowUpRight, ArrowDownRight, ShieldAlert,
 } from "lucide-react";
-import {
-  ResponsiveContainer, PieChart, Pie, Cell, Tooltip as RTooltip,
-  BarChart, Bar, XAxis, YAxis,
-} from "recharts";
 import { AdminSidebar } from "./AdminSidebar";
-import { getAdminStats, AdminStats } from "./adminApi";
+import { getAdminStats, AdminStats, listFraudFlags, FraudFlag } from "./adminApi";
 
 interface Props {
   adminName: string;
@@ -17,372 +13,330 @@ interface Props {
   onSelectJob: (jobId: string) => void;
 }
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// ── palette ───────────────────────────────────────────────────────────────────
+const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#E5DED2", SOFT = "#EFE8DC";
+const GREEN = "#16a34a", AMBER = "#ea8a16", RED = "#dc2626", BLUE = "#2563eb";
 
-function fmt(n: number): string {
-  return "₹" + n.toLocaleString("en-IN");
-}
-
+const fmt = (n: number) => "₹" + n.toLocaleString("en-IN");
 function fmtRelative(iso: string | null): string {
   if (!iso) return "—";
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
 }
+const prettyStatus = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+const card: React.CSSProperties = { background: "#fff", borderRadius: "16px", border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(35,35,35,0.03)" };
 
 // ── KPI card ──────────────────────────────────────────────────────────────────
-
-interface KpiProps {
-  label: string;
-  value: string | number;
-  sub: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  onClick?: () => void;
-}
-
-function KpiCard({ label, value, sub, icon, iconBg, onClick }: KpiProps) {
+function KpiCard({ label, value, sub, icon, accent, tint, onClick }: {
+  label: string; value: string | number; sub: React.ReactNode; icon: React.ReactNode; accent: string; tint: string; onClick?: () => void;
+}) {
   return (
     <div onClick={onClick}
-      style={{ background: "#fff", borderRadius: "14px", padding: "22px 24px", border: "1px solid rgba(0,0,0,0.06)", boxShadow: "0 1px 3px rgba(0,0,0,0.04)", cursor: onClick ? "pointer" : "default", transition: "box-shadow 0.18s, border-color 0.18s", display: "flex", alignItems: "center", gap: "18px" }}
-      onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)"; e.currentTarget.style.borderColor = "var(--accent)"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.04)"; e.currentTarget.style.borderColor = "rgba(0,0,0,0.06)"; }}>
-      <div style={{ width: "48px", height: "48px", borderRadius: "12px", background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-        {icon}
+      style={{ ...card, padding: "20px 22px", cursor: onClick ? "pointer" : "default", transition: "box-shadow 0.18s, transform 0.18s" }}
+      onMouseEnter={(e) => { if (onClick) { e.currentTarget.style.boxShadow = "0 8px 22px rgba(35,35,35,0.10)"; e.currentTarget.style.transform = "translateY(-2px)"; } }}
+      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 2px rgba(35,35,35,0.03)"; e.currentTarget.style.transform = "none"; }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
+        <span style={{ fontSize: "10px", fontWeight: 700, color: SUB, letterSpacing: "0.09em", textTransform: "uppercase" }}>{label}</span>
+        <span style={{ width: "34px", height: "34px", borderRadius: "10px", background: tint, color: accent, display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</span>
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: "11px", fontWeight: 600, color: "#888882", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "4px" }}>{label}</div>
-        <div style={{ fontSize: "26px", fontWeight: 800, color: "#0a0a0a", lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: "11px", color: "#aaaaaa", marginTop: "3px" }}>{sub}</div>
-      </div>
+      <div style={{ fontSize: "30px", fontWeight: 700, color: accent, letterSpacing: "-0.03em", lineHeight: 1 }}>{value}</div>
+      <div style={{ fontSize: "11.5px", color: SUB, marginTop: "8px" }}>{sub}</div>
     </div>
   );
 }
 
-// ── Status pill ───────────────────────────────────────────────────────────────
-
-function StatusPill({ status }: { status: string }) {
-  const map: Record<string, [string, string]> = {
-    complete:       ["#d1fae5", "#065f46"],
-    processing:     ["#dbeafe", "#1e40af"],
-    pending_review: ["#fef9c3", "#854d0e"],
-    review_expired: ["#fee2e2", "#991b1b"],
-    failed:         ["#fee2e2", "#991b1b"],
-  };
-  const [bg, text] = map[status] ?? ["#f0f0eb", "#666660"];
-  const label = status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  return (
-    <span style={{ padding: "3px 9px", borderRadius: "20px", fontSize: "11px", fontWeight: 600, background: bg, color: text, whiteSpace: "nowrap" }}>
-      {label}
-    </span>
-  );
-}
-
-// ── Horizontal bar ────────────────────────────────────────────────────────────
-
-function HBar({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
-  const pct = total > 0 ? Math.max(2, (value / total) * 100) : 0;
+function HRow({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
+  const pct = total > 0 ? Math.max(3, (value / total) * 100) : 0;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-      <div style={{ width: "130px", fontSize: "12px", color: "#666660", flexShrink: 0 }}>{label}</div>
-      <div style={{ flex: 1, height: "8px", background: "#f0f0eb", borderRadius: "4px", overflow: "hidden" }}>
-        <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: "4px", transition: "width 0.5s ease" }} />
+      <div style={{ width: "110px", fontSize: "12px", color: SUB, flexShrink: 0 }}>{label}</div>
+      <div style={{ flex: 1, height: "7px", background: SOFT, borderRadius: "999px", overflow: "hidden" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: "999px", transition: "width 0.5s ease" }} />
       </div>
-      <div style={{ width: "28px", textAlign: "right", fontSize: "12px", fontWeight: 700, color: "#0a0a0a", flexShrink: 0 }}>{value}</div>
+      <div style={{ width: "26px", textAlign: "right", fontSize: "12px", fontWeight: 700, color: INK, flexShrink: 0 }}>{value}</div>
     </div>
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────────
-
 export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob }: Props) {
-  const [stats,   setStats]   = useState<AdminStats | null>(null);
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [fraud, setFraud] = useState<FraudFlag[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error,   setError]   = useState("");
+  const [error, setError] = useState("");
 
   function load() {
-    setLoading(true);
-    setError("");
-    getAdminStats()
-      .then(setStats)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+    setLoading(true); setError("");
+    getAdminStats().then(setStats).catch((e) => setError(e.message)).finally(() => setLoading(false));
+    listFraudFlags().then((r) => setFraud(r.flags)).catch(() => {});
   }
-
   useEffect(() => { load(); }, []);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const pendingTop = stats ? (stats.jobs.by_status["pending_review"] ?? 0) : 0;
+  const openFraudTop = fraud.filter((f) => f.status === "OPEN").length;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#f5f5f0" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: SOFT }}>
       <AdminSidebar adminName={adminName} activePage="overview" onNavigate={onNavigate} onLogout={onLogout} />
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes apx { from { opacity:0; transform: translateY(10px);} to {opacity:1; transform:none;} } .apx { animation: apx 0.5s cubic-bezier(0.16,1,0.3,1) both; }`}</style>
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-
-        {/* ── Top bar ── */}
-        <div style={{ height: "60px", background: "#fff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", padding: "0 28px", gap: "14px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-          <div style={{ flex: 1 }}>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a" }}>Overview</span>
-            <span style={{ marginLeft: "10px", fontSize: "12px", color: "#aaaaaa" }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
-          </div>
-          {loading && <RefreshCw size={13} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa", flexShrink: 0 }} />}
+        {/* Top bar */}
+        <div style={{ height: "60px", background: "#fff", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", padding: "0 28px", gap: "14px", flexShrink: 0 }}>
+          <span style={{ fontSize: "15px", fontWeight: 700, color: INK }}>Operations</span>
+          <span style={{ fontSize: "12px", color: FAINT }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+          <div style={{ flex: 1 }} />
+          {/* Useful quick-actions: jump straight to what needs attention */}
+          {openFraudTop > 0 && (
+            <button onClick={() => onNavigate("notifications")} title="Open fraud flags"
+              style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#fdecec", border: "1px solid #f5b5b5", borderRadius: "999px", padding: "7px 14px", fontSize: "12px", fontWeight: 700, color: "#b91c1c", cursor: "pointer" }}>
+              <ShieldAlert size={13} /> {openFraudTop} fraud
+            </button>
+          )}
+          <button onClick={() => onNavigate("jobs")} title="Go to the review queue"
+            style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: pendingTop ? "#fdf3e3" : SOFT, border: `1px solid ${pendingTop ? "#f3d9a4" : LINE}`, borderRadius: "999px", padding: "7px 16px", fontSize: "12px", fontWeight: 700, color: pendingTop ? "#b45309" : INK, cursor: "pointer" }}>
+            <Clock size={13} /> {pendingTop} awaiting review <ArrowRight size={13} />
+          </button>
         </div>
 
-        {/* ── Scrollable body ── */}
         <div style={{ flex: 1, overflowY: "auto", padding: "28px" }}>
-
-          {/* Greeting */}
-          <div style={{ marginBottom: "28px" }}>
-            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0a0a0a" }}>{greeting}, {adminName.split(" ")[0]} 👋</div>
-            <div style={{ fontSize: "13px", color: "#888882", marginTop: "4px" }}>Here's what's happening across your pipeline today.</div>
+          {/* Greeting + system status */}
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "28px" }}>
+            <div>
+              <div style={{ fontSize: "24px", fontWeight: 700, color: INK, letterSpacing: "-0.02em" }}>{greeting}, {adminName.split(" ")[0]}.</div>
+              <div style={{ fontSize: "13px", color: SUB, marginTop: "5px" }}>What needs your attention across the assessment pipeline.</div>
+            </div>
+            {stats && (() => {
+              const total = stats.jobs.total, failed = stats.jobs.by_status["failed"] ?? 0, processing = stats.jobs.by_status["processing"] ?? 0;
+              const failRate = total ? (failed / total) * 100 : 0;
+              const h = total === 0 ? { label: "Idle", c: FAINT } : failRate >= 25 ? { label: "Degraded", c: RED } : processing > 0 ? { label: "Processing", c: BLUE } : { label: "Operational", c: GREEN };
+              return (
+                <div style={{ display: "inline-flex", alignItems: "center", gap: "9px", background: "#fff", border: `1px solid ${LINE}`, borderRadius: "999px", padding: "8px 16px" }}>
+                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: h.c, boxShadow: `0 0 0 3px ${h.c}22` }} />
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: INK }}>Pipeline {h.label}</span>
+                </div>
+              );
+            })()}
           </div>
 
           {error && (
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "10px", padding: "12px 16px", marginBottom: "24px", color: "#991b1b", fontSize: "13px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#fdecec", border: "1px solid #f5b5b5", borderRadius: "12px", padding: "12px 16px", marginBottom: "24px", color: "#b91c1c", fontSize: "13px" }}>
               <AlertTriangle size={16} /> {error}
             </div>
           )}
-
           {loading && !stats && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "160px", color: "#aaaaaa", gap: "10px", fontSize: "14px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "200px", color: FAINT, gap: "10px", fontSize: "14px" }}>
               <RefreshCw size={18} style={{ animation: "spin 1s linear infinite" }} /> Loading…
             </div>
           )}
 
-          {stats && (
-            <>
-              {/* ── KPI row ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "24px" }}>
-                <KpiCard
-                  label="Registered Users"
-                  value={stats.users.total}
-                  sub={`${stats.users.active} submitted a claim`}
-                  icon={<Users size={22} color="#0a0a0a" />}
-                  iconBg="var(--accent)"
-                  onClick={() => onNavigate("users")}
-                />
-                <KpiCard
-                  label="Total Claims"
-                  value={stats.claims?.total ?? "—"}
-                  sub="All time across all users"
-                  icon={<FileText size={22} color="#0a0a0a" />}
-                  iconBg="var(--accent)"
-                />
-                <KpiCard
-                  label="Assessment Jobs"
-                  value={stats.jobs.complete}
-                  sub={`${stats.jobs.total} total · ${stats.jobs.by_status["processing"] ?? 0} in progress`}
-                  icon={<ClipboardList size={22} color="#0a0a0a" />}
-                  iconBg="var(--accent)"
-                  onClick={() => onNavigate("jobs")}
-                />
-                <KpiCard
-                  label="Auto-Approval Rate"
-                  value={`${stats.approvals.rate_pct}%`}
-                  sub={`${stats.approvals.auto_approved} approved · ${stats.approvals.escalated} escalated`}
-                  icon={<CheckCircle size={22} color="#0a0a0a" />}
-                  iconBg="var(--accent)"
-                />
-              </div>
-
-              {/* ── Second row: job status breakdown + cost ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "24px" }}>
-
-                {/* Job status */}
-                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-                    <ClipboardList size={15} color="#0a0a0a" /> Job Status
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                    <HBar label="Complete"       value={stats.jobs.by_status["complete"]       ?? 0} total={stats.jobs.total} color="#f5c518" />
-                    <HBar label="Processing"     value={stats.jobs.by_status["processing"]     ?? 0} total={stats.jobs.total} color="#0a0a0a" />
-                    <HBar label="Pending Review" value={stats.jobs.by_status["pending_review"] ?? 0} total={stats.jobs.total} color="#888882" />
-                    <HBar label="Failed"         value={stats.jobs.by_status["failed"]         ?? 0} total={stats.jobs.total} color="#ef4444" />
-                  </div>
-                  <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "11px", color: "#aaaaaa" }}>
-                    {stats.jobs.total} total jobs
-                  </div>
+          {stats && (() => {
+            const pending = stats.jobs.by_status["pending_review"] ?? 0;
+            const failed = stats.jobs.by_status["failed"] ?? 0;
+            const processing = stats.jobs.by_status["processing"] ?? 0;
+            const wkDelta = stats.jobs.this_week - stats.jobs.last_week;
+            const failRate = stats.jobs.total ? Math.round((failed / stats.jobs.total) * 100) : 0;
+            const lastJob = stats.recent_jobs[0]?.created_at ?? null;
+            const queue = stats.recent_jobs.filter((j) => j.approval_decision === "ESCALATE_TO_HUMAN" || j.status === "pending_review" || j.status === "review_expired");
+            // last-7-days volume from recent jobs
+            const days = new Array(7).fill(0);
+            const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+            stats.recent_jobs.forEach((j) => {
+              if (!j.created_at) return;
+              const jd = new Date(j.created_at); jd.setHours(0, 0, 0, 0);
+              const idx = Math.round((startToday.getTime() - jd.getTime()) / 86400000);
+              if (idx >= 0 && idx < 7) days[6 - idx] += 1;
+            });
+            const dayMax = Math.max(1, ...days);
+            const dayLabels = ["6d", "5d", "4d", "3d", "2d", "1d", "Today"];
+            const corr = stats.corrections;
+            const corrTypes = Object.entries(corr.type_breakdown ?? {});
+            const openFraud = fraud.filter((f) => f.status === "OPEN");
+            const fraudPretty = (t: string) => t === "PLATE_MISMATCH" ? "Plate mismatch" : t === "RC_MISMATCH" ? "RC mismatch" : prettyStatus(t);
+            return (
+              <>
+                {/* KPI row */}
+                <div className="apx" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", marginBottom: "16px" }}>
+                  <KpiCard label="Awaiting review" value={pending} accent={pending ? AMBER : INK} tint={pending ? "#fdf3e3" : SOFT}
+                    icon={<Clock size={17} />} sub={pending ? "Claims need a human decision" : "Queue is clear"} onClick={() => onNavigate("jobs")} />
+                  <KpiCard label="Failed jobs" value={failed} accent={failed ? RED : INK} tint={failed ? "#fdecec" : SOFT}
+                    icon={<XCircle size={17} />} sub={`${failRate}% pipeline failure rate`} onClick={() => onNavigate("jobs")} />
+                  <KpiCard label="Assessments this week" value={stats.jobs.this_week} accent={INK} tint={SOFT}
+                    icon={<Activity size={17} />} sub={
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: wkDelta >= 0 ? GREEN : RED, fontWeight: 600 }}>
+                        {wkDelta >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{Math.abs(wkDelta)} vs last week
+                      </span>} />
+                  <KpiCard label="Auto-approval rate" value={`${stats.approvals.rate_pct}%`} accent={INK} tint="#eef7f0"
+                    icon={<CheckCircle size={17} />} sub={`${stats.approvals.auto_approved} approved · ${stats.approvals.escalated} escalated`} />
+                  <KpiCard label="Open fraud flags" value={openFraud.length} accent={openFraud.length ? RED : INK} tint={openFraud.length ? "#fdecec" : SOFT}
+                    icon={<ShieldAlert size={17} />} sub={openFraud.length ? "RC / plate mismatches to review" : "No active fraud signals"} />
                 </div>
 
-                {/* Cost summary */}
-                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "18px" }}>₹ Cost Overview</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    {[
-                      { label: "Avg per job (min)",    value: fmt(stats.costs.avg_min) },
-                      { label: "Avg per job (max)",    value: fmt(stats.costs.avg_max) },
-                      { label: "Total exposure (min)", value: fmt(stats.costs.total_min) },
-                      { label: "Total exposure (max)", value: fmt(stats.costs.total_max) },
-                    ].map((row) => (
-                      <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <span style={{ fontSize: "12px", color: "#888882" }}>{row.label}</span>
-                        <span style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>{row.value}</span>
+                {/* Review queue + Pipeline health */}
+                <div className="apx" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  {/* Review queue */}
+                  <div style={{ ...card, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                    <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <span style={{ fontSize: "13px", fontWeight: 700, color: INK }}>Review queue</span>
+                        {queue.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#fff", background: AMBER, borderRadius: "999px", padding: "2px 8px" }}>{queue.length}</span>}
                       </div>
-                    ))}
+                      <button onClick={() => onNavigate("jobs")} style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: 600, color: INK, background: "transparent", border: "none", cursor: "pointer" }}>Open jobs <ArrowRight size={13} /></button>
+                    </div>
+                    {queue.length === 0 ? (
+                      <div style={{ padding: "44px 24px", textAlign: "center", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px" }}>
+                        <span style={{ width: "46px", height: "46px", borderRadius: "13px", background: "#eef7f0", display: "flex", alignItems: "center", justifyContent: "center" }}><CheckCircle size={22} color={GREEN} /></span>
+                        <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>Nothing awaiting review.</span>
+                        <span style={{ fontSize: "12px", color: SUB }}>Every recent claim was auto-approved or already handled.</span>
+                      </div>
+                    ) : (
+                      <div>
+                        {queue.map((j, i) => (
+                          <div key={j.job_id} onClick={() => onSelectJob(j.job_id)}
+                            style={{ display: "flex", alignItems: "center", gap: "14px", padding: "13px 20px", borderTop: i === 0 ? "none" : `1px solid ${LINE}`, cursor: "pointer", transition: "background 0.1s" }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = SOFT)} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+                            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: j.status === "review_expired" ? RED : AMBER, flexShrink: 0 }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: "13px", fontWeight: 700, color: INK }}>{j.claim_id ?? `Job ${j.job_id.slice(0, 8)}`}</div>
+                              <div style={{ fontSize: "11px", color: SUB }}>{prettyStatus(j.status)} · {fmtRelative(j.created_at)}</div>
+                            </div>
+                            <span style={{ fontSize: "13px", fontWeight: 600, color: INK, whiteSpace: "nowrap" }}>{j.total_min != null ? `${fmt(j.total_min)}–${fmt(j.total_max ?? 0)}` : "—"}</span>
+                            <ArrowRight size={15} color={FAINT} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "11px", color: "#aaaaaa" }}>
-                    Based on {stats.jobs.complete} completed jobs
+
+                  {/* Pipeline health */}
+                  <div style={{ ...card, padding: "20px 22px", display: "flex", flexDirection: "column" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: INK, marginBottom: "18px", display: "flex", alignItems: "center", gap: "8px" }}><Cpu size={15} /> Pipeline health</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "11px" }}>
+                      <HRow label="Complete" value={stats.jobs.by_status["complete"] ?? 0} total={stats.jobs.total} color={GREEN} />
+                      <HRow label="Processing" value={processing} total={stats.jobs.total} color={BLUE} />
+                      <HRow label="Pending review" value={pending} total={stats.jobs.total} color={AMBER} />
+                      <HRow label="Failed" value={failed} total={stats.jobs.total} color={RED} />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "18px", paddingTop: "16px", borderTop: `1px solid ${LINE}` }}>
+                      <div>
+                        <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: SUB }}>Last job</div>
+                        <div style={{ fontSize: "15px", fontWeight: 700, color: INK, marginTop: "4px" }}>{fmtRelative(lastJob)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: SUB }}>Total exposure</div>
+                        <div style={{ fontSize: "15px", fontWeight: 700, color: INK, marginTop: "4px" }}>{fmt(stats.costs.total_min)}–{fmt(stats.costs.total_max)}</div>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* ── Chart row ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "24px" }}>
-
-                {/* Donut — approval distribution */}
-                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "16px" }}>Approval Distribution</div>
-                  {(stats.approvals.auto_approved + stats.approvals.escalated) > 0 ? (
-                    <ResponsiveContainer width="100%" height={200}>
-                      <PieChart>
-                        <Pie
-                          data={[
-                            { name: "Auto-Approved", value: stats.approvals.auto_approved },
-                            { name: "Escalated",     value: stats.approvals.escalated },
-                          ]}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={80}
-                          stroke="none"
-                          label={false}
-                        >
-                          <Cell fill="#f5c518" />
-                          <Cell fill="#0a0a0a" />
-                        </Pie>
-                        <RTooltip
-                          formatter={(val: number, name: string) => [val, name]}
-                          contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
-                        />
-                        {/* Center label via foreignObject is not straightforward; use a label prop */}
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div style={{ height: "200px", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaaaaa", fontSize: "13px" }}>No approval data yet</div>
-                  )}
-                  {(stats.approvals.auto_approved + stats.approvals.escalated) > 0 && (
-                    <div style={{ display: "flex", gap: "20px", justifyContent: "center", marginTop: "4px" }}>
-                      {[
-                        { label: "Auto-Approved", color: "#f5c518", value: stats.approvals.auto_approved },
-                        { label: "Escalated",     color: "#0a0a0a", value: stats.approvals.escalated },
-                      ].map((item) => (
-                        <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#666660" }}>
-                          <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: item.color, flexShrink: 0 }} />
-                          {item.label}: <strong style={{ color: "#0a0a0a" }}>{item.value}</strong>
+                {/* Volume trend + human corrections (model quality) */}
+                <div className="apx" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  {/* Volume */}
+                  <div style={{ ...card, padding: "20px 22px" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 700, color: INK, display: "inline-flex", alignItems: "center", gap: "8px" }}><Activity size={15} /> Assessment volume</span>
+                      <span style={{ fontSize: "11px", color: FAINT }}>last 7 days</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "flex-end", gap: "8px", height: "108px", marginTop: "16px" }}>
+                      {days.map((n, i) => (
+                        <div key={i} title={`${n} ${n === 1 ? "job" : "jobs"}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", gap: "8px", height: "100%" }}>
+                          <span style={{ fontSize: "10px", fontWeight: 700, color: n ? INK : "transparent" }}>{n || ""}</span>
+                          <div style={{ width: "100%", height: `${Math.max(4, (n / dayMax) * 88)}%`, background: i === 6 ? INK : SOFT, borderRadius: "6px 6px 0 0", transition: "height 0.6s cubic-bezier(0.16,1,0.3,1)" }} />
+                          <span style={{ fontSize: "10px", color: i === 6 ? INK : FAINT, fontWeight: i === 6 ? 700 : 400 }}>{dayLabels[i]}</span>
                         </div>
                       ))}
                     </div>
-                  )}
-                  <div style={{ textAlign: "center", marginTop: "8px", fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
-                    {stats.approvals.rate_pct}% auto-approved
+                    <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: `1px solid ${LINE}`, fontSize: "12px", color: SUB }}>
+                      <b style={{ color: INK }}>{stats.jobs.this_week}</b> this week · {stats.jobs.last_week} last week
+                    </div>
                   </div>
-                </div>
 
-                {/* Bar chart — job status breakdown */}
-                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "16px" }}>Job Status Breakdown</div>
-                  {stats.jobs.total > 0 ? (
-                    <ResponsiveContainer width="100%" height={200}>
-                      <BarChart
-                        layout="vertical"
-                        data={Object.entries(stats.jobs.by_status).map(([status, count]) => ({
-                          status: status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-                          count,
-                        }))}
-                        margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
-                      >
-                        <XAxis type="number" tick={{ fontSize: 11, fill: "#888882" }} tickLine={false} axisLine={false} />
-                        <YAxis type="category" dataKey="status" tick={{ fontSize: 11, fill: "#888882" }} tickLine={false} axisLine={false} width={110} />
-                        <RTooltip
-                          formatter={(val: number) => [val, "Jobs"]}
-                          contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
-                        />
-                        <Bar dataKey="count" radius={[0, 5, 5, 0]}>
-                          {Object.keys(stats.jobs.by_status).map((status) => {
-                            const COLOR_MAP: Record<string, string> = {
-                              complete:       "#f5c518",
-                              processing:     "#0a0a0a",
-                              pending_review: "#888882",
-                              failed:         "#ef4444",
-                              review_expired: "#d1d5db",
-                            };
-                            return <Cell key={status} fill={COLOR_MAP[status] ?? "#cccccc"} />;
-                          })}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div style={{ height: "200px", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaaaaa", fontSize: "13px" }}>No jobs yet</div>
-                  )}
-                </div>
-              </div>
-
-              {/* ── Recent jobs table ── */}
-              <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", overflow: "hidden" }}>
-                <div style={{ padding: "16px 22px", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>Recent Assessment Jobs</span>
-                  <button onClick={() => onNavigate("jobs")}
-                    style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a", background: "var(--accent)", border: "none", borderRadius: "7px", padding: "5px 12px", cursor: "pointer" }}>
-                    View all →
-                  </button>
-                </div>
-                {stats.recent_jobs.length === 0 ? (
-                  <div style={{ padding: "48px", textAlign: "center", color: "#aaaaaa", fontSize: "13px" }}>
-                    No assessment jobs yet. Submit an image via the API to get started.
-                  </div>
-                ) : (
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                    <thead>
-                      <tr style={{ background: "#fafafa" }}>
-                        {["Job ID", "Claim", "Status", "Decision", "Cost Range", "Created"].map((h) => (
-                          <th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stats.recent_jobs.map((job, i) => (
-                        <tr key={job.job_id}
-                          onClick={() => onSelectJob(job.job_id)}
-                          style={{ borderTop: i === 0 ? "none" : "1px solid rgba(0,0,0,0.05)", cursor: "pointer", transition: "background 0.1s" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
-                          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
-                          <td style={{ padding: "11px 16px" }}>
-                            <code style={{ fontSize: "11px", color: "#2563eb", background: "#eff6ff", padding: "2px 7px", borderRadius: "4px" }}>
-                              {job.job_id.slice(0, 12)}…
-                            </code>
-                          </td>
-                          <td style={{ padding: "11px 16px", fontWeight: 600, color: "#0a0a0a" }}>{job.claim_id ?? <span style={{ color: "#aaaaaa" }}>—</span>}</td>
-                          <td style={{ padding: "11px 16px" }}><StatusPill status={job.status} /></td>
-                          <td style={{ padding: "11px 16px" }}>
-                            {job.approval_decision
-                              ? <span style={{ padding: "3px 9px", borderRadius: "20px", fontSize: "11px", fontWeight: 600, background: job.approval_decision === "AUTO_APPROVED" ? "#d1fae5" : "#fef9c3", color: job.approval_decision === "AUTO_APPROVED" ? "#065f46" : "#854d0e" }}>
-                                  {job.approval_decision === "AUTO_APPROVED" ? "Auto-Approved" : "Escalated"}
-                                </span>
-                              : <span style={{ color: "#aaaaaa" }}>—</span>}
-                          </td>
-                          <td style={{ padding: "11px 16px", fontWeight: 600, color: "#0a0a0a", whiteSpace: "nowrap" }}>
-                            {job.total_min != null ? `${fmt(job.total_min)} – ${fmt(job.total_max ?? 0)}` : <span style={{ color: "#aaaaaa" }}>—</span>}
-                          </td>
-                          <td style={{ padding: "11px 16px", color: "#888882", whiteSpace: "nowrap" }}>{fmtRelative(job.created_at)}</td>
-                        </tr>
+                  {/* Human corrections */}
+                  <div style={{ ...card, padding: "20px 22px" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: INK, marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}><CheckCircle size={15} /> Human corrections</div>
+                    <div style={{ display: "flex", gap: "28px", marginBottom: "18px" }}>
+                      {[
+                        { v: corr.total, l: "Corrections" },
+                        { v: `${corr.coverage_pct}%`, l: "Jobs reviewed" },
+                        { v: corr.reasoning_comments, l: "Notes" },
+                      ].map((s) => (
+                        <div key={s.l}>
+                          <div style={{ fontSize: "24px", fontWeight: 700, color: INK, letterSpacing: "-0.02em", lineHeight: 1 }}>{s.v}</div>
+                          <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: SUB, marginTop: "6px" }}>{s.l}</div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </>
-          )}
+                    </div>
+                    {corrTypes.length === 0 ? (
+                      <p style={{ fontSize: "12px", color: FAINT, margin: 0 }}>No corrections recorded yet — the AI's output hasn't needed edits.</p>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px", paddingTop: "14px", borderTop: `1px solid ${LINE}` }}>
+                        {corrTypes.map(([t, n]) => <HRow key={t} label={prettyStatus(t)} value={n} total={corr.total || 1} color={INK} />)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Fraud watch */}
+                <div className="apx" style={{ ...card, overflow: "hidden", marginBottom: "16px" }}>
+                  <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 700, color: INK, display: "inline-flex", alignItems: "center", gap: "8px" }}><ShieldAlert size={15} color={openFraud.length ? RED : INK} /> Fraud watch</span>
+                      {openFraud.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#fff", background: RED, borderRadius: "999px", padding: "2px 8px" }}>{openFraud.length} open</span>}
+                    </div>
+                    <span style={{ fontSize: "11px", color: FAINT }}>RC &amp; plate verification</span>
+                  </div>
+                  {fraud.length === 0 ? (
+                    <div style={{ padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
+                      <span style={{ width: "46px", height: "46px", borderRadius: "13px", background: "#eef7f0", display: "flex", alignItems: "center", justifyContent: "center" }}><CheckCircle size={22} color={GREEN} /></span>
+                      <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>No fraud signals.</span>
+                      <span style={{ fontSize: "12px", color: SUB }}>Every RC and number plate has matched its registered record.</span>
+                    </div>
+                  ) : (
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                      <thead>
+                        <tr style={{ background: SOFT }}>
+                          {["Type", "User", "Confidence", "Status", "Raised"].map((h) => (
+                            <th key={h} style={{ padding: "10px 20px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: SUB, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...fraud].sort((a, b) => (a.status === "OPEN" ? -1 : 1) - (b.status === "OPEN" ? -1 : 1)).slice(0, 6).map((f, i) => (
+                          <tr key={f.id} style={{ borderTop: i === 0 ? "none" : `1px solid ${LINE}` }}>
+                            <td style={{ padding: "12px 20px", fontWeight: 700, color: INK }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                                <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: f.status === "OPEN" ? RED : f.status === "CONFIRMED" ? "#7c2d12" : GREEN }} />
+                                {fraudPretty(f.flag_type)}
+                              </span>
+                            </td>
+                            <td style={{ padding: "12px 20px", color: SUB }}><code style={{ fontSize: "11px" }}>{f.user_id.slice(0, 10)}…</code></td>
+                            <td style={{ padding: "12px 20px", fontWeight: 600, color: INK }}>{Math.round(f.confidence * (f.confidence <= 1 ? 100 : 1))}%</td>
+                            <td style={{ padding: "12px 20px" }}>
+                              <span style={{ padding: "3px 10px", borderRadius: "999px", fontSize: "10.5px", fontWeight: 700, ...(
+                                f.status === "OPEN" ? { background: "#fdecec", color: "#b91c1c" } :
+                                f.status === "CONFIRMED" ? { background: "#7c2d12", color: "#fff" } :
+                                f.status === "CLEARED" ? { background: "#eef7f0", color: "#15803d" } :
+                                { background: SOFT, color: SUB }) }}>{prettyStatus(f.status)}</span>
+                            </td>
+                            <td style={{ padding: "12px 20px", color: SUB, whiteSpace: "nowrap" }}>{fmtRelative(f.created_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </div>
       </div>
-
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

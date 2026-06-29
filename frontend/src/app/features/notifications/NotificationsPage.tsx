@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
-import { Bell, CheckCircle, Clock, AlertTriangle, ChevronRight } from "lucide-react";
+import { Bell, CheckCircle, Clock, AlertTriangle, X } from "lucide-react";
 import {
   getClaims,
   subscribeClaims,
   markNotificationsSeen,
   lastSeen,
   relativeTime,
+  getDismissedNotifications,
+  dismissNotification,
+  dismissAllNotifications,
   type Claim,
 } from "../../lib/claimsStore";
+import { toast } from "../../lib/toast";
 
 interface NotificationsPageProps {
   onNavigate: (page: string) => void;
@@ -24,10 +28,10 @@ interface Notif {
   unread: boolean;
 }
 
-const KIND_META: Record<Kind, { bg: string; fg: string; icon: React.ReactNode }> = {
-  review: { bg: "#fef9c3", fg: "#854d0e", icon: <Clock size={16} /> },
-  approved: { bg: "#d1fae5", fg: "#065f46", icon: <CheckCircle size={16} /> },
-  info: { bg: "#f0f0eb", fg: "#666660", icon: <AlertTriangle size={16} /> },
+const KIND_META: Record<Kind, { icon: React.ReactNode }> = {
+  review: { icon: <Clock size={16} /> },
+  approved: { icon: <CheckCircle size={16} /> },
+  info: { icon: <AlertTriangle size={16} /> },
 };
 
 function toNotif(c: Claim, seen: string): Notif {
@@ -49,7 +53,10 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps) {
     // Snapshot the "last seen" BEFORE marking, so this view still highlights
     // what was unread when the user opened it.
     const seen = lastSeen();
-    const build = () => setNotifs(getClaims().map((c) => toNotif(c, seen)));
+    const build = () => {
+      const dismissed = getDismissedNotifications();
+      setNotifs(getClaims().filter((c) => !dismissed.has(c.id)).map((c) => toNotif(c, seen)));
+    };
     build();
     const unsub = subscribeClaims(build);
     markNotificationsSeen(); // clears the badge elsewhere
@@ -59,25 +66,35 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps) {
   const unreadCount = notifs.filter((n) => n.unread).length;
 
   return (
-    <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
+    <div className="anim-page" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
         <div>
-          <h1 style={{ fontSize: "20px", fontWeight: 800, color: "#0a0a0a", display: "flex", alignItems: "center", gap: "8px" }}>
-            <Bell size={20} color="var(--accent)" /> Notifications
+          <h1 style={{ fontSize: "20px", fontWeight: 800, color: "#232323", display: "flex", alignItems: "center", gap: "8px" }}>
+            <Bell size={20} color="#232323" /> Notifications
           </h1>
-          <p style={{ fontSize: "12px", color: "#888882", marginTop: "2px" }}>
+          <p style={{ fontSize: "12px", color: "#685D54", marginTop: "2px" }}>
             {notifs.length} total · {unreadCount} new
           </p>
         </div>
+        {notifs.length > 0 && (
+          <button
+            onClick={() => { const count = notifs.length; dismissAllNotifications(notifs.map((n) => n.id)); toast(`${count} notification${count === 1 ? "" : "s"} cleared`); }}
+            style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: "transparent", color: "#685D54", border: "1px solid #E5DED2", borderRadius: "999px", padding: "9px 16px", fontSize: "12.5px", fontWeight: 600, cursor: "pointer" }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "#EFE8DC"; e.currentTarget.style.color = "#232323"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#685D54"; }}
+          >
+            Clear all
+          </button>
+        )}
       </div>
 
       {notifs.length === 0 ? (
         <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px dashed rgba(0,0,0,0.12)", padding: "56px 24px", textAlign: "center" }}>
-          <div style={{ width: "56px", height: "56px", background: "#f5f5f0", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
-            <Bell size={26} color="#888882" />
+          <div style={{ width: "56px", height: "56px", background: "#EFE8DC", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
+            <Bell size={26} color="#685D54" />
           </div>
-          <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>You're all caught up</h3>
-          <p style={{ fontSize: "12px", color: "#888882" }}>Notifications appear here when you run inspections.</p>
+          <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>You're all caught up</h3>
+          <p style={{ fontSize: "12px", color: "#685D54" }}>Notifications appear here when you run inspections.</p>
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -89,25 +106,34 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps) {
                 onClick={() => onNavigate("claims")}
                 style={{
                   display: "flex", alignItems: "center", gap: "14px", textAlign: "left", width: "100%",
-                  background: n.unread ? "#fffdf5" : "#ffffff",
-                  border: `1px solid ${n.unread ? "#f5e08a" : "rgba(0,0,0,0.06)"}`,
+                  background: n.unread ? "#EFE8DC" : "#ffffff",
+                  border: "1px solid #E5DED2",
                   borderRadius: "12px", padding: "14px 16px", cursor: "pointer",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = n.unread ? "#f5e08a" : "rgba(0,0,0,0.06)")}
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#232323")}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = "#E5DED2")}
               >
-                <div style={{ width: "38px", height: "38px", borderRadius: "10px", background: m.bg, color: m.fg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <div style={{ width: "38px", height: "38px", borderRadius: "10px", background: n.unread ? "#ffffff" : "#EFE8DC", color: "#232323", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                   {m.icon}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "13px", fontWeight: 600, color: "#0a0a0a", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 600, color: "#232323", display: "flex", alignItems: "center", gap: "8px" }}>
                     {n.title}
-                    {n.unread && <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--accent)" }} />}
+                    {n.unread && <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--accent, #232323)" }} />}
                   </div>
-                  <div style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>{n.desc}</div>
+                  <div style={{ fontSize: "11px", color: "#685D54", marginTop: "2px" }}>{n.desc}</div>
                 </div>
-                <span style={{ fontSize: "11px", color: "#aaaaaa", whiteSpace: "nowrap" }}>{relativeTime(n.createdAt)}</span>
-                <ChevronRight size={15} color="#cccccc" />
+                <span style={{ fontSize: "11px", color: "#A39382", whiteSpace: "nowrap" }}>{relativeTime(n.createdAt)}</span>
+                <span
+                  role="button"
+                  title="Dismiss"
+                  onClick={(e) => { e.stopPropagation(); dismissNotification(n.id); toast("Notification dismissed", "info"); }}
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", borderRadius: "50%", color: "#A39382", cursor: "pointer", flexShrink: 0, transition: "background 0.14s ease, color 0.14s ease" }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "#EFE8DC"; e.currentTarget.style.color = "#232323"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#A39382"; }}
+                >
+                  <X size={15} />
+                </span>
               </button>
             );
           })}

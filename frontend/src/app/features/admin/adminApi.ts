@@ -381,6 +381,28 @@ export async function getAdminStats(): Promise<AdminStats> {
   return handleResponse(res);
 }
 
+// ── Fraud flags (RC / plate mismatch) ─────────────────────────────────────────
+export interface FraudFlag {
+  id: number;
+  user_id: string;
+  flag_type: string;   // RC_MISMATCH | PLATE_MISMATCH
+  confidence: number;
+  status: string;      // OPEN | REVIEWED | CLEARED | CONFIRMED
+  admin_note: string | null;
+  mismatch_detail: Record<string, unknown>;
+  rc_ocr_id: number | null;
+  created_at: string | null;
+  reviewed_at: string | null;
+}
+
+export async function listFraudFlags(opts: { status?: string; type?: string } = {}): Promise<{ total: number; flags: FraudFlag[] }> {
+  const qs = new URLSearchParams();
+  if (opts.status) qs.set("flag_status", opts.status);
+  if (opts.type) qs.set("flag_type", opts.type);
+  const res = await fetch(`${API_BASE}/ocr/admin/fraud-flags${qs.toString() ? `?${qs}` : ""}`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
 // ── User management ───────────────────────────────────────────────────────────
 
 export interface UserSummary {

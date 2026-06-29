@@ -20,6 +20,10 @@ export interface AuthUser {
 }
 
 const CURRENT_KEY = "vda_current_user";
+const EXPIRY_KEY = "vda_session_expiry";
+
+// How long a signed-in session stays valid without re-authenticating.
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 export interface AuthResult {
   ok: boolean;
@@ -31,11 +35,23 @@ function cacheUser(user: AuthUser): void {
   localStorage.setItem(CURRENT_KEY, JSON.stringify(user));
 }
 
+// Start (or restart) the 30-day clock — called on a fresh sign in / sign up.
+function startSession(): void {
+  localStorage.setItem(EXPIRY_KEY, String(Date.now() + SESSION_TTL_MS));
+}
+
+function clearSession(): void {
+  clearToken();
+  localStorage.removeItem(CURRENT_KEY);
+  localStorage.removeItem(EXPIRY_KEY);
+}
+
 export async function signup(name: string, phone: string, password: string): Promise<AuthResult> {
   try {
     const { token, user } = await apiSignup(name, phone, password);
     setToken(token);
     cacheUser(user);
+    startSession();
     return { ok: true, user };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sign up failed." };
@@ -47,6 +63,7 @@ export async function login(phone: string, password: string): Promise<AuthResult
     const { token, user } = await apiLogin(phone, password);
     setToken(token);
     cacheUser(user);
+    startSession();
     return { ok: true, user };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Login failed." };
@@ -56,13 +73,23 @@ export async function login(phone: string, password: string): Promise<AuthResult
 export function logout(): void {
   // Clear local state immediately; revoke the server session best-effort.
   void apiLogout();
-  clearToken();
-  localStorage.removeItem(CURRENT_KEY);
+  clearSession();
 }
 
 export function getCurrentUser(): AuthUser | null {
   // A session requires both a token and a cached user record.
   if (!getToken()) return null;
+
+  // Enforce the 30-day expiry. A session created before this feature existed
+  // has no expiry stored — lazily start the clock so it isn't dropped abruptly.
+  const expiryRaw = localStorage.getItem(EXPIRY_KEY);
+  if (!expiryRaw) {
+    startSession();
+  } else if (Date.now() > Number(expiryRaw)) {
+    clearSession();
+    return null;
+  }
+
   try {
     const raw = localStorage.getItem(CURRENT_KEY);
     return raw ? (JSON.parse(raw) as AuthUser) : null;

@@ -421,7 +421,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       const ch = (y2 - y1) * scale;
 
       const selected = selectedUid === det.uid;
-      const color    = selected ? "#f5c518" : det.source === "human" ? "#a855f7" : (DMG_BOX_COLOR[det.damage] ?? "#2563eb");
+      const color    = selected ? "#232323" : det.source === "human" ? "#a855f7" : (DMG_BOX_COLOR[det.damage] ?? "#2563eb");
       const lw       = selected ? 3 : 1.5;
 
       ctx.save();
@@ -439,7 +439,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       ctx.fillStyle   = color;
       ctx.setLineDash([]);
       ctx.fillRect(bx, by, badgeSize + (badge.length > 1 ? 4 : 0), badgeSize);
-      ctx.fillStyle = selected ? "#0a0a0a" : "#ffffff";
+      ctx.fillStyle = selected ? "#232323" : "#ffffff";
       ctx.font = `bold ${selected ? 11 : 9}px ui-monospace,monospace`;
       ctx.textBaseline = "middle";
       ctx.fillText(badge, bx + 3, by + badgeSize / 2);
@@ -710,18 +710,18 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Loading / error guards ────────────────────────────────────────────────
 
   if (loading) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#f5f5f0", flexDirection: "column", gap: "12px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EFE8DC", flexDirection: "column", gap: "12px" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      <div style={{ width: "36px", height: "36px", border: "3px solid rgba(0,0,0,0.1)", borderTop: "3px solid #f5c518", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-      <p style={{ fontSize: "13px", color: "#888882" }}>Loading claim…</p>
+      <div style={{ width: "36px", height: "36px", border: "3px solid rgba(0,0,0,0.1)", borderTop: "3px solid #232323", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+      <p style={{ fontSize: "13px", color: "#685D54" }}>Loading claim…</p>
     </div>
   );
 
   if (loadError || !job) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#f5f5f0", flexDirection: "column", gap: "10px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EFE8DC", flexDirection: "column", gap: "10px" }}>
       <AlertTriangle size={34} color="#ef4444" />
-      <p style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a" }}>Could not load job</p>
-      <p style={{ fontSize: "13px", color: "#888882" }}>{loadError}</p>
+      <p style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Could not load job</p>
+      <p style={{ fontSize: "13px", color: "#685D54" }}>{loadError}</p>
       <button onClick={onBack} style={btnStyle("dark")}>Go Back</button>
     </div>
   );
@@ -736,7 +736,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#f0f0eb", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#EFE8DC", overflow: "hidden" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
 
       {/* ── TOP BAR (single tier) ────────────────────────────────────────── */}
@@ -751,14 +751,14 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         flexShrink: 0,
       }}>
         {/* Back */}
-        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "5px", background: "transparent", border: "none", color: "#666660", fontSize: "13px", fontWeight: 600, cursor: "pointer", padding: "6px 8px", borderRadius: "6px" }}>
+        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "5px", background: "transparent", border: "none", color: "#685D54", fontSize: "13px", fontWeight: 600, cursor: "pointer", padding: "6px 8px", borderRadius: "6px" }}>
           <ArrowLeft size={14} /> Back
         </button>
 
         <div style={{ width: "1px", height: "20px", background: "#e5e5e0", flexShrink: 0 }} />
 
         {/* Claim ID + decision */}
-        <span style={{ fontSize: "14px", fontWeight: 800, color: "#0a0a0a", whiteSpace: "nowrap" }}>
+        <span style={{ fontSize: "14px", fontWeight: 800, color: "#232323", whiteSpace: "nowrap" }}>
           {job.claim_id ?? jobId.slice(0, 12)}
         </span>
         {currentDecision && <DecisionPill decision={currentDecision} />}
@@ -773,12 +773,12 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
             display: "flex", alignItems: "center", gap: "6px",
             padding: "7px 14px", borderRadius: "8px", border: "none",
             fontSize: "12px", fontWeight: 700, cursor: rerunPhase === "polling" ? "default" : "pointer",
-            background: rerunPhase === "polling" ? "#f0f4ff" : "#0a0a0a",
-            color: rerunPhase === "polling" ? "#1d4ed8" : "#f5c518",
+            background: rerunPhase === "polling" ? "#eaf1fd" : "#232323",
+            color: rerunPhase === "polling" ? "#1d4ed8" : "#ffffff",
             opacity: (rerunning) ? 0.7 : 1,
           }}
         >
-          {(rerunning || rerunPhase === "polling") ? <SpinIcon color={rerunPhase === "polling" ? "#1d4ed8" : "#f5c518"} /> : <RefreshCw size={12} />}
+          {(rerunning || rerunPhase === "polling") ? <SpinIcon color={rerunPhase === "polling" ? "#1d4ed8" : "#ffffff"} /> : <RefreshCw size={12} />}
           {rerunning
             ? "Starting…"
             : rerunPhase === "polling"
@@ -796,8 +796,8 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
             display: "flex", alignItems: "center", gap: "6px",
             padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700,
             cursor: (syncing || rerunPhase === "polling") ? "default" : "pointer",
-            background: rerunPhase === "done" ? "#f5c518" : "#f5f5f0",
-            color: rerunPhase === "done" ? "#0a0a0a" : "#444440",
+            background: rerunPhase === "done" ? "#232323" : "#EFE8DC",
+            color: rerunPhase === "done" ? "#ffffff" : "#463d34",
             border: rerunPhase === "done" ? "none" : "1px solid rgba(0,0,0,0.1)",
             opacity: rerunPhase === "polling" ? 0.4 : syncing ? 0.7 : 1,
           }}
@@ -862,13 +862,98 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       {/* ── Body ─────────────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
 
-        {/* LEFT: canvas */}
-        <div style={{ flex: "0 0 55%", display: "flex", flexDirection: "column", padding: "12px 6px 12px 12px", gap: "8px", overflow: "hidden" }}>
+        {/* LEFT RAIL: claim context */}
+        <div style={{ flex: "0 0 300px", display: "flex", flexDirection: "column", gap: "12px", padding: "18px 10px 18px 18px", overflowY: "auto" }}>
+          <Card title="Claim Info">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px 14px" }}>
+              {job.claim_id && <MetaRow label="Claim ID" value={job.claim_id} />}
+              {job.vehicle_id && <MetaRow label="Vehicle ID" value={job.vehicle_id.slice(0, 14)} mono />}
+              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Job ID" value={jobId} mono /></div>
+              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Submitted" value={fmtDate(job.created_at)} /></div>
+              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Completed" value={fmtDate(job.completed_at)} /></div>
+              {job.parent_job_id && <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Parent Job" value={job.parent_job_id} mono /></div>}
+            </div>
+          </Card>
+          <Card title="Cost Estimate">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ background: "#EFE8DC", borderRadius: "10px", padding: "12px" }}>
+                <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px" }}>Original (AI)</div>
+                <div style={{ fontSize: "15px", fontWeight: 800, color: "#232323" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</div>
+              </div>
+              <div style={{ background: hasChanges ? "#fffbeb" : "#EFE8DC", border: hasChanges ? "1px solid #232323" : "none", borderRadius: "10px", padding: "12px" }}>
+                <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px" }}>Adjusted</div>
+                <div style={{ fontSize: "15px", fontWeight: 800, color: "#232323" }}>{fmtCost(totalMin, totalMax)}</div>
+              </div>
+            </div>
+          </Card>
+          <Card title="Pipeline">
+            <PRow label="Status" value={prettify(job.status)} />
+            <PRow label="Images" value={job.available_images?.join(", ") || "—"} />
+            {rerunJobId && <PRow label="Re-run Job" value={rerunJobId.slice(0, 16) + "…"} highlight />}
+          </Card>
+          {job.is_multi_view && (
+            <Card title={`Multi-View Analysis (${job.views_processed?.length ?? 0} photos)`}>
+              <PRow label="Views" value={job.views_processed?.map(prettify).join(", ") || "—"} />
+
+              {((job.report?.impact_zones as any[]) ?? []).length > 0 && (
+                <div style={{ marginTop: "10px" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>Impact Zones</div>
+                  {(job.report!.impact_zones as any[]).map((z, i) => (
+                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: "2px", padding: "6px 8px", marginBottom: "4px", background: z.zone_severity === "structural" ? "#fef2f2" : "#EFE8DC", borderRadius: "6px", fontSize: "11px" }}>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
+                        <span style={{ fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#232323" }}>{prettify(z.epicenter)}</span>
+                        <span style={{ fontWeight: 700, fontSize: "9px", textTransform: "uppercase", color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c", marginLeft: "auto" }}>{z.zone_severity}</span>
+                      </div>
+                      <span style={{ color: "#685D54" }}>+ {(z.connected_damage ?? []).map(prettify).join(", ")}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {((job.report?.contradictions as any[]) ?? []).length > 0 && (
+                <div style={{ marginTop: "10px" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>Severity Contradictions</div>
+                  {(job.report!.contradictions as any[]).map((c, i) => (
+                    <div key={i} style={{ padding: "6px 8px", marginBottom: "4px", background: "#fffbeb", border: "1px solid #f5c518", borderRadius: "6px" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323" }}>{prettify(c.part)}</div>
+                      <div style={{ fontSize: "10px", color: "#685D54" }}>{c.reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {job.report?.corroboration_map && Object.keys(job.report.corroboration_map as object).length > 0 && (
+                <div style={{ marginTop: "10px" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>View Corroboration</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {Object.entries(job.report.corroboration_map as Record<string, number>).map(([part, score]) => (
+                      <span key={part} style={{ fontSize: "10px", padding: "3px 8px", borderRadius: "6px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#EFE8DC" }}>
+                        <strong>{prettify(part)}</strong> {Math.round(score * 100)}%
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+          {job.report?.warnings && (job.report.warnings as string[]).length > 0 && (
+            <Card title="Warnings">
+              {(job.report.warnings as string[]).map((w, i) => (
+                <div key={i} style={{ display: "flex", gap: "6px", fontSize: "11px", color: "#b45309", background: "#fffbeb", padding: "6px 8px", borderRadius: "6px", marginBottom: "4px" }}>
+                  <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: "1px" }} /> {w}
+                </div>
+              ))}
+            </Card>
+          )}
+        </div>
+
+        {/* CENTER: image canvas */}
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "18px 10px", gap: "12px", overflow: "hidden" }}>
 
           {/* Multi-view: switch which uploaded photo is being inspected/corrected */}
           {job.is_multi_view && job.views_processed && job.views_processed.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-              <span style={{ fontSize: "10px", fontWeight: 700, color: "#aaaaaa", letterSpacing: "0.06em", flexShrink: 0 }}>VIEW</span>
+              <span style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.06em", flexShrink: 0 }}>VIEW</span>
               <TabBar
                 tabs={job.views_processed.map((v) => [v, prettify(v)]) as [string, string][]}
                 active={activeView ?? job.views_processed[0]}
@@ -897,17 +982,17 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           </div>
 
           {/* Canvas stats */}
-          <div style={{ flexShrink: 0, fontSize: "11px", color: "#888882", display: "flex", gap: "12px", alignItems: "center" }}>
+          <div style={{ flexShrink: 0, fontSize: "11px", color: "#685D54", display: "flex", gap: "12px", alignItems: "center" }}>
             {drawMode
               ? <><Crosshair size={10} color="#a855f7" /> <span style={{ color: "#a855f7" }}>Draw mode — drag to place a new detection box</span></>
               : <><MousePointer size={10} /> Click a numbered box to select it</>}
-            <span style={{ color: "#0a0a0a", fontWeight: 600, marginLeft: "auto" }}>{activeDets.length} active</span>
+            <span style={{ color: "#232323", fontWeight: 600, marginLeft: "auto" }}>{activeDets.length} active</span>
             {deletedCnt > 0 && <span style={{ color: "#ef4444" }}>{deletedCnt} removed</span>}
             {humanCnt   > 0 && <span style={{ color: "#a855f7" }}>{humanCnt} human</span>}
           </div>
 
           {/* Canvas area */}
-          <div style={{ flex: 1, borderRadius: "10px", overflow: "hidden", background: "#111111", position: "relative", cursor: imgTab === "original" ? (drawMode ? "crosshair" : "default") : "default" }}>
+          <div style={{ flex: 1, borderRadius: "14px", overflow: "hidden", background: "#0e0e10", border: "1px solid #E5DED2", position: "relative", cursor: imgTab === "original" ? (drawMode ? "crosshair" : "default") : "default" }}>
             {imgTab === "original" ? (
               <>
                 <canvas
@@ -949,107 +1034,16 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           </div>
         </div>
 
-        {/* RIGHT: context panel */}
-        <div style={{ flex: "0 0 45%", display: "flex", flexDirection: "column", padding: "12px 12px 12px 6px", gap: "8px", overflow: "hidden" }}>
+        {/* RIGHT RAIL: detections + audit */}
+        <div style={{ flex: "0 0 360px", display: "flex", flexDirection: "column", padding: "18px 18px 18px 10px", gap: "12px", overflow: "hidden", borderLeft: "1px solid #E5DED2", background: "#faf8f4" }}>
 
           <TabBar
-            tabs={[["overview","Overview"],["detections",`Detections (${activeDets.length})`],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
+            tabs={[["detections",`Detections (${activeDets.length})`],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
             active={rightTab}
             onSelect={setRightTab}
           />
 
-          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-
-            {/* ── OVERVIEW ─────────────────────────────────────────────── */}
-            {rightTab === "overview" && <>
-              {/* Claim meta */}
-              <Card title="CLAIM INFO">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                  <MetaRow label="Job ID"      value={jobId.slice(0, 16) + "…"} mono />
-                  {job.claim_id    && <MetaRow label="Claim ID"    value={job.claim_id} />}
-                  {job.vehicle_id  && <MetaRow label="Vehicle ID"  value={job.vehicle_id.slice(0, 14)} mono />}
-                  <MetaRow label="Submitted"   value={fmtDate(job.created_at)} />
-                  <MetaRow label="Completed"   value={fmtDate(job.completed_at)} />
-                  {job.parent_job_id && <MetaRow label="Parent Job" value={job.parent_job_id.slice(0, 14) + "…"} mono />}
-                </div>
-              </Card>
-
-              {/* Cost */}
-              <Card title="COST ESTIMATE">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                  <div style={{ background: "#f5f5f0", borderRadius: "8px", padding: "12px" }}>
-                    <div style={{ fontSize: "10px", color: "#888882", marginBottom: "4px" }}>Original (AI)</div>
-                    <div style={{ fontSize: "15px", fontWeight: 800, color: "#0a0a0a" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</div>
-                  </div>
-                  <div style={{ background: hasChanges ? "#fffbeb" : "#f5f5f0", border: hasChanges ? "1px solid #f5c518" : "none", borderRadius: "8px", padding: "12px" }}>
-                    <div style={{ fontSize: "10px", color: "#888882", marginBottom: "4px" }}>Adjusted (current)</div>
-                    <div style={{ fontSize: "15px", fontWeight: 800, color: "#0a0a0a" }}>{fmtCost(totalMin, totalMax)}</div>
-                  </div>
-                </div>
-              </Card>
-
-              {/* Pipeline */}
-              <Card title="PIPELINE">
-                <PRow label="Model"    value="Qwen3.5:9b via Ollama" />
-                <PRow label="Status"   value={job.status} />
-                <PRow label="Images"   value={job.available_images?.join(", ") || "—"} />
-                {rerunJobId && <PRow label="Re-run Job" value={rerunJobId.slice(0,16) + "…"} highlight />}
-              </Card>
-
-              {job.is_multi_view && (
-                <Card title={`MULTI-VIEW ANALYSIS (${job.views_processed?.length ?? 0} photos)`}>
-                  <PRow label="Views" value={job.views_processed?.map(prettify).join(", ") || "—"} />
-
-                  {((job.report?.impact_zones as any[]) ?? []).length > 0 && (
-                    <div style={{ marginTop: "8px" }}>
-                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>IMPACT ZONES</div>
-                      {(job.report!.impact_zones as any[]).map((z, i) => (
-                        <div key={i} style={{ display: "flex", gap: "8px", padding: "6px 8px", marginBottom: "4px", background: z.zone_severity === "structural" ? "#fff1f2" : "#f5f5f0", borderRadius: "6px", fontSize: "11px" }}>
-                          <span style={{ fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#0a0a0a" }}>{prettify(z.epicenter)}</span>
-                          <span style={{ color: "#666660", flex: 1 }}>+ {(z.connected_damage ?? []).map(prettify).join(", ")}</span>
-                          <span style={{ fontWeight: 700, fontSize: "9px", textTransform: "uppercase", color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c" }}>{z.zone_severity}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {((job.report?.contradictions as any[]) ?? []).length > 0 && (
-                    <div style={{ marginTop: "8px" }}>
-                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>SEVERITY CONTRADICTIONS</div>
-                      {(job.report!.contradictions as any[]).map((c, i) => (
-                        <div key={i} style={{ padding: "6px 8px", marginBottom: "4px", background: "#fffbeb", border: "1px solid #f5c518", borderRadius: "6px" }}>
-                          <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a" }}>{prettify(c.part)}</div>
-                          <div style={{ fontSize: "10px", color: "#666660" }}>{c.reason}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {job.report?.corroboration_map && Object.keys(job.report.corroboration_map as object).length > 0 && (
-                    <div style={{ marginTop: "8px" }}>
-                      <div style={{ fontSize: "10px", fontWeight: 700, color: "#888882", marginBottom: "6px" }}>VIEW CORROBORATION</div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                        {Object.entries(job.report.corroboration_map as Record<string, number>).map(([part, score]) => (
-                          <span key={part} style={{ fontSize: "10px", padding: "3px 8px", borderRadius: "6px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#f5f5f0" }}>
-                            <strong>{prettify(part)}</strong> {Math.round(score * 100)}%
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </Card>
-              )}
-
-              {job.report?.warnings && (job.report.warnings as string[]).length > 0 && (
-                <Card title="WARNINGS">
-                  {(job.report.warnings as string[]).map((w, i) => (
-                    <div key={i} style={{ display: "flex", gap: "6px", fontSize: "11px", color: "#b45309", background: "#fffbeb", padding: "6px 8px", borderRadius: "6px", marginBottom: "4px" }}>
-                      <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: "1px" }} /> {w}
-                    </div>
-                  ))}
-                </Card>
-              )}
-            </>}
+          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px", paddingRight: "2px" }}>
 
             {/* ── DETECTIONS ───────────────────────────────────────────── */}
             {rightTab === "detections" && <>
@@ -1088,7 +1082,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
 
               <button
                 onClick={() => { setDrawMode(true); setImgTab("original"); }}
-                style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "11px", background: "#fff", border: "2px dashed rgba(168,85,247,0.35)", borderRadius: "10px", fontSize: "12px", fontWeight: 600, color: "#a855f7", cursor: "pointer" }}>
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "11px", background: "#ffffff", border: "2px dashed rgba(168,85,247,0.35)", borderRadius: "10px", fontSize: "12px", fontWeight: 600, color: "#a855f7", cursor: "pointer" }}>
                 <Plus size={13} /> Add Detection (Draw on Image)
               </button>
             </>}
@@ -1098,12 +1092,12 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
               auditLog.length === 0
                 ? <Card title=""><div style={{ textAlign: "center", padding: "24px 0", color: "#aaaaaa", fontSize: "12px" }}>No changes yet</div></Card>
                 : auditLog.map((e) => (
-                    <div key={e.id} style={{ background: "#fff", border: "1px solid rgba(0,0,0,0.06)", borderRadius: "8px", padding: "10px 12px", display: "flex", gap: "10px", alignItems: "flex-start" }}>
-                      <div style={{ width: "26px", height: "26px", borderRadius: "50%", background: AUDIT_BG[e.action] ?? "#f5f5f0", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", flexShrink: 0 }}>
+                    <div key={e.id} style={{ background: "#ffffff", border: "1px solid #E5DED2", borderRadius: "8px", padding: "10px 12px", display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                      <div style={{ width: "26px", height: "26px", borderRadius: "50%", background: AUDIT_BG[e.action] ?? "#EFE8DC", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", flexShrink: 0 }}>
                         {AUDIT_ICON[e.action]}
                       </div>
                       <div>
-                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{e.description}</div>
+                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{e.description}</div>
                         <div style={{ fontSize: "10px", color: "#aaaaaa", marginTop: "2px" }}>
                           {new Date(e.ts).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                         </div>
@@ -1128,7 +1122,7 @@ const AUDIT_ICON: Record<string, string> = {
   add: "＋", edit: "✎", delete: "✕", restore: "↩", save: "✓", rerun: "↺", sync: "⇄", approve: "✓", reject: "✕",
 };
 
-function SpinIcon({ color = "#0a0a0a" }: { color?: string }) {
+function SpinIcon({ color = "#232323" }: { color?: string }) {
   return (
     <div style={{ width: "12px", height: "12px", border: `2px solid ${color}30`, borderTop: `2px solid ${color}`, borderRadius: "50%", animation: "spin 0.7s linear infinite", flexShrink: 0 }} />
   );
@@ -1149,7 +1143,7 @@ function TabBar({ tabs, active, onSelect, icons, activeColor }: {
         const isActive = active === val;
         return (
           <button key={val} onClick={() => onSelect(val)}
-            style={{ display: "flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer", background: isActive ? "#ffffff" : "transparent", color: isActive ? (activeColor ?? "#0a0a0a") : "#666660", boxShadow: isActive ? "0 1px 3px rgba(0,0,0,0.12)" : "none", whiteSpace: "nowrap", transition: "all 0.1s" }}>
+            style={{ display: "flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer", background: isActive ? "#ffffff" : "transparent", color: isActive ? (activeColor ?? "#232323") : "#685D54", boxShadow: isActive ? "0 1px 3px rgba(0,0,0,0.12)" : "none", whiteSpace: "nowrap", transition: "all 0.1s" }}>
             {icons?.[i]}{label}
           </button>
         );
@@ -1164,20 +1158,20 @@ function DecisionPill({ decision }: { decision: string }) {
     ADMIN_APPROVED:    ["#d1fae5","#065f46","Admin Approved"],
     ESCALATE_TO_HUMAN: ["#fef9c3","#854d0e","Needs Review"],
     ADMIN_REJECTED:    ["#fee2e2","#991b1b","Rejected"],
-    UNKNOWN:           ["#f0f0eb","#666660","Unknown"],
+    UNKNOWN:           ["#EFE8DC","#685D54","Unknown"],
   };
-  const [bg, fg, label] = m[decision] ?? ["#f0f0eb","#666660", decision];
+  const [bg, fg, label] = m[decision] ?? ["#EFE8DC","#685D54", decision];
   return <span style={{ fontSize: "11px", fontWeight: 700, background: bg, color: fg, padding: "3px 9px", borderRadius: "20px" }}>{label}</span>;
 }
 
 // Shared button styles
 function btnStyle(variant: string): React.CSSProperties {
   const m: Record<string, React.CSSProperties> = {
-    dark:           { background: "#0a0a0a", color: "#f5c518", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
-    yellow:         { background: "#f5c518", color: "#0a0a0a", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
-    ghost:          { background: "#f5f5f0", color: "#444440", border: "1px solid rgba(0,0,0,0.1)", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer" },
-    approve:        { background: "#fff", color: "#16a34a", border: "1px solid #bbf7d0", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
-    reject:         { background: "#fff", color: "#b91c1c", border: "1px solid #fecaca", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    dark:           { background: "#232323", color: "#ffffff", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    yellow:         { background: "#232323", color: "#ffffff", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    ghost:          { background: "#EFE8DC", color: "#463d34", border: "1px solid rgba(0,0,0,0.1)", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer" },
+    approve:        { background: "#ffffff", color: "#16a34a", border: "1px solid #bbf7d0", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    reject:         { background: "#ffffff", color: "#b91c1c", border: "1px solid #fecaca", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
     "success-filled": { background: "#16a34a", color: "#fff", border: "none", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "not-allowed" },
     "reject-filled":  { background: "#b91c1c", color: "#fff", border: "none", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "not-allowed" },
   };
@@ -1186,8 +1180,8 @@ function btnStyle(variant: string): React.CSSProperties {
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ background: "#ffffff", border: "1px solid rgba(0,0,0,0.06)", borderRadius: "10px", padding: "14px", flexShrink: 0 }}>
-      {title && <div style={{ fontSize: "10px", fontWeight: 700, color: "#aaaaaa", letterSpacing: "0.08em", marginBottom: "10px" }}>{title}</div>}
+    <div style={{ background: "#ffffff", border: "1px solid #E5DED2", borderRadius: "14px", padding: "16px 18px", flexShrink: 0, boxShadow: "0 1px 2px rgba(35,35,35,0.03)" }}>
+      {title && <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "13px" }}>{title}</div>}
       {children}
     </div>
   );
@@ -1196,17 +1190,17 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 function MetaRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <div style={{ fontSize: "10px", color: "#aaaaaa", fontWeight: 600, marginBottom: "2px" }}>{label}</div>
-      <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a", fontFamily: mono ? "monospace" : "inherit", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
+      <div style={{ fontSize: "10px", color: "#9a978f", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "3px" }}>{label}</div>
+      <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#232323", fontFamily: mono ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.35, minWidth: 0 }}>{value}</div>
     </div>
   );
 }
 
 function PRow({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderBottom: "1px solid rgba(0,0,0,0.04)", fontSize: "12px" }}>
-      <span style={{ color: "#888882" }}>{label}</span>
-      <span style={{ fontWeight: 600, color: highlight ? "#2563eb" : "#0a0a0a", fontFamily: highlight ? "monospace" : "inherit" }}>{value}</span>
+    <div style={{ padding: "8px 0", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
+      <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "#9a978f", marginBottom: "3px" }}>{label}</div>
+      <div style={{ fontSize: "12.5px", fontWeight: 600, color: highlight ? "#2563eb" : "#232323", fontFamily: highlight ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.4 }}>{value}</div>
     </div>
   );
 }
@@ -1228,10 +1222,10 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
     <div id={`det-${det.uid}`}
       style={{
         background: "#ffffff",
-        border: `1px solid ${selected ? "#f5c518" : det.deleted ? "#fecaca" : "rgba(0,0,0,0.07)"}`,
-        borderRadius: "10px", overflow: "hidden", flexShrink: 0,
+        border: `1px solid ${selected ? "#232323" : det.deleted ? "#fecaca" : "#E5DED2"}`,
+        borderRadius: "12px", overflow: "hidden", flexShrink: 0,
         opacity: det.deleted ? 0.55 : 1,
-        boxShadow: selected ? "0 0 0 3px rgba(245,197,24,0.15)" : "none",
+        boxShadow: selected ? "0 0 0 3px rgba(20,20,20,0.15)" : "none",
         transition: "all 0.1s",
       }}
     >
@@ -1249,12 +1243,12 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
         {/* Info */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: det.deleted ? "#b91c1c" : "#0a0a0a" }}>{prettify(det.damage)}</span>
+            <span style={{ fontSize: "13px", fontWeight: 700, color: det.deleted ? "#b91c1c" : "#232323" }}>{prettify(det.damage)}</span>
             <span style={{ fontSize: "10px", fontWeight: 700, background: sev.bg, color: sev.fg, padding: "2px 7px", borderRadius: "20px" }}>{prettify(det.severity)}</span>
             {det.source === "human" && <span style={{ fontSize: "10px", fontWeight: 700, background: "#f5f3ff", color: "#7c3aed", padding: "2px 7px", borderRadius: "20px" }}>Human</span>}
             {(det.bboxChanged || det.classChanged) && !det.deleted && <span style={{ fontSize: "10px", fontWeight: 700, background: "#fffbeb", color: "#b45309", padding: "2px 7px", borderRadius: "20px" }}>Edited</span>}
           </div>
-          <div style={{ fontSize: "11px", color: "#888882", marginTop: "1px" }}>
+          <div style={{ fontSize: "11px", color: "#685D54", marginTop: "1px" }}>
             {prettify(det.part)}
             {det.confidence > 0 && det.source === "ai" && <span style={{ color: "#cccccc" }}> · {Math.round(det.confidence * 100)}%</span>}
           </div>
@@ -1262,7 +1256,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
 
         {/* Cost — always visible, full width */}
         <div style={{ flexShrink: 0, textAlign: "right", minWidth: "100px" }}>
-          <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", whiteSpace: "nowrap" }}>{fmtCost(det.costMin, det.costMax)}</div>
+          <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323", whiteSpace: "nowrap" }}>{fmtCost(det.costMin, det.costMax)}</div>
         </div>
 
         {/* Action buttons */}
@@ -1274,7 +1268,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
                 <Trash2 size={11} />
               </button>
               <button onClick={(e) => { e.stopPropagation(); onSelect(); }}
-                style={{ padding: "4px 6px", background: expanded ? "#f5f5f0" : "transparent", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", color: "#666660" }}>
+                style={{ padding: "4px 6px", background: expanded ? "#EFE8DC" : "transparent", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", color: "#685D54" }}>
                 <Edit3 size={11} />
               </button>
             </>
@@ -1289,7 +1283,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
 
       {/* Inline editor */}
       {expanded && (
-        <div style={{ borderTop: "1px solid rgba(0,0,0,0.06)", background: "#fafafa", padding: "12px" }}>
+        <div style={{ borderTop: "1px solid rgba(0,0,0,0.06)", background: "#EFE8DC", padding: "12px" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
             <Field label="DAMAGE TYPE">
               <select value={det.damage} onChange={(e) => onUpdate({ damage: e.target.value })} style={selectStyle}>
@@ -1319,7 +1313,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
 const selectStyle: React.CSSProperties = {
   width: "100%", padding: "6px 8px", fontSize: "12px",
   border: "1px solid rgba(0,0,0,0.12)", borderRadius: "7px",
-  background: "#ffffff", color: "#0a0a0a", outline: "none",
+  background: "#ffffff", color: "#232323", outline: "none",
 };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

@@ -55,32 +55,32 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
     display: "block",
     fontSize: "11px",
     fontWeight: 700,
-    color: "#888882",
+    color: "#685D54",
     letterSpacing: "0.07em",
     marginBottom: "8px",
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#0a0a0a", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column" }}>
+    <div style={{ minHeight: "100vh", background: "#232323", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column" }}>
 
       {/* Nav */}
       <nav style={{ background: "rgba(10,10,10,0.88)", backdropFilter: "blur(16px)", borderBottom: "1px solid #1e1e1e", padding: "0 48px", height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ width: "36px", height: "36px", background: "var(--accent)", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Car size={18} color="#0a0a0a" />
+          <div style={{ width: "36px", height: "36px", background: "#232323", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Car size={18} color="#ffffff" />
           </div>
           <div>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>AutoReg <span style={{ color: "var(--accent)" }}>AI</span></span>
-            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#444440", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
+            <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>AutoReg <span style={{ color: "#232323" }}>AI</span></span>
+            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <span style={{ fontSize: "13px", color: "#888882" }}>Already an admin?</span>
+          <span style={{ fontSize: "13px", color: "#685D54" }}>Already an admin?</span>
           <button
             onClick={onBackToLogin}
-            style={{ background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", padding: "9px 20px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "#fde047")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "var(--accent)")}
+            style={{ background: "#232323", color: "#ffffff", border: "none", borderRadius: "8px", padding: "9px 20px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#000000")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "#232323")}
           >
             Login
           </button>
@@ -88,9 +88,9 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
       </nav>
 
       {/* Background grid */}
-      <div style={{ position: "fixed", inset: 0, backgroundImage: `linear-gradient(rgba(245,197,24,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(245,197,24,0.03) 1px, transparent 1px)`, backgroundSize: "60px 60px", pointerEvents: "none", zIndex: 0 }} />
+      <div style={{ position: "fixed", inset: 0, backgroundImage: `linear-gradient(rgba(20,20,20,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(20,20,20,0.03) 1px, transparent 1px)`, backgroundSize: "60px 60px", pointerEvents: "none", zIndex: 0 }} />
       {/* Radial glow */}
-      <div style={{ position: "fixed", top: "30%", left: "50%", transform: "translate(-50%, -50%)", width: "600px", height: "600px", background: "radial-gradient(ellipse, rgba(245,197,24,0.06) 0%, transparent 70%)", pointerEvents: "none", zIndex: 0 }} />
+      <div style={{ position: "fixed", top: "30%", left: "50%", transform: "translate(-50%, -50%)", width: "600px", height: "600px", background: "radial-gradient(ellipse, rgba(20,20,20,0.06) 0%, transparent 70%)", pointerEvents: "none", zIndex: 0 }} />
 
       {/* Content */}
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "48px 24px", position: "relative", zIndex: 1 }}>
@@ -99,13 +99,13 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
           {/* Header */}
           <div style={{ marginBottom: "32px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
-              <div style={{ width: "36px", height: "36px", background: "rgba(245,197,24,0.12)", border: "1px solid rgba(245,197,24,0.25)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Shield size={18} color="var(--accent)" />
+              <div style={{ width: "36px", height: "36px", background: "rgba(20,20,20,0.12)", border: "1px solid rgba(20,20,20,0.25)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Shield size={18} color="#232323" />
               </div>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#444440", letterSpacing: "0.08em" }}>AUTHORISED PERSONNEL ONLY</span>
+              <span style={{ fontSize: "11px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>AUTHORISED PERSONNEL ONLY</span>
             </div>
             <h1 style={{ fontSize: "26px", fontWeight: 800, color: "#ffffff", marginBottom: "6px", letterSpacing: "-0.02em" }}>Create Admin Account</h1>
-            <p style={{ fontSize: "13px", color: "#666660" }}>Set up your admin console access</p>
+            <p style={{ fontSize: "13px", color: "#685D54" }}>Set up your admin console access</p>
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -126,7 +126,7 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
                 placeholder="Admin Name"
                 required
                 style={inputStyle}
-                onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+                onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
                 onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
               />
             </div>
@@ -135,7 +135,7 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
             <div>
               <label style={labelStyle}>PHONE NUMBER</label>
               <div style={{ display: "flex", gap: "8px" }}>
-                <div style={{ padding: "13px 16px", border: "1px solid #2a2a2a", borderRadius: "10px", fontSize: "14px", color: "var(--accent)", background: "#1a1a1a", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, letterSpacing: "0.02em" }}>+91</div>
+                <div style={{ padding: "13px 16px", border: "1px solid #2a2a2a", borderRadius: "10px", fontSize: "14px", color: "#232323", background: "#1a1a1a", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, letterSpacing: "0.02em" }}>+91</div>
                 <input
                   type="tel"
                   value={phone}
@@ -143,7 +143,7 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
                   placeholder="98765 43210"
                   required
                   style={{ ...inputStyle, flex: 1 }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+                  onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
                   onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
                 />
               </div>
@@ -160,13 +160,13 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
                   placeholder="Min. 4 characters"
                   required
                   style={{ ...inputStyle, paddingRight: "44px" }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+                  onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
                   onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#666660", display: "flex", alignItems: "center" }}
+                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#685D54", display: "flex", alignItems: "center" }}
                 >
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -184,13 +184,13 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
                   placeholder="Re-enter password"
                   required
                   style={{ ...inputStyle, paddingRight: "44px" }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+                  onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
                   onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirm(!showConfirm)}
-                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#666660", display: "flex", alignItems: "center" }}
+                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#685D54", display: "flex", alignItems: "center" }}
                 >
                   {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -201,20 +201,20 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
             <button
               type="submit"
               disabled={loading}
-              style={{ width: "100%", padding: "14px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px" }}
-              onMouseEnter={(e) => !loading && (e.currentTarget.style.background = "#fde047")}
-              onMouseLeave={(e) => !loading && (e.currentTarget.style.background = "var(--accent)")}
+              style={{ width: "100%", padding: "14px", background: "#232323", color: "#ffffff", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px" }}
+              onMouseEnter={(e) => !loading && (e.currentTarget.style.background = "#000000")}
+              onMouseLeave={(e) => !loading && (e.currentTarget.style.background = "#232323")}
             >
               {loading ? "Creating account…" : "Create Account"}
             </button>
 
             {/* Login link */}
-            <p style={{ textAlign: "center", fontSize: "13px", color: "#666660", marginTop: "4px" }}>
+            <p style={{ textAlign: "center", fontSize: "13px", color: "#685D54", marginTop: "4px" }}>
               Already have an account?{" "}
               <button
                 type="button"
                 onClick={onBackToLogin}
-                style={{ background: "transparent", border: "none", color: "var(--accent)", fontWeight: 700, cursor: "pointer", fontSize: "13px" }}
+                style={{ background: "transparent", border: "none", color: "#232323", fontWeight: 700, cursor: "pointer", fontSize: "13px" }}
               >
                 Login
               </button>

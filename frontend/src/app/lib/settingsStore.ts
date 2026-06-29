@@ -4,6 +4,7 @@
 // to CSS variables so the whole app reflects it live.
 
 import { apiGetSettings, apiPutSettings } from "./dataApi";
+import { setActiveCurrency } from "./currency";
 
 export interface AppSettings {
   // Profile extras not held by the auth record.
@@ -47,7 +48,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dateFormat: "DD/MM/YYYY",
   currency: "INR (₹)",
   theme: "Black & Yellow",
-  accent: "#f5c518",
+  accent: "#232323",
   sidebarCollapsed: false,
   compactMode: false,
 };
@@ -72,6 +73,7 @@ export async function hydrateSettings(): Promise<void> {
     cache = { ...DEFAULT_SETTINGS };
   }
   applyAppearance(cache);
+  setActiveCurrency(cache.currency);
   window.dispatchEvent(new CustomEvent(EVENT, { detail: cache }));
 }
 
@@ -79,12 +81,14 @@ export async function hydrateSettings(): Promise<void> {
 export function resetSettings(): void {
   cache = { ...DEFAULT_SETTINGS };
   applyAppearance(cache);
+  setActiveCurrency(cache.currency);
   window.dispatchEvent(new CustomEvent(EVENT, { detail: cache }));
 }
 
 export function saveSettings(_phone: string, settings: AppSettings): void {
   cache = settings;
   applyAppearance(settings);
+  setActiveCurrency(settings.currency);
   window.dispatchEvent(new CustomEvent(EVENT, { detail: settings }));
   apiPutSettings(settings).catch(() => hydrateSettings());
 }
@@ -92,12 +96,12 @@ export function saveSettings(_phone: string, settings: AppSettings): void {
 // Pick readable text/icon colour for a given accent background.
 function contrastOn(hex: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return "#0a0a0a";
+  if (!m) return "#232323";
   const n = parseInt(m[1], 16);
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   // Perceived luminance — light accents get dark text, dark accents get white.
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.6 ? "#0a0a0a" : "#ffffff";
+  return lum > 0.6 ? "#232323" : "#ffffff";
 }
 
 // Push the saved appearance into CSS variables that the whole app reads.

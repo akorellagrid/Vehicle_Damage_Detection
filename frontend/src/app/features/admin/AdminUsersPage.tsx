@@ -14,12 +14,12 @@ interface Props {
 }
 
 const T = {
-  bg:      "#f5f5f0",
+  bg:      "#EFE8DC",
   surface: "#ffffff",
   border:  "rgba(0,0,0,0.06)",
   borderM: "rgba(0,0,0,0.1)",
-  text:    "#0a0a0a",
-  sub:     "#888882",
+  text:    "#232323",
+  sub:     "#685D54",
   muted:   "#aaaaaa",
 };
 
@@ -50,9 +50,9 @@ function StatusBadge({ status }: { status: string | null }) {
   const MAP: Record<string, { bg: string; text: string; label: string }> = {
     "auto-approved":  { bg: "#d1fae5", text: "#065f46", label: "Auto-Approved" },
     "pending-review": { bg: "#fef9c3", text: "#854d0e", label: "Pending Review" },
-    "no-damage":      { bg: "#e8e8e3", text: "#666660", label: "No Damage" },
+    "no-damage":      { bg: "#E5DED2", text: "#685D54", label: "No Damage" },
   };
-  const s = MAP[status] ?? { bg: "#e8e8e3", text: "#666660", label: status };
+  const s = MAP[status] ?? { bg: "#E5DED2", text: "#685D54", label: status };
   return <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: s.bg, color: s.text }}>{s.label}</span>;
 }
 
@@ -64,7 +64,7 @@ function JobStatusBadge({ status }: { status: string }) {
     review_expired: { bg: "#fee2e2", text: "#991b1b" },
     failed:         { bg: "#fee2e2", text: "#991b1b" },
   };
-  const s = MAP[status] ?? { bg: "#e8e8e3", text: "#666660" };
+  const s = MAP[status] ?? { bg: "#E5DED2", text: "#685D54" };
   return <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: s.bg, color: s.text }}>{status}</span>;
 }
 
@@ -72,7 +72,7 @@ function JobStatusBadge({ status }: { status: string }) {
 function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const initials = name.trim().split(" ").map((w) => w[0] ?? "").slice(0, 2).join("").toUpperCase() || "?";
   return (
-    <div style={{ width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", color: "#0a0a0a", fontSize: `${Math.round(size * 0.33)}px`, fontWeight: 800, flexShrink: 0 }}>
+    <div style={{ width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: "#232323", display: "flex", alignItems: "center", justifyContent: "center", color: "#ffffff", fontSize: `${Math.round(size * 0.33)}px`, fontWeight: 800, flexShrink: 0 }}>
       {initials}
     </div>
   );
@@ -85,7 +85,7 @@ function SectionCard({ title, count, icon, children }: { title: string; count: n
       <div style={{ padding: "14px 18px", borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: "10px" }}>
         <span style={{ color: T.sub }}>{icon}</span>
         <span style={{ fontSize: "13px", fontWeight: 700, color: T.text }}>{title}</span>
-        <span style={{ marginLeft: "auto", fontSize: "11px", fontWeight: 700, background: "#f5f5f0", color: T.sub, padding: "2px 8px", borderRadius: "20px" }}>{count}</span>
+        <span style={{ marginLeft: "auto", fontSize: "11px", fontWeight: 700, background: "#EFE8DC", color: T.sub, padding: "2px 8px", borderRadius: "20px" }}>{count}</span>
       </div>
       {children}
     </div>
@@ -130,8 +130,8 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
       {/* Back + user header */}
       <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
         <button onClick={onBack}
-          style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f5f5f0", border: `1px solid ${T.borderM}`, borderRadius: "8px", padding: "7px 12px", fontSize: "12px", fontWeight: 600, color: T.text, cursor: "pointer" }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+          style={{ display: "flex", alignItems: "center", gap: "6px", background: "#EFE8DC", border: `1px solid ${T.borderM}`, borderRadius: "8px", padding: "7px 12px", fontSize: "12px", fontWeight: 600, color: T.text, cursor: "pointer" }}
+          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#232323")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = T.borderM)}>
           <ArrowLeft size={13} /> All Users
         </button>
@@ -173,7 +173,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
-                  <tr style={{ background: "#fafafa" }}>
+                  <tr style={{ background: "#EFE8DC" }}>
                     {["Vehicle ID", "Make", "Model", "Year", "License Plate", "Added"].map((h) => (
                       <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
@@ -204,7 +204,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
-                  <tr style={{ background: "#fafafa" }}>
+                  <tr style={{ background: "#EFE8DC" }}>
                     {["Claim ID", "Vehicle", "Status", "Findings", "Cost Range", "Submitted"].map((h) => (
                       <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
@@ -237,7 +237,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                 <thead>
-                  <tr style={{ background: "#fafafa" }}>
+                  <tr style={{ background: "#EFE8DC" }}>
                     {["Job ID", "Claim", "Status", "Decision", "Cost Range", "Corrected", "Created"].map((h) => (
                       <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
@@ -248,10 +248,10 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
                     <tr key={j.job_id}
                       onClick={() => onSelectJob(j.job_id)}
                       style={{ borderTop: i === 0 ? "none" : `1px solid ${T.border}`, cursor: "pointer" }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                       onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
                       <td style={{ padding: "10px 14px" }}>
-                        <code style={{ fontSize: "11px", color: "#888882", background: "#f5f5f0", padding: "2px 6px", borderRadius: "4px" }}>{j.job_id.slice(0, 12)}…</code>
+                        <code style={{ fontSize: "11px", color: "#685D54", background: "#EFE8DC", padding: "2px 6px", borderRadius: "4px" }}>{j.job_id.slice(0, 12)}…</code>
                       </td>
                       <td style={{ padding: "10px 14px", color: "#2563eb", fontWeight: 600 }}>{j.claim_id ?? "—"}</td>
                       <td style={{ padding: "10px 14px" }}><JobStatusBadge status={j.status} /></td>
@@ -312,7 +312,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
           {selectedUser ? (
             <>
               <button onClick={() => setSelectedUser(null)}
-                style={{ display: "flex", alignItems: "center", gap: "6px", background: "#f5f5f0", border: `1px solid ${T.borderM}`, borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, color: T.text, cursor: "pointer" }}>
+                style={{ display: "flex", alignItems: "center", gap: "6px", background: "#EFE8DC", border: `1px solid ${T.borderM}`, borderRadius: "8px", padding: "6px 12px", fontSize: "12px", fontWeight: 600, color: T.text, cursor: "pointer" }}>
                 <ArrowLeft size={13} /> Users
               </button>
               <span style={{ fontSize: "15px", fontWeight: 700, color: T.text }}>User Detail</span>
@@ -327,7 +327,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
               <div style={{ position: "relative" }}>
                 <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: T.muted }} />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or phone…"
-                  style={{ paddingLeft: "32px", paddingRight: "12px", paddingTop: "8px", paddingBottom: "8px", border: `1px solid ${T.borderM}`, borderRadius: "8px", fontSize: "13px", color: T.text, background: "#f5f5f0", outline: "none", width: "240px", fontFamily: "inherit" }} />
+                  style={{ paddingLeft: "32px", paddingRight: "12px", paddingTop: "8px", paddingBottom: "8px", border: `1px solid ${T.borderM}`, borderRadius: "8px", fontSize: "13px", color: T.text, background: "#EFE8DC", outline: "none", width: "240px", fontFamily: "inherit" }} />
               </div>
             </>
           )}
@@ -362,7 +362,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
                     <thead>
-                      <tr style={{ background: "#fafafa" }}>
+                      <tr style={{ background: "#EFE8DC" }}>
                         {["User", "Phone", "Joined", "Claims", "Vehicles", "Cost Exposure", "Actions"].map((h) => (
                           <th key={h} style={{ padding: "11px 16px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
                         ))}
@@ -372,7 +372,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                       {filtered.map((u, i) => (
                         <tr key={u.id}
                           style={{ borderTop: i === 0 ? "none" : `1px solid ${T.border}`, cursor: "pointer", transition: "background 0.1s" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                           onClick={() => setSelectedUser(u.id)}>
                           <td style={{ padding: "12px 16px" }}>
@@ -396,7 +396,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                           </td>
                           <td style={{ padding: "12px 16px" }}>
                             <button onClick={(e) => { e.stopPropagation(); setSelectedUser(u.id); }}
-                              style={{ display: "flex", alignItems: "center", gap: "5px", padding: "5px 10px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                              style={{ display: "flex", alignItems: "center", gap: "5px", padding: "5px 10px", background: "#232323", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
                               View Details <ChevronRight size={12} />
                             </button>
                           </td>

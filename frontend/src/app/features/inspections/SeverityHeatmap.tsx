@@ -234,10 +234,10 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
   };
 
   return (
-    <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", fontFamily: "'Inter', system-ui, sans-serif" }}>
+    <div style={{ display: "flex", gap: "24px", alignItems: "flex-start", flexWrap: "wrap", fontFamily: "'Inter', system-ui, sans-serif" }}>
 
       {/* ── Left: rotatable 3D car ──────────────────────────────────────────── */}
-      <div style={{ flex: "1 1 620px", minWidth: "500px", maxWidth: "860px" }}>
+      <div style={{ flex: "1 1 420px", minWidth: "320px", maxWidth: "860px" }}>
 
         {/* Severity legend pills */}
         <div style={{ display: "flex", gap: "5px", marginBottom: "12px", flexWrap: "wrap" }}>
@@ -264,9 +264,9 @@ export function SeverityHeatmap({ detections }: SeverityHeatmapProps) {
                   style={{
                     padding: "6px 12px", borderRadius: "8px", fontSize: "11px", fontWeight: 700,
                     cursor: "pointer", transition: "all 0.12s",
-                    border: `1px solid ${active ? "#0a0a0a" : "#e5e7eb"}`,
-                    background: active ? "#0a0a0a" : "#ffffff",
-                    color: active ? "var(--accent)" : "#555550",
+                    border: `1px solid ${active ? "#232323" : "#e5e7eb"}`,
+                    background: active ? "#232323" : "#ffffff",
+                    color: active ? "#232323" : "#555550",
                   }}>
                   {ANGLE_LABEL[a]}
                 </button>

@@ -67,49 +67,49 @@ export function TopBar({ title, breadcrumb, onNavigate }: TopBarProps) {
   }
 
   return (
-    <header style={{ height: "64px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.08)", display: "flex", alignItems: "center", padding: "0 24px", gap: "16px", position: "sticky", top: 0, zIndex: 5 }}>
+    <header style={{ height: "64px", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(10px)", borderBottom: "1px solid #E5DED2", display: "flex", alignItems: "center", padding: "0 max(20px, 2vw)", gap: "16px", position: "sticky", top: 0, zIndex: 5 }}>
       <div style={{ flex: 1 }}>
         {breadcrumb && breadcrumb.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
             {breadcrumb.map((crumb, i) => (
               <span key={crumb} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <span style={{ color: "#888882", fontSize: "11px" }}>{crumb}</span>
-                {i < breadcrumb.length - 1 && <ChevronRight size={10} color="#888882" />}
+                <span style={{ color: "#685D54", fontSize: "11px" }}>{crumb}</span>
+                {i < breadcrumb.length - 1 && <ChevronRight size={10} color="#685D54" />}
               </span>
             ))}
           </div>
         )}
-        <h1 style={{ fontSize: "16px", fontWeight: 600, color: "#0a0a0a", lineHeight: 1 }}>{title}</h1>
+        <h1 style={{ fontSize: "18px", fontWeight: 600, color: "#232323", letterSpacing: "-0.025em", lineHeight: 1 }}>{title}</h1>
       </div>
 
       {/* Global search */}
       <div ref={wrapRef} style={{ position: "relative", width: "260px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "#f5f5f0", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "8px", padding: "6px 12px" }}>
-          <Search size={14} color="#888882" />
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "#EFE8DC", border: "1px solid #E5DED2", borderRadius: "999px", padding: "8px 15px" }}>
+          <Search size={14} color="#A39382" />
           <input
             type="text"
             placeholder="Search vehicles or claims…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
             onFocus={() => setOpen(true)}
-            style={{ background: "transparent", border: "none", outline: "none", fontSize: "13px", color: "#0a0a0a", width: "100%" }}
+            style={{ background: "transparent", border: "none", outline: "none", fontSize: "13px", color: "#232323", width: "100%" }}
           />
         </div>
 
         {open && query.trim() && (
           <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, background: "#ffffff", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "10px", boxShadow: "0 12px 32px rgba(0,0,0,0.14)", overflow: "hidden", zIndex: 20, maxHeight: "360px", overflowY: "auto" }}>
             {!hasResults && (
-              <div style={{ padding: "16px", fontSize: "12px", color: "#888882", textAlign: "center" }}>No matches found.</div>
+              <div style={{ padding: "16px", fontSize: "12px", color: "#685D54", textAlign: "center" }}>No matches found.</div>
             )}
             {results.vehicles.length > 0 && (
               <div>
                 <div style={{ padding: "8px 12px 4px", fontSize: "9px", fontWeight: 700, color: "#aaaaaa", letterSpacing: "0.08em" }}>VEHICLES</div>
                 {results.vehicles.map((v) => (
                   <button key={v.id} onClick={() => go("detail", v.id)} style={resultBtn}>
-                    <Car size={15} color="#888882" />
+                    <Car size={15} color="#685D54" />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{v.year} {v.make} {v.model}</div>
-                      <div style={{ fontSize: "10px", color: "#888882" }}>{v.licenseplate}</div>
+                      <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{v.year} {v.make} {v.model}</div>
+                      <div style={{ fontSize: "10px", color: "#685D54" }}>{v.licenseplate}</div>
                     </div>
                   </button>
                 ))}
@@ -120,10 +120,10 @@ export function TopBar({ title, breadcrumb, onNavigate }: TopBarProps) {
                 <div style={{ padding: "8px 12px 4px", fontSize: "9px", fontWeight: 700, color: "#aaaaaa", letterSpacing: "0.08em" }}>CLAIMS</div>
                 {results.claims.map((c) => (
                   <button key={c.id} onClick={() => go("claims")} style={resultBtn}>
-                    <ClipboardCheck size={15} color="#888882" />
+                    <ClipboardCheck size={15} color="#685D54" />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{c.id}</div>
-                      <div style={{ fontSize: "10px", color: "#888882", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.vehicle}</div>
+                      <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{c.id}</div>
+                      <div style={{ fontSize: "10px", color: "#685D54", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.vehicle}</div>
                     </div>
                   </button>
                 ))}
@@ -137,7 +137,8 @@ export function TopBar({ title, breadcrumb, onNavigate }: TopBarProps) {
       <button
         onClick={() => onNavigate("notifications")}
         title="Notifications"
-        style={{ position: "relative", background: "#f5f5f0", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "8px", width: "36px", height: "36px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#0a0a0a" }}
+        aria-label={unseen > 0 ? `Notifications, ${unseen} unread` : "Notifications"}
+        style={{ position: "relative", background: "#EFE8DC", border: "1px solid #E5DED2", borderRadius: "50%", width: "38px", height: "38px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#232323" }}
       >
         <Bell size={16} />
         {unseen > 0 && (
@@ -148,7 +149,7 @@ export function TopBar({ title, breadcrumb, onNavigate }: TopBarProps) {
       </button>
 
       {/* Date */}
-      <div style={{ padding: "6px 12px", background: "#0a0a0a", borderRadius: "8px", color: "var(--accent)", fontSize: "11px", fontWeight: 600, letterSpacing: "0.04em", whiteSpace: "nowrap" }}>
+      <div style={{ padding: "8px 15px", background: "var(--accent, #232323)", borderRadius: "999px", color: "var(--accent-foreground, #ffffff)", fontSize: "11px", fontWeight: 600, letterSpacing: "0.02em", whiteSpace: "nowrap" }}>
         {new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
       </div>
     </header>

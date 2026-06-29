@@ -15,11 +15,11 @@ function TypeBar({ label, value, total, color }: { label: string; value: number;
   const pct = total > 0 ? Math.max(2, (value / total) * 100) : 0;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
-      <div style={{ width: "110px", fontSize: "12px", color: "#666660", flexShrink: 0 }}>{label}</div>
-      <div style={{ flex: 1, height: "8px", background: "#f0f0eb", borderRadius: "4px", overflow: "hidden" }}>
+      <div style={{ width: "110px", fontSize: "12px", color: "#685D54", flexShrink: 0 }}>{label}</div>
+      <div style={{ flex: 1, height: "8px", background: "#EFE8DC", borderRadius: "4px", overflow: "hidden" }}>
         <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: "4px", transition: "width 0.5s ease" }} />
       </div>
-      <div style={{ width: "30px", textAlign: "right", fontSize: "12px", fontWeight: 700, color: "#0a0a0a", flexShrink: 0 }}>{value}</div>
+      <div style={{ width: "30px", textAlign: "right", fontSize: "12px", fontWeight: 700, color: "#232323", flexShrink: 0 }}>{value}</div>
     </div>
   );
 }
@@ -80,15 +80,15 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
 }`;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#f5f5f0", overflow: "hidden" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EFE8DC", overflow: "hidden" }}>
       <AdminSidebar adminName={adminName} activePage="export" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Top bar */}
-        <div style={{ height: "60px", background: "#fff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+        <div style={{ height: "60px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <Download size={18} color="#6366f1" />
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a" }}>Export & Training Data</span>
+            <Download size={18} color="#232323" />
+            <span style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Export & Training Data</span>
           </div>
           {loading && <RefreshCw size={13} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa" }} />}
         </div>
@@ -115,7 +115,7 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
                 label: "Coverage",
                 value: stats ? `${stats.corrections.coverage_pct}%` : "—",
                 sub: "Jobs with human review",
-                accent: "#6366f1",
+                accent: "#232323",
               },
               {
                 label: "Reasoning Comments",
@@ -124,8 +124,8 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
                 accent: "#f59e0b",
               },
             ].map((card) => (
-              <div key={card.label} style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px 22px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#888882", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "8px" }}>{card.label}</div>
+              <div key={card.label} style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "20px 22px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "8px" }}>{card.label}</div>
                 <div style={{ fontSize: "28px", fontWeight: 800, color: card.accent, lineHeight: 1.1 }}>{card.value}</div>
                 <div style={{ fontSize: "11px", color: "#aaaaaa", marginTop: "6px" }}>{card.sub}</div>
               </div>
@@ -136,17 +136,17 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
 
             {/* Panel 1 — Correction Annotations */}
-            <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", gap: "16px" }}>
               <div>
-                <div style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>Correction Annotations (JSONL)</div>
-                <div style={{ fontSize: "12px", color: "#666660", lineHeight: 1.6 }}>
+                <div style={{ fontSize: "14px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>Correction Annotations (JSONL)</div>
+                <div style={{ fontSize: "12px", color: "#685D54", lineHeight: 1.6 }}>
                   Human-in-the-loop correction records. Each line is a job with detection-level annotation types (T1–T5). Use for GEPA supervised fine-tuning.
                 </div>
               </div>
 
               {bdTotal > 0 && (
                 <div>
-                  <div style={{ fontSize: "11px", fontWeight: 600, color: "#888882", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "10px" }}>Correction Type Breakdown</div>
+                  <div style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "10px" }}>Correction Type Breakdown</div>
                   {typeRows.map((row) => (
                     <TypeBar key={row.key} label={row.label} value={bd[row.key] ?? 0} total={bdTotal} color={row.color} />
                   ))}
@@ -159,27 +159,27 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
 
               <button
                 onClick={() => { window.location.href = getExportUrl(); }}
-                style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", background: "#0a0a0a", color: "#fff", border: "none", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer", marginTop: "auto" }}
+                style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", background: "#232323", color: "#fff", border: "none", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer", marginTop: "auto" }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = "#222")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "#0a0a0a")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "#232323")}
               >
                 <Download size={14} /> Download JSONL
               </button>
             </div>
 
             {/* Panel 2 — VLM Reasoning Comments */}
-            <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", gap: "16px" }}>
               <div>
-                <div style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>VLM Reasoning Comments (JSONL)</div>
-                <div style={{ fontSize: "12px", color: "#666660", lineHeight: 1.6 }}>
+                <div style={{ fontSize: "14px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>VLM Reasoning Comments (JSONL)</div>
+                <div style={{ fontSize: "12px", color: "#685D54", lineHeight: 1.6 }}>
                   Admin annotations on VLM thought process — final thoughts, tool call quality, detection descriptions. Use for reasoning RLHF or DPO datasets.
                 </div>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: "12px", color: "#888882" }}>Total comments</span>
-                  <span style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a" }}>{stats?.corrections.reasoning_comments ?? "—"}</span>
+                  <span style={{ fontSize: "12px", color: "#685D54" }}>Total comments</span>
+                  <span style={{ fontSize: "14px", fontWeight: 700, color: "#232323" }}>{stats?.corrections.reasoning_comments ?? "—"}</span>
                 </div>
                 <div style={{ fontSize: "11px", color: "#aaaaaa", lineHeight: 1.5 }}>
                   Comments cover reasoning layers: <em>vlm_thought</em>, <em>tool_call</em>, <em>detection_description</em>, and <em>overall</em>. Each comment includes a quality rating (correct / misleading / wrong / incomplete).
@@ -188,9 +188,9 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
 
               <button
                 onClick={() => { window.location.href = getReasoningExportUrl(); }}
-                style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", background: "#6366f1", color: "#fff", border: "none", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer", marginTop: "auto" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#4f46e5")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "#6366f1")}
+                style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", background: "#232323", color: "#fff", border: "none", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer", marginTop: "auto" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "#463d34")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "#232323")}
               >
                 <Download size={14} /> Download JSONL
               </button>
@@ -198,24 +198,24 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
           </div>
 
           {/* Row 3 — How to use + format samples */}
-          <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-            <div style={{ fontSize: "14px", fontWeight: 700, color: "#0a0a0a", marginBottom: "16px" }}>How to Use This Data</div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "24px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+            <div style={{ fontSize: "14px", fontWeight: 700, color: "#232323", marginBottom: "16px" }}>How to Use This Data</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
               <div>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>Correction Annotations → GEPA Fine-tuning</div>
-                <div style={{ fontSize: "12px", color: "#666660", lineHeight: 1.7, marginBottom: "12px" }}>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>Correction Annotations → GEPA Fine-tuning</div>
+                <div style={{ fontSize: "12px", color: "#685D54", lineHeight: 1.7, marginBottom: "12px" }}>
                   The corrections JSONL contains detection-level annotation types (T1–T5) for every reviewed job. Feed this to a GEPA (Grounded Error-corrected Prediction Annotation) pipeline to supervise VLM fine-tuning. Focus on T3 (wrong class) and T4 (both wrong) to improve spatial and semantic understanding.
                 </div>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#888882", marginBottom: "6px", letterSpacing: "0.04em", textTransform: "uppercase" }}>Format sample</div>
-                <pre style={{ background: "#f5f5f0", borderRadius: "8px", padding: "12px 14px", fontSize: "11px", color: "#0a0a0a", overflowX: "auto", lineHeight: 1.6, margin: 0, whiteSpace: "pre-wrap" }}>{correctionsSample}</pre>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", marginBottom: "6px", letterSpacing: "0.04em", textTransform: "uppercase" }}>Format sample</div>
+                <pre style={{ background: "#EFE8DC", borderRadius: "8px", padding: "12px 14px", fontSize: "11px", color: "#232323", overflowX: "auto", lineHeight: 1.6, margin: 0, whiteSpace: "pre-wrap" }}>{correctionsSample}</pre>
               </div>
               <div>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>Reasoning Comments → RLHF / DPO</div>
-                <div style={{ fontSize: "12px", color: "#666660", lineHeight: 1.7, marginBottom: "12px" }}>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>Reasoning Comments → RLHF / DPO</div>
+                <div style={{ fontSize: "12px", color: "#685D54", lineHeight: 1.7, marginBottom: "12px" }}>
                   Reasoning comments annotate the quality of the VLM's thought process at multiple layers. Use correct vs wrong/misleading pairs for DPO (Direct Preference Optimisation) or as a reward signal for RLHF to improve chain-of-thought quality without sacrificing detection accuracy.
                 </div>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#888882", marginBottom: "6px", letterSpacing: "0.04em", textTransform: "uppercase" }}>Format sample</div>
-                <pre style={{ background: "#f5f5f0", borderRadius: "8px", padding: "12px 14px", fontSize: "11px", color: "#0a0a0a", overflowX: "auto", lineHeight: 1.6, margin: 0, whiteSpace: "pre-wrap" }}>{reasoningSample}</pre>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", marginBottom: "6px", letterSpacing: "0.04em", textTransform: "uppercase" }}>Format sample</div>
+                <pre style={{ background: "#EFE8DC", borderRadius: "8px", padding: "12px 14px", fontSize: "11px", color: "#232323", overflowX: "auto", lineHeight: 1.6, margin: 0, whiteSpace: "pre-wrap" }}>{reasoningSample}</pre>
               </div>
             </div>
           </div>

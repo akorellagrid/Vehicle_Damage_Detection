@@ -5,6 +5,7 @@ import { SignupPage } from "./features/auth/SignupPage";
 import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage";
 import { Sidebar } from "./layouts/Sidebar";
 import { TopBar } from "./layouts/TopBar";
+import { ToastHost } from "./layouts/ToastHost";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { VehicleListPage } from "./features/vehicles/VehicleListPage";
 import { RegisterVehiclePage } from "./features/vehicles/RegisterVehiclePage";
@@ -45,9 +46,9 @@ function PlaceholderPage({ title }: { title: string }) {
   return (
     <div style={{ padding: "24px", display: "flex", alignItems: "center", justifyContent: "center", minHeight: "60vh" }}>
       <div style={{ textAlign: "center" }}>
-        <div style={{ width: "52px", height: "52px", background: "var(--accent)", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px", fontSize: "20px" }}>📋</div>
-        <h2 style={{ fontSize: "16px", fontWeight: 700, color: "#0a0a0a", marginBottom: "5px" }}>{title}</h2>
-        <p style={{ fontSize: "12px", color: "#888882" }}>This section is coming soon.</p>
+        <div style={{ width: "52px", height: "52px", background: "var(--accent, #232323)", borderRadius: "14px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px", fontSize: "20px" }}>📋</div>
+        <h2 style={{ fontSize: "16px", fontWeight: 700, color: "#232323", marginBottom: "5px" }}>{title}</h2>
+        <p style={{ fontSize: "12px", color: "#685D54" }}>This section is coming soon.</p>
       </div>
     </div>
   );
@@ -68,7 +69,8 @@ export default function App() {
       setVehicles(v);
       setActiveVehicle((prev) => {
         const match = prev ? v.find((x) => x.id === prev.id) : undefined;
-        return match ?? prev ?? v[0] ?? null;
+        // If the active vehicle was deleted, fall back to the first remaining one (or none).
+        return match ?? v[0] ?? null;
       });
     });
   }, []);
@@ -92,6 +94,14 @@ export default function App() {
     }
     return unsub;
   }, [user?.phone]);
+
+  // Per-section document title. MUST run on every render (before the auth early
+  // return below) so the hook count stays stable when `user` flips on login —
+  // a hook after a conditional return crashes the render on the first sign-in.
+  useEffect(() => {
+    const m = pageMeta[currentPage];
+    document.title = m ? `${m.title} · VehicleDamage AI` : "VehicleDamage AI";
+  }, [currentPage]);
 
   function handleNavigate(page: string, vehicleId?: string) {
     setCurrentPage(page);
@@ -126,7 +136,7 @@ export default function App() {
   const UI_SCALE = settings.compactMode ? 1 : 1.12;
 
   return (
-    <div style={{ display: "flex", height: `calc(100vh / ${UI_SCALE})`, overflow: "hidden", background: "#f5f5f0", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", zoom: UI_SCALE as unknown as number }}>
+    <div style={{ display: "flex", height: `calc(100vh / ${UI_SCALE})`, overflow: "hidden", background: "#FBF7F4", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", zoom: UI_SCALE as unknown as number }}>
       <Sidebar
         currentPage={page}
         onNavigate={handleNavigate}
@@ -141,8 +151,8 @@ export default function App() {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <TopBar title={meta.title} breadcrumb={meta.breadcrumb} onNavigate={handleNavigate} />
 
-        <main style={{ flex: 1, overflowY: "auto", background: "#f5f5f0" }}>
-          {page === "dashboard" && <DashboardPage onNavigate={handleNavigate} activeVehicle={activeVehicle} />}
+        <main style={{ flex: 1, overflowY: "auto", background: "#FBF7F4" }}>
+          {page === "dashboard" && <DashboardPage onNavigate={handleNavigate} activeVehicle={activeVehicle} onSelectVehicle={(v) => setActiveVehicle(v)} />}
           {page === "vehicles" && <VehicleListPage onNavigate={handleNavigate} />}
           {page === "register" && <RegisterVehiclePage onNavigate={handleNavigate} />}
           {page === "detail" && <VehicleDetailPage vehicleId={selectedVehicleId} onNavigate={handleNavigate} />}
@@ -155,6 +165,8 @@ export default function App() {
           {!MAIN_PAGES.includes(page) && <PlaceholderPage title={meta.title} />}
         </main>
       </div>
+
+      <ToastHost />
     </div>
   );
 }

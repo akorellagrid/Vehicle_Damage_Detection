@@ -100,7 +100,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
 
     if (check.status === "error") {
       return (
-        <div style={{ fontSize: "10px", color: "#888882", marginTop: "6px" }}>
+        <div style={{ fontSize: "10px", color: "#685D54", marginTop: "6px" }}>
           Plate check unavailable
         </div>
       );
@@ -129,7 +129,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
 
     if (ccStatus === "SKIPPED" && !best_plate) {
       return (
-        <div style={{ fontSize: "10px", color: "#888882", marginTop: "6px" }}>
+        <div style={{ fontSize: "10px", color: "#685D54", marginTop: "6px" }}>
           No plate detected in this image
         </div>
       );
@@ -137,7 +137,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
 
     // NO_RC or any other: show detected plate only
     return best_plate ? (
-      <div style={{ fontSize: "10px", color: "#888882", marginTop: "6px" }}>
+      <div style={{ fontSize: "10px", color: "#685D54", marginTop: "6px" }}>
         Detected plate: <strong>{best_plate}</strong>
       </div>
     ) : null;
@@ -150,13 +150,13 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
         <div>
-          <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a" }}>Vehicle Damage Documentation</h3>
-          <p style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
+          <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#232323" }}>Vehicle Damage Documentation</h3>
+          <p style={{ fontSize: "11px", color: "#685D54", marginTop: "2px" }}>
             Upload photos for all 4 sides. Supported: JPG, PNG, WEBP (max 10MB)
             {vehicleId && " — plate number will be verified automatically on upload."}
           </p>
         </div>
-        <div style={{ background: uploadedCount === 4 ? "#d1fae5" : "#f5f5f0", color: uploadedCount === 4 ? "#065f46" : "#888882", fontSize: "11px", fontWeight: 600, padding: "4px 10px", borderRadius: "20px" }}>
+        <div style={{ background: uploadedCount === 4 ? "#d1fae5" : "#EFE8DC", color: uploadedCount === 4 ? "#065f46" : "#685D54", fontSize: "11px", fontWeight: 600, padding: "4px 10px", borderRadius: "20px" }}>
           {uploadedCount}/4 uploaded
         </div>
       </div>
@@ -171,16 +171,16 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
           return (
             <div
               key={side}
-              style={{ background: "#fafafa", border: `2px dashed ${hasImage ? "var(--accent)" : "rgba(0,0,0,0.12)"}`, borderRadius: "12px", padding: "16px", position: "relative", transition: "border-color 0.2s" }}
+              style={{ background: "#EFE8DC", border: `2px dashed ${hasImage ? "#232323" : "rgba(0,0,0,0.12)"}`, borderRadius: "12px", padding: "16px", position: "relative", transition: "border-color 0.2s" }}
             >
               {/* Side label */}
               <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "10px" }}>
-                <div style={{ width: "28px", height: "28px", background: hasImage ? "var(--accent)" : "#e8e8e3", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px" }}>
+                <div style={{ width: "28px", height: "28px", background: hasImage ? "#232323" : "#E5DED2", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px" }}>
                   {info.icon}
                 </div>
                 <div>
-                  <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{info.label}</div>
-                  <div style={{ fontSize: "10px", color: "#888882" }}>{info.desc}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{info.label}</div>
+                  <div style={{ fontSize: "10px", color: "#685D54" }}>{info.desc}</div>
                 </div>
               </div>
 
@@ -194,7 +194,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
                   />
                   <button
                     onClick={() => handleRemove(side)}
-                    style={{ position: "absolute", top: "6px", right: "6px", width: "22px", height: "22px", background: "#0a0a0a", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#ffffff" }}
+                    style={{ position: "absolute", top: "6px", right: "6px", width: "22px", height: "22px", background: "var(--accent, #232323)", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "var(--accent-foreground, #ffffff)" }}
                   >
                     <X size={11} />
                   </button>
@@ -203,12 +203,12 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
               ) : (
                 <button
                   onClick={() => fileInputRefs.current[side]?.click()}
-                  style={{ width: "100%", height: "100px", background: "transparent", border: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "6px", color: "#888882", marginBottom: "10px", borderRadius: "8px", transition: "background 0.15s" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "#f0f0eb")}
+                  style={{ width: "100%", height: "100px", background: "transparent", border: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "6px", color: "#685D54", marginBottom: "10px", borderRadius: "8px", transition: "background 0.15s" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                   onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                 >
-                  <div style={{ width: "40px", height: "40px", background: "#e8e8e3", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Camera size={18} color="#888882" />
+                  <div style={{ width: "40px", height: "40px", background: "#E5DED2", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Camera size={18} color="#685D54" />
                   </div>
                   <span style={{ fontSize: "11px", fontWeight: 500 }}>Click to upload</span>
                   <span style={{ fontSize: "10px", color: "#aaaaaa" }}>or drag & drop</span>
@@ -218,7 +218,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
               {/* Notes toggle */}
               <button
                 onClick={() => setActiveNote(activeNote === side ? null : side)}
-                style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: "11px", color: "#888882", display: "flex", alignItems: "center", gap: "4px", padding: "0" }}
+                style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: "11px", color: "#685D54", display: "flex", alignItems: "center", gap: "4px", padding: "0" }}
               >
                 <AlertCircle size={11} />
                 {dmg.notes ? "Edit damage notes" : "Add damage notes"}
@@ -230,7 +230,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
                   placeholder={`Describe ${info.label.toLowerCase()} damage…`}
                   value={dmg.notes}
                   onChange={(e) => handleNotesChange(side, e.target.value)}
-                  style={{ width: "100%", marginTop: "8px", padding: "8px", fontSize: "11px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", resize: "vertical", outline: "none", background: "#ffffff", color: "#0a0a0a", minHeight: "60px", boxSizing: "border-box" }}
+                  style={{ width: "100%", marginTop: "8px", padding: "8px", fontSize: "11px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", resize: "vertical", outline: "none", background: "#ffffff", color: "#232323", minHeight: "60px", boxSizing: "border-box" }}
                 />
               )}
 
@@ -247,7 +247,7 @@ export function DamageUploadPanel({ vehicleId, expectedPlate }: DamageUploadPane
               {!hasImage && (
                 <button
                   onClick={() => fileInputRefs.current[side]?.click()}
-                  style={{ marginTop: "8px", width: "100%", padding: "7px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}
+                  style={{ marginTop: "8px", width: "100%", padding: "7px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}
                 >
                   <Upload size={11} />
                   Upload {info.label}

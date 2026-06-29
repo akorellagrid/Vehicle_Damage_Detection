@@ -25,7 +25,7 @@ const inputStyle: React.CSSProperties = {
   border: "1.5px solid #e5e7eb",
   borderRadius: "8px",
   fontSize: "13px",
-  color: "#0a0a0a",
+  color: "#232323",
   background: "#ffffff",
   outline: "none",
   boxSizing: "border-box",
@@ -44,8 +44,8 @@ const labelStyle: React.CSSProperties = {
 };
 
 function focus(e: React.FocusEvent<HTMLElement>) {
-  (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)";
-  (e.currentTarget as HTMLElement).style.boxShadow = "0 0 0 3px rgba(245,197,24,0.12)";
+  (e.currentTarget as HTMLElement).style.borderColor = "#232323";
+  (e.currentTarget as HTMLElement).style.boxShadow = "0 0 0 3px rgba(20,20,20,0.12)";
 }
 function blur(e: React.FocusEvent<HTMLElement>) {
   (e.currentTarget as HTMLElement).style.borderColor = "#e5e7eb";
@@ -87,14 +87,14 @@ function Area({ label, value, onChange, cols = 2, rows = 3 }: {
   );
 }
 
-function FormSection({ n, title, accent = "#f5c518", children }: {
+function FormSection({ n, title, accent = "#232323", children }: {
   n: number; title: string; accent?: string; children: React.ReactNode;
 }) {
   return (
     <div style={{
       background: "#ffffff",
       borderRadius: "14px",
-      border: "1px solid #f0f0eb",
+      border: "1px solid #EFE8DC",
       overflow: "hidden",
       boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
     }}>
@@ -102,17 +102,17 @@ function FormSection({ n, title, accent = "#f5c518", children }: {
       <div style={{
         display: "flex", alignItems: "center", gap: "12px",
         padding: "16px 24px",
-        background: "#fafafa",
-        borderBottom: "1px solid #f0f0eb",
+        background: "#EFE8DC",
+        borderBottom: "1px solid #EFE8DC",
       }}>
         <div style={{
           width: "28px", height: "28px", borderRadius: "8px",
-          background: accent, color: "#0a0a0a",
+          background: accent, color: "#232323",
           fontSize: "13px", fontWeight: 800,
           display: "flex", alignItems: "center", justifyContent: "center",
           flexShrink: 0,
         }}>{n}</div>
-        <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", letterSpacing: "0.01em" }}>{title}</h3>
+        <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#232323", letterSpacing: "0.01em" }}>{title}</h3>
       </div>
       {/* Grid body — 2 columns */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", padding: "20px 24px" }}>
@@ -130,16 +130,16 @@ function Chip({ active, label, onClick }: { active: boolean; label: string; onCl
       fontSize: "12px",
       fontWeight: active ? 700 : 500,
       cursor: "pointer",
-      border: `1.5px solid ${active ? "var(--accent)" : "#e5e7eb"}`,
-      background: active ? "#fffbeb" : "#ffffff",
-      color: active ? "#0a0a0a" : "#6b7280",
+      border: `1.5px solid ${active ? "#232323" : "#e5e7eb"}`,
+      background: active ? "#EFE8DC" : "#ffffff",
+      color: active ? "#232323" : "#6b7280",
       transition: "all 0.15s",
-      boxShadow: active ? "0 0 0 2px rgba(245,197,24,0.18)" : "none",
+      boxShadow: active ? "0 0 0 2px rgba(20,20,20,0.18)" : "none",
     }}>{label}</button>
   );
 }
 
-function YesNo({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function YesNo({ value, onChange }: { value: "" | "yes" | "no"; onChange: (v: "" | "yes" | "no") => void }) {
   return (
     <div style={{ display: "flex", gap: "8px" }}>
       <Chip active={value === "yes"} label="Yes" onClick={() => onChange("yes")} />
@@ -225,24 +225,24 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
 
   if (mode === "list") {
     return (
-      <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div className="anim-page" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
 
         {/* Page header */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <div style={{ width: "42px", height: "42px", background: "var(--accent)", borderRadius: "11px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Shield size={20} color="#0a0a0a" />
+            <div style={{ width: "42px", height: "42px", background: "var(--accent, #232323)", borderRadius: "11px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <Shield size={20} color="var(--accent-foreground, #ffffff)" />
             </div>
             <div>
-              <h1 style={{ fontSize: "18px", fontWeight: 800, color: "#0a0a0a" }}>Motor Insurance Claims</h1>
-              <p style={{ fontSize: "12px", color: "#888882", marginTop: "2px" }}>
+              <h1 style={{ fontSize: "18px", fontWeight: 800, color: "#232323" }}>Motor Insurance Claims</h1>
+              <p style={{ fontSize: "12px", color: "#685D54", marginTop: "2px" }}>
                 File and track motor insurance claim forms{activeVehicle ? ` · ${activeVehicle.year} ${activeVehicle.make} ${activeVehicle.model}` : ""}.
               </p>
             </div>
           </div>
           <button onClick={startNew} style={{
             display: "inline-flex", alignItems: "center", gap: "7px",
-            padding: "11px 20px", background: "var(--accent)", color: "#0a0a0a",
+            padding: "11px 20px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
             border: "none", borderRadius: "10px", fontSize: "13px", fontWeight: 700, cursor: "pointer",
           }}>
             <Plus size={15} /> New Claim
@@ -264,16 +264,16 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
           ].map((s) => (
             <div key={s.label} style={{
               background: "#ffffff", borderRadius: "12px",
-              border: "1px solid rgba(0,0,0,0.06)",
+              border: "1px solid #E5DED2",
               padding: "20px 22px",
               display: "flex", flexDirection: "column", gap: "10px",
               boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
             }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "11px", fontWeight: 600, color: "#888882", textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</span>
-                <div style={{ width: "32px", height: "32px", background: "#f5f5f0", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", color: "#0a0a0a" }}>{s.icon}</div>
+                <span style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</span>
+                <div style={{ width: "32px", height: "32px", background: "#EFE8DC", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", color: "#232323" }}>{s.icon}</div>
               </div>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "#0a0a0a" }}>{s.value}</div>
+              <div style={{ fontSize: "28px", fontWeight: 800, color: "#232323" }}>{s.value}</div>
             </div>
           ))}
         </div>
@@ -281,22 +281,22 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
         {/* Claims table */}
         {claims.length === 0 ? (
           <div style={{ background: "#ffffff", borderRadius: "14px", border: "1.5px dashed #e5e7eb", padding: "60px 24px", textAlign: "center" }}>
-            <div style={{ width: "56px", height: "56px", background: "var(--accent)", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
-              <Shield size={26} color="#0a0a0a" />
+            <div style={{ width: "56px", height: "56px", background: "var(--accent, #232323)", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
+              <Shield size={26} color="var(--accent-foreground, #ffffff)" />
             </div>
-            <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>No claim forms yet</h3>
-            <p style={{ fontSize: "12px", color: "#888882", marginBottom: "20px" }}>Start a motor insurance claim form — it's prefilled from your vehicle and profile.</p>
-            <button onClick={startNew} style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "9px", padding: "11px 22px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>
+            <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>No claim forms yet</h3>
+            <p style={{ fontSize: "12px", color: "#685D54", marginBottom: "20px" }}>Start a motor insurance claim form — it's prefilled from your vehicle and profile.</p>
+            <button onClick={startNew} style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", border: "none", borderRadius: "9px", padding: "11px 22px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>
               <Plus size={15} /> New Claim Form
             </button>
           </div>
         ) : (
-          <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+          <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr style={{ background: "#fafafa", borderBottom: "1px solid #f0f0eb" }}>
+                <tr style={{ background: "#EFE8DC", borderBottom: "1px solid #EFE8DC" }}>
                   {["Claim ID", "Vehicle No", "Accident Date", "Type of Loss", "Est. Cost", "Status", ""].map((h) => (
-                    <th key={h} style={{ textAlign: "left", padding: "12px 18px", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em", textTransform: "uppercase" }}>{h}</th>
+                    <th key={h} style={{ textAlign: "left", padding: "12px 18px", fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em", textTransform: "uppercase" }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -304,18 +304,18 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
                 {claims.map((c, i) => {
                   const m = STATUS_META[c.status] ?? STATUS_META.draft;
                   return (
-                    <tr key={c.id} style={{ borderTop: i === 0 ? "none" : "1px solid #f5f5f0" }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
+                    <tr key={c.id} style={{ borderTop: i === 0 ? "none" : "1px solid #EFE8DC" }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                       onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
                       <td style={{ padding: "13px 18px" }}>
-                        <code style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", background: "#f5f5f0", padding: "3px 8px", borderRadius: "5px" }}>{c.id}</code>
+                        <code style={{ fontSize: "11px", fontWeight: 700, color: "#232323", background: "#EFE8DC", padding: "3px 8px", borderRadius: "5px" }}>{c.id}</code>
                       </td>
-                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#0a0a0a", fontWeight: 600 }}>{c.vehicleNo || "—"}</td>
-                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#666660" }}>
+                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#232323", fontWeight: 600 }}>{c.vehicleNo || "—"}</td>
+                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#685D54" }}>
                         {c.accidentDate ? new Date(c.accidentDate).toLocaleString("en-IN", { dateStyle: "medium" }) : "—"}
                       </td>
-                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#666660" }}>{lossTypeText(c)}</td>
-                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#0a0a0a", fontWeight: 600 }}>
+                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#685D54" }}>{lossTypeText(c)}</td>
+                      <td style={{ padding: "13px 18px", fontSize: "12px", color: "#232323", fontWeight: 600 }}>
                         {c.estimatedRepairCost ? `₹ ${c.estimatedRepairCost}` : "—"}
                       </td>
                       <td style={{ padding: "13px 18px" }}>
@@ -325,9 +325,9 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
                         </span>
                       </td>
                       <td style={{ padding: "13px 18px", textAlign: "right", whiteSpace: "nowrap" }}>
-                        <button onClick={() => edit(c)} title="Edit" style={{ background: "transparent", border: "none", cursor: "pointer", color: "#888882", padding: "5px", borderRadius: "6px" }}
-                          onMouseEnter={(e) => (e.currentTarget.style.color = "#0a0a0a")}
-                          onMouseLeave={(e) => (e.currentTarget.style.color = "#888882")}>
+                        <button onClick={() => edit(c)} title="Edit" style={{ background: "transparent", border: "none", cursor: "pointer", color: "#685D54", padding: "5px", borderRadius: "6px" }}
+                          onMouseEnter={(e) => (e.currentTarget.style.color = "#232323")}
+                          onMouseLeave={(e) => (e.currentTarget.style.color = "#685D54")}>
                           <Pencil size={15} />
                         </button>
                         <button onClick={() => { if (confirm(`Delete claim ${c.id}?`)) deleteInsuranceClaim(c.id); }} title="Delete"
@@ -362,32 +362,32 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
         <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
           <button onClick={() => setMode("list")} style={{
             display: "inline-flex", alignItems: "center", gap: "6px",
-            padding: "8px 14px", background: "#f5f5f0", color: "#444440",
+            padding: "8px 14px", background: "#EFE8DC", color: "#463d34",
             border: "1px solid #e5e7eb", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer",
           }}>
             <ArrowLeft size={14} /> Back
           </button>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <h1 style={{ fontSize: "16px", fontWeight: 800, color: "#0a0a0a" }}>Motor Insurance Claim Form</h1>
+              <h1 style={{ fontSize: "16px", fontWeight: 800, color: "#232323" }}>Motor Insurance Claim Form</h1>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "10px", fontWeight: 700, color: statusMeta.fg, background: statusMeta.bg, padding: "3px 10px", borderRadius: "20px" }}>
                 <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: statusMeta.dot }} />
                 {statusMeta.label}
               </span>
             </div>
-            <p style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
+            <p style={{ fontSize: "11px", color: "#685D54", marginTop: "2px" }}>
               {f.id} · Issue of this form does not imply acceptance of liability.
             </p>
           </div>
         </div>
         <div style={{ display: "flex", gap: "8px" }}>
           <button onClick={() => persist("draft")} style={{
-            padding: "9px 20px", background: "#ffffff", color: "#0a0a0a",
+            padding: "9px 20px", background: "#ffffff", color: "#232323",
             border: "1.5px solid #e5e7eb", borderRadius: "9px", fontSize: "12px", fontWeight: 700, cursor: "pointer",
           }}>Save Draft</button>
           <button onClick={() => persist("submitted")} style={{
             display: "inline-flex", alignItems: "center", gap: "6px",
-            padding: "9px 20px", background: "var(--accent)", color: "#0a0a0a",
+            padding: "9px 20px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
             border: "none", borderRadius: "9px", fontSize: "12px", fontWeight: 700, cursor: "pointer",
           }}>
             <FileText size={14} /> Submit Claim
@@ -403,10 +403,10 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
       )}
 
       {/* ── Policy & Vehicle Information ── */}
-      <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #f0f0eb", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 24px", background: "#fafafa", borderBottom: "1px solid #f0f0eb" }}>
-          <div style={{ width: "28px", height: "28px", borderRadius: "8px", background: "var(--accent)", color: "#0a0a0a", fontSize: "13px", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>0</div>
-          <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>Policy &amp; Vehicle Information</h3>
+      <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EFE8DC", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 24px", background: "#EFE8DC", borderBottom: "1px solid #EFE8DC" }}>
+          <div style={{ width: "28px", height: "28px", borderRadius: "8px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", fontSize: "13px", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>0</div>
+          <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>Policy &amp; Vehicle Information</h3>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", padding: "20px 24px" }}>
           {([
@@ -499,15 +499,15 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
       {/* ── Section 6: Declaration ── */}
       <div style={{
         background: "#ffffff", borderRadius: "14px",
-        border: "1px solid #f0f0eb", overflow: "hidden",
+        border: "1px solid #EFE8DC", overflow: "hidden",
         boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 24px", background: "#fafafa", borderBottom: "1px solid #f0f0eb" }}>
-          <div style={{ width: "28px", height: "28px", borderRadius: "8px", background: "var(--accent)", color: "#0a0a0a", fontSize: "13px", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>6</div>
-          <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>Declaration</h3>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 24px", background: "#EFE8DC", borderBottom: "1px solid #EFE8DC" }}>
+          <div style={{ width: "28px", height: "28px", borderRadius: "8px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", fontSize: "13px", fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>6</div>
+          <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>Declaration</h3>
         </div>
         <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div style={{ padding: "14px 16px", background: "#fafafa", borderRadius: "10px", border: "1px solid #f0f0eb" }}>
+          <div style={{ padding: "14px 16px", background: "#EFE8DC", borderRadius: "10px", border: "1px solid #EFE8DC" }}>
             <p style={{ fontSize: "12px", color: "#555550", lineHeight: 1.75, margin: 0 }}>
               I/We, to the best of my/our knowledge and belief, warrant the truth of the foregoing statements in every
               respect. I/We agree that any false or fraudulent statement, suppression or concealment shall render the
@@ -515,16 +515,16 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
               verification of facts and documents relating to the policy and the claim.
             </p>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", padding: "12px 16px", background: f.agreed ? "#f0fdf4" : "#fafafa", border: `1.5px solid ${f.agreed ? "#86efac" : "#e5e7eb"}`, borderRadius: "10px", transition: "all 0.15s" }}>
-            <input type="checkbox" checked={f.agreed} onChange={(e) => set("agreed", e.target.checked)} style={{ width: "16px", height: "16px", accentColor: "var(--accent)", flexShrink: 0 }} />
-            <span style={{ fontSize: "12px", color: "#0a0a0a", fontWeight: 600 }}>I accept the declaration above.</span>
+          <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", padding: "12px 16px", background: f.agreed ? "#f0fdf4" : "#EFE8DC", border: `1.5px solid ${f.agreed ? "#86efac" : "#e5e7eb"}`, borderRadius: "10px", transition: "all 0.15s" }}>
+            <input type="checkbox" checked={f.agreed} onChange={(e) => set("agreed", e.target.checked)} style={{ width: "16px", height: "16px", accentColor: "#232323", flexShrink: 0 }} />
+            <span style={{ fontSize: "12px", color: "#232323", fontWeight: 600 }}>I accept the declaration above.</span>
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
             <Field label="Date"       value={f.declarationDate}  onChange={(v) => set("declarationDate", v)}  type="date" />
             <Field label="Place"      value={f.declarationPlace} onChange={(v) => set("declarationPlace", v)} />
             <Field label="Signature (type full name)" value={f.signature} onChange={(v) => set("signature", v)} />
           </div>
-          <p style={{ fontSize: "11px", color: "#9ca3af", fontStyle: "italic", margin: 0 }}>
+          <p style={{ fontSize: "11px", color: "#A39382", fontStyle: "italic", margin: 0 }}>
             N.B. Please attach a photocopy of your blank / cancelled cheque for NEFT purpose.
           </p>
         </div>
@@ -537,12 +537,12 @@ export function InsurancePage({ activeVehicle, user }: InsurancePageProps) {
           border: "1.5px solid #e5e7eb", borderRadius: "9px", fontSize: "13px", fontWeight: 600, cursor: "pointer",
         }}>Cancel</button>
         <button onClick={() => persist("draft")} style={{
-          padding: "11px 22px", background: "#f5f5f0", color: "#0a0a0a",
+          padding: "11px 22px", background: "#EFE8DC", color: "#232323",
           border: "1.5px solid #e5e7eb", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer",
         }}>Save Draft</button>
         <button onClick={() => persist("submitted")} style={{
           display: "inline-flex", alignItems: "center", gap: "7px",
-          padding: "11px 26px", background: "var(--accent)", color: "#0a0a0a",
+          padding: "11px 26px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
           border: "none", borderRadius: "9px", fontSize: "13px", fontWeight: 700, cursor: "pointer",
         }}>
           <FileText size={15} /> Submit Claim

@@ -5,9 +5,9 @@ import type { VehicleRegistration, VehicleStatus } from "../../types/vehicle";
 
 const statusColors: Record<VehicleStatus, { bg: string; text: string; dot: string }> = {
   active: { bg: "#d1fae5", text: "#065f46", dot: "#10b981" },
-  inactive: { bg: "#f3f4f6", text: "#6b7280", dot: "#9ca3af" },
+  inactive: { bg: "#f3f4f6", text: "#6b7280", dot: "#A39382" },
   maintenance: { bg: "#fff7ed", text: "#c2410c", dot: "#f97316" },
-  pending: { bg: "#fef9c3", text: "#854d0e", dot: "var(--accent)" },
+  pending: { bg: "#fef9c3", text: "#854d0e", dot: "#232323" },
 };
 
 interface VehicleListPageProps {
@@ -58,7 +58,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
 
   function SortIcon({ col }: { col: SortKey }) {
     if (sortKey !== col) return <ChevronUp size={12} color="#cccccc" />;
-    return sortAsc ? <ChevronUp size={12} color="var(--accent)" /> : <ChevronDown size={12} color="var(--accent)" />;
+    return sortAsc ? <ChevronUp size={12} color="#232323" /> : <ChevronDown size={12} color="#232323" />;
   }
 
   return (
@@ -79,7 +79,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
             padding: "8px 14px",
           }}
         >
-          <Search size={14} color="#888882" />
+          <Search size={14} color="#685D54" />
           <input
             type="text"
             placeholder="Search by name, plate, make..."
@@ -90,7 +90,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
               border: "none",
               outline: "none",
               fontSize: "13px",
-              color: "#0a0a0a",
+              color: "#232323",
               width: "100%",
             }}
           />
@@ -106,9 +106,9 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
                 padding: "7px 14px",
                 borderRadius: "8px",
                 border: "1px solid",
-                borderColor: statusFilter === s ? "#0a0a0a" : "rgba(0,0,0,0.08)",
-                background: statusFilter === s ? "#0a0a0a" : "#ffffff",
-                color: statusFilter === s ? "var(--accent)" : "#888882",
+                borderColor: statusFilter === s ? "#232323" : "rgba(0,0,0,0.08)",
+                background: statusFilter === s ? "#232323" : "#ffffff",
+                color: statusFilter === s ? "#232323" : "#685D54",
                 fontSize: "11px",
                 fontWeight: 500,
                 cursor: "pointer",
@@ -127,7 +127,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
               borderRadius: "8px",
               border: "1px solid rgba(0,0,0,0.08)",
               background: "#ffffff",
-              color: "#444440",
+              color: "#463d34",
               fontSize: "12px",
               cursor: "pointer",
               display: "flex",
@@ -144,8 +144,8 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
               padding: "8px 16px",
               borderRadius: "8px",
               border: "none",
-              background: "var(--accent)",
-              color: "#0a0a0a",
+              background: "var(--accent, #232323)",
+              color: "var(--accent-foreground, #ffffff)",
               fontSize: "12px",
               fontWeight: 600,
               cursor: "pointer",
@@ -162,8 +162,8 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
 
       {/* Count */}
       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        <span style={{ fontSize: "12px", color: "#888882" }}>
-          Showing <strong style={{ color: "#0a0a0a" }}>{filtered.length}</strong> of {vehicles.length} vehicles
+        <span style={{ fontSize: "12px", color: "#685D54" }}>
+          Showing <strong style={{ color: "#232323" }}>{filtered.length}</strong> of {vehicles.length} vehicles
         </span>
       </div>
 
@@ -172,13 +172,13 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
         style={{
           background: "#ffffff",
           borderRadius: "12px",
-          border: "1px solid rgba(0,0,0,0.06)",
+          border: "1px solid #E5DED2",
           overflow: "hidden",
         }}
       >
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
-            <tr style={{ background: "#fafafa", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
+            <tr style={{ background: "#EFE8DC", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
               {[
                 { label: "Vehicle", key: "make" as SortKey },
                 { label: "Owner", key: "ownerName" as SortKey },
@@ -197,7 +197,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
                     textAlign: "left",
                     fontSize: "10px",
                     fontWeight: 700,
-                    color: "#888882",
+                    color: "#685D54",
                     letterSpacing: "0.06em",
                     cursor: key ? "pointer" : "default",
                     userSelect: "none",
@@ -215,7 +215,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ padding: "40px", textAlign: "center", color: "#888882", fontSize: "13px" }}>
+                <td colSpan={8} style={{ padding: "40px", textAlign: "center", color: "#685D54", fontSize: "13px" }}>
                   No vehicles match your search.
                 </td>
               </tr>
@@ -229,7 +229,7 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
                       borderBottom: i < filtered.length - 1 ? "1px solid rgba(0,0,0,0.04)" : "none",
                       cursor: "pointer",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                     onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
                     <td style={{ padding: "14px 16px" }}>
@@ -238,36 +238,36 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
                           style={{
                             width: "36px",
                             height: "36px",
-                            background: "#f5f5f0",
+                            background: "#EFE8DC",
                             borderRadius: "8px",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
                             fontSize: "10px",
                             fontWeight: 700,
-                            color: "#888882",
+                            color: "#685D54",
                           }}
                         >
                           {v.make.slice(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <div style={{ fontSize: "13px", fontWeight: 500, color: "#0a0a0a" }}>
+                          <div style={{ fontSize: "13px", fontWeight: 500, color: "#232323" }}>
                             {v.make} {v.model}
                           </div>
-                          <div style={{ fontSize: "10px", color: "#888882" }}>{v.registrationNumber}</div>
+                          <div style={{ fontSize: "10px", color: "#685D54" }}>{v.registrationNumber}</div>
                         </div>
                       </div>
                     </td>
                     <td style={{ padding: "14px 16px" }}>
-                      <div style={{ fontSize: "12px", color: "#0a0a0a" }}>{v.ownerName}</div>
-                      <div style={{ fontSize: "10px", color: "#888882" }}>{v.ownerPhone}</div>
+                      <div style={{ fontSize: "12px", color: "#232323" }}>{v.ownerName}</div>
+                      <div style={{ fontSize: "10px", color: "#685D54" }}>{v.ownerPhone}</div>
                     </td>
                     <td style={{ padding: "14px 16px" }}>
-                      <code style={{ fontSize: "12px", background: "#f5f5f0", padding: "3px 8px", borderRadius: "4px", color: "#0a0a0a", letterSpacing: "0.06em" }}>
+                      <code style={{ fontSize: "12px", background: "#EFE8DC", padding: "3px 8px", borderRadius: "4px", color: "#232323", letterSpacing: "0.06em" }}>
                         {v.licenseplate}
                       </code>
                     </td>
-                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#444440" }}>{v.year}</td>
+                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#463d34" }}>{v.year}</td>
                     <td style={{ padding: "14px 16px" }}>
                       <span
                         style={{
@@ -287,23 +287,23 @@ export function VehicleListPage({ onNavigate }: VehicleListPageProps) {
                         {v.status}
                       </span>
                     </td>
-                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#888882" }}>
+                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#685D54" }}>
                       {new Date(v.registrationDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </td>
-                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#444440" }}>
+                    <td style={{ padding: "14px 16px", fontSize: "12px", color: "#463d34" }}>
                       {v.mileage.toLocaleString()} mi
                     </td>
                     <td style={{ padding: "14px 16px" }}>
                       <div style={{ display: "flex", gap: "6px" }}>
                         <button
                           onClick={(e) => { e.stopPropagation(); onNavigate("detail", v.id); }}
-                          style={{ padding: "5px", background: "#f5f5f0", border: "none", borderRadius: "6px", cursor: "pointer", color: "#444440" }}
+                          style={{ padding: "5px", background: "#EFE8DC", border: "none", borderRadius: "6px", cursor: "pointer", color: "#463d34" }}
                           title="View"
                         >
                           <Eye size={13} />
                         </button>
                         <button
-                          style={{ padding: "5px", background: "#f5f5f0", border: "none", borderRadius: "6px", cursor: "pointer", color: "#444440" }}
+                          style={{ padding: "5px", background: "#EFE8DC", border: "none", borderRadius: "6px", cursor: "pointer", color: "#463d34" }}
                           title="Edit"
                         >
                           <Edit2 size={13} />

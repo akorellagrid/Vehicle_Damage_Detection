@@ -25,7 +25,7 @@ interface ClaimsPageProps {
 const STATUS_META: Record<ClaimStatus, { label: string; bg: string; fg: string; icon: React.ReactNode }> = {
   "auto-approved": { label: "Auto-Approved", bg: "#d1fae5", fg: "#065f46", icon: <CheckCircle size={12} /> },
   "pending-review": { label: "Pending Review", bg: "#fef9c3", fg: "#854d0e", icon: <Clock size={12} /> },
-  "no-damage": { label: "No Damage", bg: "#f0f0eb", fg: "#666660", icon: <AlertTriangle size={12} /> },
+  "no-damage": { label: "No Damage", bg: "#EFE8DC", fg: "#685D54", icon: <AlertTriangle size={12} /> },
 };
 
 const SEVERITY_META: Record<SeverityLevel, { bg: string; fg: string }> = {
@@ -47,7 +47,7 @@ function ConfidenceBar({ value }: { value: number }) {
   const color = value >= 90 ? "#10b981" : value >= 75 ? "#6366f1" : "#f97316";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-      <span style={{ fontSize: "12px", color: "#0a0a0a", fontWeight: 600, minWidth: "34px" }}>{value > 0 ? `${value}%` : "--"}</span>
+      <span style={{ fontSize: "12px", color: "#232323", fontWeight: 600, minWidth: "34px" }}>{value > 0 ? `${value}%` : "--"}</span>
       <div style={{ width: "70px", height: "5px", background: "#ececea", borderRadius: "3px", overflow: "hidden" }}>
         <div style={{ width: `${value}%`, height: "100%", background: value > 0 ? color : "#d4d4d0", borderRadius: "3px" }} />
       </div>
@@ -124,7 +124,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   // ── Detail view ──────────────────────────────────────────────────────────
   if (selected) {
     return (
-      <div style={{
+      <div className="anim-page" style={{
         padding: "24px",
         // When the chat opens, reserve room on the right so the panel never
         // covers the claim info — the content shifts left instead.
@@ -134,7 +134,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
       }}>
         <button
           onClick={() => setSelectedId(null)}
-          style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "8px", padding: "8px 14px", fontSize: "12px", fontWeight: 600, color: "#444440", cursor: "pointer" }}
+          style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "8px", padding: "8px 14px", fontSize: "12px", fontWeight: 600, color: "#463d34", cursor: "pointer" }}
         >
           <ArrowLeft size={14} /> All claims
         </button>
@@ -149,16 +149,16 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
               <ShieldCheck size={18} color={c.icon} />
               <div>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: c.title }}>
-                  {rejected ? "Claim Reviewed & Rejected by Human Adjuster" : "Claim Reviewed & Approved by Human Adjuster"}
+                  {rejected ? "Claim Reviewed & Rejected by Human Adjuster" : "Assessment Updated By Human Adjuster"}
                 </div>
                 <div style={{ fontSize: "11px", color: c.body, marginTop: "2px" }}>
                   {rejected
                     ? "A licensed adjuster reviewed this assessment and declined the claim. Please contact your agent for next steps."
-                    : "Detections and cost estimates have been reviewed and confirmed by a licensed adjuster."}
+                    : "Detections and cost estimates have been reviewed and corrected by a licensed adjuster."}
                   {selected.reviewedBy && <span style={{ marginLeft: "8px", opacity: 0.85 }}>· Reviewed by {selected.reviewedBy}</span>}
                   {selected.adminRevisionAt && (
                     <span style={{ marginLeft: "8px", opacity: 0.8 }}>
-                      · {new Date(selected.adminRevisionAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      · Updated {new Date(selected.adminRevisionAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </span>
                   )}
                 </div>
@@ -174,7 +174,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
-                <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#0a0a0a" }}>{selected.id}</h2>
+                <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#232323" }}>{selected.id}</h2>
                 <StatusBadge status={selected.status} />
                 {selected.humanRevised && (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 700, background: "#d1fae5", color: "#065f46", padding: "3px 8px", borderRadius: "20px" }}>
@@ -182,7 +182,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                   </span>
                 )}
               </div>
-              <p style={{ fontSize: "12px", color: "#888882" }}>{selected.vehicle} · {fmtDate(selected.createdAt)}</p>
+              <p style={{ fontSize: "12px", color: "#685D54" }}>{selected.vehicle} · {fmtDate(selected.createdAt)}</p>
             </div>
             <button
               onClick={() => { deleteClaim(selected.id); setSelectedId(null); }}
@@ -202,8 +202,8 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                     const COLORS: Record<string, string> = { dent: "#dd8a37", scratch: "#759e1d", crack: "#1775ba", glass_shatter: "#7e53d4", lamp_broken: "#305ad8", tire_flat: "#808788" };
                     const color = COLORS[d.damage] ?? "#ef4444";
                     return (
-                      <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 600, color: "#444440", background: "#f5f5f0", border: "1px solid rgba(0,0,0,0.07)", borderRadius: "5px", padding: "2px 7px 2px 3px" }}>
-                        <span style={{ background: color, color: "#fff", fontWeight: 800, fontSize: "10px", borderRadius: "3px", padding: "1px 4px", fontFamily: "monospace" }}>{i + 1}</span>
+                      <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 600, color: "#463d34", background: "#EFE8DC", border: "1px solid rgba(0,0,0,0.07)", borderRadius: "5px", padding: "2px 7px 2px 3px" }}>
+                        <span style={{ background: color, color: "var(--accent-foreground, #ffffff)", fontWeight: 800, fontSize: "10px", borderRadius: "3px", padding: "1px 4px", fontFamily: "monospace" }}>{i + 1}</span>
                         {d.damage.replace(/_/g, " ")} · {d.part.replace(/_/g, " ")}
                       </span>
                     );
@@ -213,31 +213,31 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                 Findings ({selected.findings.length})
               </div>
               {selected.findings.length === 0 ? (
-                <p style={{ fontSize: "12px", color: "#888882" }}>No damage was detected.</p>
+                <p style={{ fontSize: "12px", color: "#685D54" }}>No damage was detected.</p>
               ) : (
                 selected.findings.map((f, i) => (
-                  <div key={i} style={{ padding: "10px 12px", background: "#fafafa", borderRadius: "10px", border: "1px solid rgba(0,0,0,0.05)" }}>
+                  <div key={i} style={{ padding: "10px 12px", background: "#EFE8DC", borderRadius: "10px", border: "1px solid #E5DED2" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
-                      <span style={{ background: "#0a0a0a", color: "#fff", fontSize: "10px", fontWeight: 800, borderRadius: "4px", padding: "1px 5px", fontFamily: "monospace", flexShrink: 0 }}>{i + 1}</span>
-                      <span style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{f.area}</span>
-                      {f.confidence > 0 && <span style={{ fontSize: "9px", color: "#888882" }}>{f.confidence}% conf.</span>}
+                      <span style={{ background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", fontSize: "10px", fontWeight: 800, borderRadius: "4px", padding: "1px 5px", fontFamily: "monospace", flexShrink: 0 }}>{i + 1}</span>
+                      <span style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{f.area}</span>
+                      {f.confidence > 0 && <span style={{ fontSize: "9px", color: "#685D54" }}>{f.confidence}% conf.</span>}
                       <span style={{ fontSize: "9px", fontWeight: 700, color: f.severity === "Severe" ? "#b91c1c" : f.severity === "Moderate" ? "#c2410c" : "#854d0e", background: f.severity === "Severe" ? "#fee2e2" : f.severity === "Moderate" ? "#fff7ed" : "#fef9c3", padding: "1px 6px", borderRadius: "4px" }}>
                         {f.severity.toUpperCase()}
                       </span>
                     </div>
-                    <div style={{ fontSize: "11px", color: "#666660" }}>{f.damage} — {formatCostRange(f.costMin, f.costMax)}</div>
-                    {f.decisionReason && <div style={{ fontSize: "10px", color: "#888882", marginTop: "2px" }}>{f.decisionReason}</div>}
+                    <div style={{ fontSize: "11px", color: "#685D54" }}>{f.damage} — {formatCostRange(f.costMin, f.costMax)}</div>
+                    {f.decisionReason && <div style={{ fontSize: "10px", color: "#685D54", marginTop: "2px" }}>{f.decisionReason}</div>}
                   </div>
                 ))
               )}
 
-              <div style={{ marginTop: "8px", padding: "12px 16px", background: "#fffbeb", border: "1px solid var(--accent)", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#0a0a0a", marginBottom: "2px" }}>Estimated Total Repair Cost</div>
-                <div style={{ fontSize: "20px", fontWeight: 800, color: "#0a0a0a" }}>{formatCostRange(selected.totalMin, selected.totalMax)}</div>
+              <div style={{ marginTop: "8px", padding: "12px 16px", background: "#fffbeb", border: "1px solid #232323", borderRadius: "8px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "#232323", marginBottom: "2px" }}>Estimated Total Repair Cost</div>
+                <div style={{ fontSize: "20px", fontWeight: 800, color: "#232323" }}>{formatCostRange(selected.totalMin, selected.totalMax)}</div>
               </div>
             </div>
           </div>
@@ -269,21 +269,26 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
 
   // ── Dashboard (list) view ─────────────────────────────────────────────────
   const statCards = [
-    { label: "TOTAL CLAIMS", value: String(stats.total), sub: "from inspections", subColor: "#888882", icon: <ClipboardCheck size={16} /> },
-    { label: "AUTO-APPROVED", value: String(stats.auto), sub: `${stats.rate}% rate`, subColor: "#10b981", icon: <CheckCircle size={16} /> },
-    { label: "AVG ASSESSMENT", value: fmtAvg(stats.avg), sub: "per claim", subColor: "#888882", icon: <Zap size={16} /> },
-    { label: "PENDING REVIEW", value: String(stats.pending), sub: `${stats.pending} escalated`, subColor: stats.pending ? "#ef4444" : "#888882", icon: <Clock size={16} /> },
+    { label: "Total claims", value: String(stats.total), sub: "From inspections", icon: <ClipboardCheck size={17} />, color: "#232323", bg: "#EFE8DC" },
+    { label: "Auto-approved", value: String(stats.auto), sub: `${stats.rate}% approval rate`, icon: <CheckCircle size={17} />, color: "#16a34a", bg: "#eef7f0" },
+    { label: "Avg assessment", value: fmtAvg(stats.avg), sub: "Per claim", icon: <Zap size={17} />, color: "#232323", bg: "#EFE8DC" },
+    { label: "Pending review", value: String(stats.pending), sub: stats.pending ? `${stats.pending} escalated` : "All clear", icon: <Clock size={17} />, color: stats.pending ? "#ea8a16" : "#16a34a", bg: stats.pending ? "#fdf3e3" : "#eef7f0" },
   ];
 
   return (
-    <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
+    <div className="anim-page" style={{ padding: "max(28px, 3vw)", display: "flex", flexDirection: "column", gap: "20px", maxWidth: "1320px" }}>
+      <style>{`@keyframes clmIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }`}</style>
+
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: "16px", animation: "clmIn 0.5s cubic-bezier(0.16,1,0.3,1) both" }}>
         <div>
-          <h1 style={{ fontSize: "26px", fontWeight: 800, color: "#0a0a0a", letterSpacing: "-0.02em" }}>Claims Dashboard</h1>
-          <p style={{ fontSize: "13px", color: "#888882", marginTop: "4px" }}>
+          <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "#685D54", marginBottom: "12px" }}>Overview</div>
+          <h1 style={{ fontSize: "clamp(30px, 4vw, 46px)", fontWeight: 600, color: "#232323", letterSpacing: "-0.035em", margin: 0, lineHeight: 1 }}>
+            Claims, <span style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 500 }}>in order.</span>
+          </h1>
+          <p style={{ fontSize: "14px", color: "#685D54", marginTop: "12px" }}>
             {(() => {
-              if (vehicleFilter === "all") return "Real-time overview of all claims across every vehicle.";
+              if (vehicleFilter === "all") return "Every claim across every vehicle, in real time.";
               const v = vehicles.find((x) => x.id === vehicleFilter);
               return v ? `Showing claims for ${v.year} ${v.make} ${v.model}.` : "Real-time overview of claims.";
             })()}
@@ -291,23 +296,24 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
         </div>
         <button
           onClick={() => onNavigate("inspections")}
-          style={{ display: "flex", alignItems: "center", gap: "6px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", padding: "10px 18px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
+          style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", border: "none", borderRadius: "999px", padding: "12px 20px", fontSize: "13px", fontWeight: 600, cursor: "pointer", transition: "opacity 0.15s ease" }}
+          onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.85")} onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
         >
-          <Plus size={15} /> New Inspection
+          New inspection <Plus size={15} />
         </button>
       </div>
 
-      {/* Stat cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
+      {/* KPI tiles */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "16px", animation: "clmIn 0.55s cubic-bezier(0.16,1,0.3,1) 0.05s both" }}>
         {statCards.map((s) => (
-          <div key={s.label} style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid rgba(0,0,0,0.06)", padding: "20px", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em" }}>{s.label}</span>
-              <div style={{ width: "30px", height: "30px", background: "#f5f5f0", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", color: "#0a0a0a" }}>{s.icon}</div>
+          <div key={s.label} style={{ background: "#ffffff", borderRadius: "16px", border: "1px solid #E5DED2", padding: "20px 22px", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.09em", textTransform: "uppercase" }}>{s.label}</span>
+              <div style={{ width: "34px", height: "34px", background: s.bg, borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", color: s.color }}>{s.icon}</div>
             </div>
-            <div style={{ fontSize: "30px", fontWeight: 800, color: "#0a0a0a", lineHeight: 1 }}>{s.value}</div>
-            <div style={{ fontSize: "12px", color: s.subColor, fontWeight: 600, marginTop: "8px", display: "flex", alignItems: "center", gap: "4px" }}>
-              {s.subColor === "#10b981" && <TrendingUp size={12} />}{s.sub}
+            <div>
+              <div style={{ fontSize: "30px", fontWeight: 600, color: "#232323", lineHeight: 1, letterSpacing: "-0.03em" }}>{s.value}</div>
+              <div style={{ fontSize: "11px", color: s.color, fontWeight: 600, marginTop: "8px" }}>{s.sub}</div>
             </div>
           </div>
         ))}
@@ -317,18 +323,18 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
       {claims.length > 0 && (
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: 1, minWidth: "240px", maxWidth: "520px" }}>
-            <Search size={16} color="#aaaaaa" style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)" }} />
+            <Search size={16} color="#A39382" style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)" }} />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search claims by ID, vehicle, or damage…"
-              style={{ width: "100%", padding: "12px 14px 12px 38px", fontSize: "13px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "10px", outline: "none", background: "#ffffff", color: "#0a0a0a", boxSizing: "border-box" }}
+              style={{ width: "100%", padding: "12px 14px 12px 38px", fontSize: "13px", border: "1px solid #E5DED2", borderRadius: "999px", outline: "none", background: "#EFE8DC", color: "#232323", boxSizing: "border-box" }}
             />
           </div>
           <select
             value={vehicleFilter}
             onChange={(e) => setVehicleFilter(e.target.value)}
-            style={{ padding: "12px 14px", fontSize: "13px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "10px", background: "#ffffff", color: "#444440", cursor: "pointer", outline: "none", maxWidth: "220px" }}
+            style={{ padding: "12px 14px", fontSize: "13px", border: "1px solid #E5DED2", borderRadius: "999px", background: "#ffffff", color: "#463d34", cursor: "pointer", outline: "none", maxWidth: "220px" }}
           >
             <option value="all">All vehicles</option>
             {vehicles.map((v) => (
@@ -338,7 +344,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as ClaimStatus | "all")}
-            style={{ padding: "12px 14px", fontSize: "13px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "10px", background: "#ffffff", color: "#444440", cursor: "pointer", outline: "none" }}
+            style={{ padding: "12px 14px", fontSize: "13px", border: "1px solid #E5DED2", borderRadius: "999px", background: "#ffffff", color: "#463d34", cursor: "pointer", outline: "none" }}
           >
             <option value="all">All statuses</option>
             <option value="auto-approved">Auto-Approved</option>
@@ -351,28 +357,28 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
       {/* Empty state */}
       {claims.length === 0 ? (
         <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px dashed rgba(0,0,0,0.12)", padding: "56px 24px", textAlign: "center" }}>
-          <div style={{ width: "56px", height: "56px", background: "var(--accent)", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
-            <ClipboardCheck size={26} color="#0a0a0a" />
+          <div style={{ width: "56px", height: "56px", background: "var(--accent, #232323)", borderRadius: "16px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
+            <ClipboardCheck size={26} color="var(--accent-foreground, #ffffff)" />
           </div>
-          <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a", marginBottom: "6px" }}>No claims yet</h3>
-          <p style={{ fontSize: "12px", color: "#888882", marginBottom: "20px", maxWidth: "320px", margin: "0 auto 20px" }}>
+          <h3 style={{ fontSize: "15px", fontWeight: 700, color: "#232323", marginBottom: "6px" }}>No claims yet</h3>
+          <p style={{ fontSize: "12px", color: "#685D54", marginBottom: "20px", maxWidth: "320px", margin: "0 auto 20px" }}>
             Run an AI inspection on a vehicle photo and the result will appear here as a claim.
           </p>
           <button
             onClick={() => onNavigate("inspections")}
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "8px", padding: "10px 20px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", border: "none", borderRadius: "8px", padding: "10px 20px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
           >
             <Plus size={15} /> Start an inspection
           </button>
         </div>
       ) : (
-        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid rgba(0,0,0,0.06)", overflow: "hidden" }}>
+        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #E5DED2", overflow: "hidden" }}>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "820px" }}>
               <thead>
-                <tr style={{ background: "#fafafa" }}>
+                <tr style={{ background: "#EFE8DC" }}>
                   {["CLAIM ID", "VEHICLE", "STATUS", "SEVERITY", "ESTIMATE", "CONFIDENCE", "SUBMITTED"].map((h) => (
-                    <th key={h} style={{ padding: "12px 20px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>{h}</th>
+                    <th key={h} style={{ padding: "12px 20px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -385,7 +391,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                       key={c.id}
                       onClick={() => setSelectedId(c.id)}
                       style={{ borderBottom: i < filtered.length - 1 ? "1px solid rgba(0,0,0,0.04)" : "none", cursor: "pointer" }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = "#fafafa")}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                       onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                     >
                       <td style={{ padding: "14px 20px" }}>
@@ -398,7 +404,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                           )}
                         </div>
                       </td>
-                      <td style={{ padding: "14px 20px", fontSize: "13px", color: "#0a0a0a", whiteSpace: "nowrap" }}>{c.vehicle}</td>
+                      <td style={{ padding: "14px 20px", fontSize: "13px", color: "#232323", whiteSpace: "nowrap" }}>{c.vehicle}</td>
                       <td style={{ padding: "14px 20px" }}><StatusBadge status={c.status} /></td>
                       <td style={{ padding: "14px 20px" }}>
                         {sev ? (
@@ -407,17 +413,17 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                           <span style={{ fontSize: "12px", color: "#aaaaaa" }}>--</span>
                         )}
                       </td>
-                      <td style={{ padding: "14px 20px", fontSize: "13px", fontWeight: 600, color: "#0a0a0a", whiteSpace: "nowrap" }}>
+                      <td style={{ padding: "14px 20px", fontSize: "13px", fontWeight: 600, color: "#232323", whiteSpace: "nowrap" }}>
                         {c.totalMin || c.totalMax ? formatCostRange(c.totalMin, c.totalMax) : "--"}
                       </td>
                       <td style={{ padding: "14px 20px" }}><ConfidenceBar value={conf} /></td>
-                      <td style={{ padding: "14px 20px", fontSize: "12px", color: "#888882", whiteSpace: "nowrap" }}>{relativeTime(c.createdAt)}</td>
+                      <td style={{ padding: "14px 20px", fontSize: "12px", color: "#685D54", whiteSpace: "nowrap" }}>{relativeTime(c.createdAt)}</td>
                     </tr>
                   );
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={7} style={{ padding: "32px", textAlign: "center", fontSize: "12px", color: "#888882" }}>
+                    <td colSpan={7} style={{ padding: "32px", textAlign: "center", fontSize: "12px", color: "#685D54" }}>
                       {vehicleFilter !== "all" ? "No claims for this vehicle yet." : "No claims match your search."}
                     </td>
                   </tr>

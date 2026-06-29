@@ -98,14 +98,14 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
           position: "fixed", right: "24px", bottom: "24px", zIndex: 1000,
           display: "flex", alignItems: "center", gap: "10px",
           padding: "12px 18px 12px 14px", borderRadius: "30px", border: "none",
-          background: "#0a0a0a", color: "#ffffff", cursor: "pointer",
+          background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", cursor: "pointer",
           boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
         }}
         onMouseEnter={(e) => (e.currentTarget.style.transform = "translateY(-1px)")}
         onMouseLeave={(e) => (e.currentTarget.style.transform = "translateY(0)")}
       >
-        <span style={{ width: "30px", height: "30px", borderRadius: "50%", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <MessageCircle size={17} color="#0a0a0a" />
+        <span style={{ width: "30px", height: "30px", borderRadius: "50%", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <MessageCircle size={17} color="var(--accent-foreground, #ffffff)" />
         </span>
         <span style={{ fontSize: "13px", fontWeight: 700 }}>Ask AI about this claim</span>
       </button>
@@ -124,35 +124,35 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
       }}
     >
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "13px 16px", background: "#0a0a0a", flexShrink: 0 }}>
-        <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Bot size={18} color="#0a0a0a" />
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "13px 16px", background: "var(--accent, #232323)", flexShrink: 0 }}>
+        <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Bot size={18} color="var(--accent-foreground, #ffffff)" />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: "13px", fontWeight: 700, color: "#ffffff" }}>AI Claim Assistant</div>
-          <div style={{ fontSize: "10px", color: "#888882", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--accent-foreground, #ffffff)" }}>AI Claim Assistant</div>
+          <div style={{ fontSize: "10px", color: "#685D54", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {title} · grounded in this claim's analysis
           </div>
         </div>
         <button
           onClick={() => setOpen(false)}
           aria-label="Close"
-          style={{ background: "transparent", border: "none", cursor: "pointer", color: "#888882", display: "flex", padding: "4px" }}
+          style={{ background: "transparent", border: "none", cursor: "pointer", color: "#685D54", display: "flex", padding: "4px" }}
           onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "#888882")}
+          onMouseLeave={(e) => (e.currentTarget.style.color = "#685D54")}
         >
           <X size={18} />
         </button>
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#fafafa" }}>
+      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#EFE8DC" }}>
         {messages.length === 0 && (
           <div style={{ textAlign: "center", padding: "8px 0" }}>
-            <div style={{ width: "44px", height: "44px", borderRadius: "12px", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
-              <Bot size={22} color="#0a0a0a" />
+            <div style={{ width: "44px", height: "44px", borderRadius: "12px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
+              <Bot size={22} color="var(--accent-foreground, #ffffff)" />
             </div>
-            <p style={{ fontSize: "12px", color: "#888882", marginBottom: "12px", lineHeight: 1.5 }}>
+            <p style={{ fontSize: "12px", color: "#685D54", marginBottom: "12px", lineHeight: 1.5 }}>
               Ask me about the damage, repair costs, or this claim's status.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "center" }}>
@@ -161,7 +161,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
                   key={s}
                   onClick={() => send(s)}
                   disabled={busy}
-                  style={{ fontSize: "11px", color: "#0a0a0a", background: "#ffffff", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "16px", padding: "6px 12px", cursor: busy ? "default" : "pointer" }}
+                  style={{ fontSize: "11px", color: "#232323", background: "#ffffff", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "16px", padding: "6px 12px", cursor: busy ? "default" : "pointer" }}
                 >
                   {s}
                 </button>
@@ -177,18 +177,18 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
               <div style={{
                 width: "26px", height: "26px", borderRadius: "50%", flexShrink: 0,
                 display: "flex", alignItems: "center", justifyContent: "center",
-                background: isUser ? "#0a0a0a" : m.escalated ? "#fffbeb" : "var(--accent)",
-                border: m.escalated ? "1px solid var(--accent)" : "none",
+                background: isUser ? "#232323" : m.escalated ? "#fffbeb" : "#232323",
+                border: m.escalated ? "1px solid #232323" : "none",
               }}>
-                {isUser ? <User size={14} color="#ffffff" /> : m.escalated ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#0a0a0a" />}
+                {isUser ? <User size={14} color="var(--accent-foreground, #ffffff)" /> : m.escalated ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="var(--accent-foreground, #ffffff)" />}
               </div>
               <div style={{
                 maxWidth: "80%", padding: "9px 13px",
                 borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                background: isUser ? "#0a0a0a" : m.escalated ? "#fffbeb" : "#ffffff",
-                border: m.escalated ? "1px solid var(--accent)" : "1px solid rgba(0,0,0,0.06)",
+                background: isUser ? "#232323" : m.escalated ? "#fffbeb" : "#ffffff",
+                border: m.escalated ? "1px solid #232323" : "1px solid rgba(0,0,0,0.06)",
                 fontSize: "12.5px", lineHeight: 1.6,
-                color: isUser ? "#ffffff" : "#0a0a0a",
+                color: isUser ? "#ffffff" : "#232323",
                 whiteSpace: "pre-wrap", wordBreak: "break-word",
               }}>
                 {m.escalated && (
@@ -204,10 +204,10 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
 
         {busy && (
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <div style={{ width: "26px", height: "26px", borderRadius: "50%", background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Bot size={14} color="#0a0a0a" />
+            <div style={{ width: "26px", height: "26px", borderRadius: "50%", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <Bot size={14} color="var(--accent-foreground, #ffffff)" />
             </div>
-            <div style={{ fontSize: "12px", color: "#888882", fontStyle: "italic" }}>Thinking…</div>
+            <div style={{ fontSize: "12px", color: "#685D54", fontStyle: "italic" }}>Thinking…</div>
           </div>
         )}
 
@@ -229,15 +229,15 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
           onChange={(e) => setInput(e.target.value)}
           placeholder="Type your question…"
           disabled={busy}
-          style={{ flex: 1, padding: "10px 14px", border: "1px solid rgba(0,0,0,0.12)", borderRadius: "10px", fontSize: "13px", color: "#0a0a0a", background: "#ffffff", outline: "none", boxSizing: "border-box" }}
-          onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+          style={{ flex: 1, padding: "10px 14px", border: "1px solid rgba(0,0,0,0.12)", borderRadius: "10px", fontSize: "13px", color: "#232323", background: "#ffffff", outline: "none", boxSizing: "border-box" }}
+          onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
           onBlur={(e) => (e.currentTarget.style.borderColor = "rgba(0,0,0,0.12)")}
         />
         <button
           type="submit"
           disabled={busy || !input.trim()}
           aria-label="Send"
-          style={{ width: "42px", borderRadius: "10px", border: "none", background: busy || !input.trim() ? "#e8e8e3" : "var(--accent)", color: "#0a0a0a", cursor: busy || !input.trim() ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          style={{ width: "42px", borderRadius: "10px", border: "none", background: busy || !input.trim() ? "#E5DED2" : "#232323", color: "var(--accent-foreground, #ffffff)", cursor: busy || !input.trim() ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
         >
           <Send size={16} />
         </button>

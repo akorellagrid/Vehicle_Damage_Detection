@@ -24,12 +24,12 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
     <div style={{ flex: "1 1 320px", minWidth: "300px", display: "flex", flexDirection: "column", gap: "12px" }}>
 
       <div>
-        <div style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
+        <div style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>
           {damagedParts.length === 0
             ? "No Damage Detected"
             : `${damagedParts.length} Panel${damagedParts.length !== 1 ? "s" : ""} Affected`}
         </div>
-        <div style={{ fontSize: "11px", color: "#888882", marginTop: "2px" }}>
+        <div style={{ fontSize: "11px", color: "#685D54", marginTop: "2px" }}>
           Rotate the car or hover any panel for details
         </div>
       </div>
@@ -43,13 +43,13 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
         transition: "background 0.12s, border-color 0.12s",
       }}>
         {!hovered ? (
-          <div style={{ display: "flex", alignItems: "center", height: "42px", color: "#9ca3af", fontSize: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", height: "42px", color: "#A39382", fontSize: "12px" }}>
             Hover a panel to inspect its damage
           </div>
         ) : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a" }}>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>
                 {prettifyLabel(hovered)}
               </span>
               <span style={{
@@ -62,7 +62,7 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
               </span>
             </div>
             {hovDets.length === 0 ? (
-              <p style={{ fontSize: "11px", color: "#9ca3af", margin: 0 }}>No damage on this panel</p>
+              <p style={{ fontSize: "11px", color: "#A39382", margin: 0 }}>No damage on this panel</p>
             ) : hovDets.map((d, i) => (
               <div key={i} style={{
                 display: "flex", justifyContent: "space-between",
@@ -70,7 +70,7 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
                 textTransform: "capitalize",
               }}>
                 <span>{d.damage.replace(/_/g, " ")} · {d.severity}</span>
-                <span style={{ color: "#9ca3af" }}>{Math.round(d.confidence * 100)}%</span>
+                <span style={{ color: "#A39382" }}>{Math.round(d.confidence * 100)}%</span>
               </div>
             ))}
           </>
@@ -81,14 +81,14 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
       {damagedParts.length === 0 ? (
         <div style={{
           padding: "28px", textAlign: "center",
-          background: "#fafafa", borderRadius: "10px", border: "1px solid rgba(0,0,0,0.06)",
+          background: "#EFE8DC", borderRadius: "10px", border: "1px solid #E5DED2",
         }}>
-          <div style={{ fontSize: "12px", color: "#888882" }}>No damaged panels detected</div>
+          <div style={{ fontSize: "12px", color: "#685D54" }}>No damaged panels detected</div>
         </div>
       ) : (
-        <div style={{ background: "#ffffff", border: "1px solid rgba(0,0,0,0.06)", borderRadius: "10px", overflow: "hidden" }}>
-          <div style={{ padding: "8px 14px", background: "#fafafa", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
-            <span style={{ fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em" }}>
+        <div style={{ background: "#ffffff", border: "1px solid #E5DED2", borderRadius: "10px", overflow: "hidden" }}>
+          <div style={{ padding: "8px 14px", background: "#EFE8DC", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
+            <span style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em" }}>
               AFFECTED PANELS — SORTED BY SEVERITY
             </span>
           </div>
@@ -115,10 +115,10 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
               >
                 <div style={{ width: "8px", height: "8px", borderRadius: "50%", background: t.dot, flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>
                     {prettifyLabel(part)}
                   </div>
-                  <div style={{ fontSize: "10px", color: "#888882", marginTop: "1px", textTransform: "capitalize" }}>
+                  <div style={{ fontSize: "10px", color: "#685D54", marginTop: "1px", textTransform: "capitalize" }}>
                     {partDets.map((d) => d.damage.replace(/_/g, " ")).join(" · ")}
                   </div>
                 </div>
@@ -138,8 +138,8 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
       )}
 
       {/* Severity key */}
-      <div style={{ display: "flex", gap: "10px", padding: "10px 14px", background: "#fafafa", borderRadius: "8px", border: "1px solid rgba(0,0,0,0.05)" }}>
-        <span style={{ fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.04em", whiteSpace: "nowrap", alignSelf: "center" }}>SEVERITY</span>
+      <div style={{ display: "flex", gap: "10px", padding: "10px 14px", background: "#EFE8DC", borderRadius: "8px", border: "1px solid #E5DED2" }}>
+        <span style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.04em", whiteSpace: "nowrap", alignSelf: "center" }}>SEVERITY</span>
         {(["minor", "moderate", "severe"] as SevLevel[]).map((s) => (
           <div key={s} style={{ display: "flex", alignItems: "center", gap: "5px" }}>
             <div style={{ width: "10px", height: "10px", borderRadius: "2px", background: SEV[s].fill, border: `1px solid ${SEV[s].border}` }} />

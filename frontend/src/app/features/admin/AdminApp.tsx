@@ -23,8 +23,10 @@ import { AdminCorrectionPage }    from "./AdminCorrectionPage";
 import { AdminClaimDetailPage }   from "./AdminClaimDetailPage";
 import { AdminAnalyticsPage }     from "./AdminAnalyticsPage";
 import { AdminExportPage }        from "./AdminExportPage";
+import { AdminNotificationsPage } from "./AdminNotificationsPage";
+import { AdminSettingsPage }      from "./AdminSettingsPage";
 
-type AdminPage = "login" | "signup" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export";
+type AdminPage = "login" | "signup" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export" | "notifications" | "settings";
 
 export function AdminApp() {
   const [page,          setPage]          = useState<AdminPage>(() =>
@@ -118,6 +120,25 @@ export function AdminApp() {
 
   if (page === "export") {
     return <AdminExportPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
+  }
+
+  if (page === "analytics") {
+    return <AdminAnalyticsPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
+  }
+
+  if (page === "notifications") {
+    return (
+      <AdminNotificationsPage
+        adminName={adminName}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+        onSelectJob={(id) => handleSelectJob(id, "notifications")}
+      />
+    );
+  }
+
+  if (page === "settings") {
+    return <AdminSettingsPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
   }
 
   // Default: overview

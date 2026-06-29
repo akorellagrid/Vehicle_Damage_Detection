@@ -101,7 +101,7 @@ export function AnnotatedImage({ src, detections, hideLabels, naturalSize }: Ann
                     left: "-2px",
                     marginBottom: top > 6 ? "3px" : 0,
                     background: color,
-                    color: "#ffffff",
+                    color: "var(--accent-foreground, #ffffff)",
                     fontSize: "10px",
                     fontWeight: 800,
                     lineHeight: 1,

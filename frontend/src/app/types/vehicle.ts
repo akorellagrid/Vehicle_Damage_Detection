@@ -28,6 +28,7 @@ export interface VehicleRegistration {
   insurancePolicyNumber: string;
   mileage: number;
   damageImages: DamageImage[];
+  carImage?: string;          // data-URL of the undamaged vehicle photo (from registration)
   notes: string;
 }
 

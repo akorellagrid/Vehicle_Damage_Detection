@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { User, Bell, Shield, Monitor, Globe, Save, Check, AlertCircle } from "lucide-react";
 import { getCurrentUser, initials, updateProfile, changePassword } from "../../lib/authStore";
 import { getSettings, saveSettings, type AppSettings } from "../../lib/settingsStore";
+import { toast } from "../../lib/toast";
 
 type SettingTab = "profile" | "notifications" | "security" | "appearance" | "regional";
 
@@ -16,8 +17,8 @@ const tabs: { key: SettingTab; label: string; icon: React.ReactNode }[] = [
 function SectionHeader({ title, desc }: { title: string; desc: string }) {
   return (
     <div style={{ marginBottom: "20px" }}>
-      <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#0a0a0a", marginBottom: "4px" }}>{title}</h3>
-      <p style={{ fontSize: "11px", color: "#888882" }}>{desc}</p>
+      <h3 style={{ fontSize: "14px", fontWeight: 600, color: "#232323", marginBottom: "4px" }}>{title}</h3>
+      <p style={{ fontSize: "11px", color: "#685D54" }}>{desc}</p>
     </div>
   );
 }
@@ -26,8 +27,8 @@ function FieldGroup({ label, hint, children }: { label: string; hint?: string; c
   return (
     <div style={{ display: "grid", gridTemplateColumns: "200px 1fr", gap: "16px", alignItems: "start", paddingBottom: "16px", borderBottom: "1px solid rgba(0,0,0,0.05)", marginBottom: "16px" }}>
       <div>
-        <div style={{ fontSize: "12px", fontWeight: 600, color: "#0a0a0a" }}>{label}</div>
-        {hint && <div style={{ fontSize: "11px", color: "#888882", marginTop: "3px", lineHeight: 1.5 }}>{hint}</div>}
+        <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{label}</div>
+        {hint && <div style={{ fontSize: "11px", color: "#685D54", marginTop: "3px", lineHeight: 1.5 }}>{hint}</div>}
       </div>
       <div>{children}</div>
     </div>
@@ -41,8 +42,8 @@ function TextInput({ placeholder, value, onChange, type = "text" }: { placeholde
       placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      style={{ width: "100%", padding: "9px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#0a0a0a", background: "#ffffff", outline: "none", boxSizing: "border-box" }}
-      onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+      style={{ width: "100%", padding: "9px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#232323", background: "#ffffff", outline: "none", boxSizing: "border-box" }}
+      onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
       onBlur={(e) => (e.currentTarget.style.borderColor = "rgba(0,0,0,0.1)")}
     />
   );
@@ -52,7 +53,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
   return (
     <button
       onClick={() => onChange(!checked)}
-      style={{ width: "40px", height: "22px", borderRadius: "11px", background: checked ? "var(--accent)" : "#d1d5db", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}
+      style={{ width: "40px", height: "22px", borderRadius: "11px", background: checked ? "var(--accent, #232323)" : "#d1d5db", border: "none", cursor: "pointer", position: "relative", transition: "background 0.2s" }}
     >
       <div style={{ width: "16px", height: "16px", borderRadius: "50%", background: "#ffffff", position: "absolute", top: "3px", left: checked ? "21px" : "3px", transition: "left 0.2s", boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }} />
     </button>
@@ -64,13 +65,22 @@ function Select({ value, options, onChange }: { value: string; options: string[]
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      style={{ width: "100%", padding: "9px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#0a0a0a", background: "#ffffff", outline: "none" }}
-      onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+      style={{ width: "100%", padding: "9px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#232323", background: "#ffffff", outline: "none" }}
+      onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
       onBlur={(e) => (e.currentTarget.style.borderColor = "rgba(0,0,0,0.1)")}
     >
       {options.map((o) => <option key={o}>{o}</option>)}
     </select>
   );
+}
+
+// Readable text colour for a given accent background (light pastels → dark ink).
+function textOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "#232323" : "#ffffff";
 }
 
 // A short, honest description of the session the user is on right now.
@@ -100,13 +110,17 @@ export function SettingsPage() {
   const [savedMsg, setSavedMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function handleSave() {
+    // Persist preferences (appearance, currency, notifications…) FIRST and
+    // unconditionally, so a profile-save hiccup can never swallow them.
+    saveSettings(phone, settings);
+    // Profile (name/phone) lives in the auth record — save it too.
     const res = await updateProfile({ name, phone: phoneVal });
     if (!res.ok) {
-      setSavedMsg({ ok: false, text: res.error ?? "Could not save profile." });
+      setSavedMsg({ ok: false, text: res.error ?? "Preferences saved — profile couldn't update." });
       return;
     }
-    saveSettings(res.user!.phone, settings);
     setSavedMsg({ ok: true, text: "Changes saved." });
+    toast("Settings saved");
     setTimeout(() => setSavedMsg(null), 2500);
   }
 
@@ -134,11 +148,11 @@ export function SettingsPage() {
   const avatarInitials = useMemo(() => initials(name || "User"), [name]);
 
   return (
-    <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "0" }}>
+    <div className="anim-page" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "0" }}>
       <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: "20px", minHeight: "calc(100vh - 130px)" }}>
         {/* Tab sidebar */}
-        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid rgba(0,0,0,0.06)", padding: "16px 0", height: "fit-content" }}>
-          <div style={{ padding: "0 16px 10px", fontSize: "9px", fontWeight: 700, color: "#888882", letterSpacing: "0.08em" }}>SETTINGS</div>
+        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #E5DED2", padding: "16px 0", height: "fit-content" }}>
+          <div style={{ padding: "0 16px 10px", fontSize: "9px", fontWeight: 700, color: "#685D54", letterSpacing: "0.08em" }}>SETTINGS</div>
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -147,14 +161,14 @@ export function SettingsPage() {
                 onClick={() => setActiveTab(tab.key)}
                 style={{
                   width: "100%", display: "flex", alignItems: "center", gap: "10px", padding: "9px 16px",
-                  background: active ? "#fffbeb" : "transparent", border: "none", cursor: "pointer",
-                  fontSize: "12px", color: active ? "#0a0a0a" : "#888882", fontWeight: active ? 600 : 400,
-                  borderLeft: `2px solid ${active ? "var(--accent)" : "transparent"}`, textAlign: "left",
+                  background: active ? "#EFE8DC" : "transparent", border: "none", cursor: "pointer",
+                  fontSize: "12px", color: active ? "#232323" : "#685D54", fontWeight: active ? 600 : 400,
+                  borderLeft: `3px solid ${active ? settings.accent : "transparent"}`, textAlign: "left",
                 }}
-                onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = "#fafafa"; }}
+                onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = "#EFE8DC"; }}
                 onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}
               >
-                <span style={{ color: active ? "var(--accent)" : "#888882" }}>{tab.icon}</span>
+                <span style={{ color: active ? "#232323" : "#685D54" }}>{tab.icon}</span>
                 {tab.label}
               </button>
             );
@@ -162,16 +176,16 @@ export function SettingsPage() {
         </div>
 
         {/* Content */}
-        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid rgba(0,0,0,0.06)", padding: "28px" }}>
+        <div style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #E5DED2", padding: "28px" }}>
           {activeTab === "profile" && (
             <div>
               <SectionHeader title="Profile Information" desc="Manage your personal details and account information." />
               {/* Avatar */}
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "24px", padding: "16px", background: "#fafafa", borderRadius: "10px" }}>
-                <div style={{ width: "56px", height: "56px", background: "var(--accent)", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px", fontWeight: 800, color: "#0a0a0a", flexShrink: 0 }}>{avatarInitials}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "24px", padding: "16px", background: "#EFE8DC", borderRadius: "10px" }}>
+                <div style={{ width: "56px", height: "56px", background: "var(--accent, #232323)", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px", fontWeight: 800, color: "var(--accent-foreground, #ffffff)", flexShrink: 0 }}>{avatarInitials}</div>
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: 600, color: "#0a0a0a" }}>{name || "Your name"}</div>
-                  <div style={{ fontSize: "11px", color: "#888882" }}>{phoneVal || "—"}</div>
+                  <div style={{ fontSize: "13px", fontWeight: 600, color: "#232323" }}>{name || "Your name"}</div>
+                  <div style={{ fontSize: "11px", color: "#685D54" }}>{phoneVal || "—"}</div>
                 </div>
               </div>
               <FieldGroup label="Full Name" hint="Your display name across the platform">
@@ -222,12 +236,12 @@ export function SettingsPage() {
               <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "8px" }}>
                 <button
                   onClick={handleChangePassword}
-                  style={{ padding: "9px 18px", background: "#0a0a0a", color: "var(--accent)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                  style={{ padding: "9px 18px", background: settings.accent, color: textOn(settings.accent), border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
                 >
                   Update Password
                 </button>
                 {pwMsg && (
-                  <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: 600, color: pwMsg.ok ? "#10b981" : "#d4183d" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 600, padding: "8px 14px", borderRadius: "999px", background: pwMsg.ok ? "#dcfce7" : "#fee2e2", color: pwMsg.ok ? "#15803d" : "#b91c1c", border: `1px solid ${pwMsg.ok ? "#bbf7d0" : "#fecaca"}` }}>
                     {pwMsg.ok ? <Check size={14} /> : <AlertCircle size={14} />} {pwMsg.text}
                   </span>
                 )}
@@ -238,13 +252,13 @@ export function SettingsPage() {
                 <FieldGroup label="Authenticator App" hint="Use Google Authenticator or Authy">
                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                     <Toggle checked={settings.twoFactorApp} onChange={(v) => patch("twoFactorApp", v)} />
-                    <span style={{ fontSize: "12px", color: "#888882" }}>{settings.twoFactorApp ? "Enabled" : "Not configured"}</span>
+                    <span style={{ fontSize: "12px", color: "#685D54" }}>{settings.twoFactorApp ? "Enabled" : "Not configured"}</span>
                   </div>
                 </FieldGroup>
                 <FieldGroup label="SMS Verification" hint="Receive codes via text message">
                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                     <Toggle checked={settings.twoFactorSms} onChange={(v) => patch("twoFactorSms", v)} />
-                    <span style={{ fontSize: "12px", color: "#888882" }}>{settings.twoFactorSms ? `Active · ${phoneVal || "phone"}` : "Off"}</span>
+                    <span style={{ fontSize: "12px", color: "#685D54" }}>{settings.twoFactorSms ? `Active · ${phoneVal || "phone"}` : "Off"}</span>
                   </div>
                 </FieldGroup>
               </div>
@@ -252,14 +266,14 @@ export function SettingsPage() {
               <div style={{ marginTop: "16px", borderTop: "1px solid rgba(0,0,0,0.06)", paddingTop: "20px" }}>
                 <SectionHeader title="Current Session" desc="The device you are signed in on right now." />
                 <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 0" }}>
-                  <div style={{ width: "36px", height: "36px", background: "#fffbeb", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Monitor size={16} color="var(--accent)" />
+                  <div style={{ width: "36px", height: "36px", background: "#EFE8DC", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Monitor size={16} color="#232323" />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: "12px", fontWeight: 500, color: "#0a0a0a" }}>
+                    <div style={{ fontSize: "12px", fontWeight: 500, color: "#232323" }}>
                       {currentSessionLabel()} <span style={{ fontSize: "10px", color: "#10b981", fontWeight: 600 }}>· Current</span>
                     </div>
-                    <div style={{ fontSize: "11px", color: "#888882" }}>Signed in as {name || "user"}</div>
+                    <div style={{ fontSize: "11px", color: "#685D54" }}>Signed in as {name || "user"}</div>
                   </div>
                 </div>
               </div>
@@ -275,13 +289,13 @@ export function SettingsPage() {
               <FieldGroup label="Compact Mode" hint="Reduce padding for denser layouts">
                 <Toggle checked={settings.compactMode} onChange={(v) => patch("compactMode", v)} />
               </FieldGroup>
-              <FieldGroup label="Accent Colour" hint="Primary interactive colour">
+              <FieldGroup label="Accent Colour" hint="Primary interactive colour — soft pastel tones">
                 <div style={{ display: "flex", gap: "8px" }}>
-                  {["#f5c518", "#3b82f6", "#10b981", "#8b5cf6", "#ef4444"].map((col) => (
+                  {["#232323", "#A9C9E8", "#A8DCC0", "#C9B8E8", "#F2B8C6", "#F5D7A1"].map((col) => (
                     <button
                       key={col}
                       onClick={() => patch("accent", col)}
-                      style={{ width: "28px", height: "28px", borderRadius: "50%", background: col, cursor: "pointer", border: settings.accent === col ? "3px solid #0a0a0a" : "2px solid transparent", padding: 0 }}
+                      style={{ width: "28px", height: "28px", borderRadius: "50%", background: col, cursor: "pointer", border: settings.accent === col ? "3px solid #232323" : "2px solid #E5DED2", padding: 0 }}
                     />
                   ))}
                 </div>
@@ -310,13 +324,13 @@ export function SettingsPage() {
           {/* Save button (profile + preferences). Password has its own action above. */}
           <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid rgba(0,0,0,0.06)", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "14px" }}>
             {savedMsg && (
-              <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: 600, color: savedMsg.ok ? "#10b981" : "#d4183d" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 600, padding: "8px 14px", borderRadius: "999px", background: savedMsg.ok ? "#dcfce7" : "#fee2e2", color: savedMsg.ok ? "#15803d" : "#b91c1c", border: `1px solid ${savedMsg.ok ? "#bbf7d0" : "#fecaca"}` }}>
                 {savedMsg.ok ? <Check size={14} /> : <AlertCircle size={14} />} {savedMsg.text}
               </span>
             )}
             <button
               onClick={handleSave}
-              style={{ padding: "10px 22px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "background 0.2s" }}
+              style={{ padding: "10px 22px", background: settings.accent, color: textOn(settings.accent), border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", transition: "background 0.2s" }}
             >
               <Save size={14} /> Save Changes
             </button>

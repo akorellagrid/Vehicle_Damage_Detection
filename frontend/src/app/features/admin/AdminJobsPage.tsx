@@ -35,15 +35,15 @@ function rowBorderColor(job: JobSummary): string {
 
 function StatCard({ label, value, icon, sub, accent }: { label: string; value: number | string; icon: React.ReactNode; sub?: string; accent?: string }) {
   return (
-    <div style={{ background: "#ffffff", borderRadius: "12px", padding: "20px", border: "1px solid rgba(0,0,0,0.06)", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 1px 4px rgba(0,0,0,0.04)", transition: "border-color 0.18s" }}
-      onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+    <div style={{ background: "#ffffff", borderRadius: "12px", padding: "20px", border: "1px solid #E5DED2", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 1px 4px rgba(0,0,0,0.04)", transition: "border-color 0.18s" }}
+      onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#232323")}
       onMouseLeave={(e) => (e.currentTarget.style.borderColor = "rgba(0,0,0,0.06)")}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ color: "#888882", fontSize: "11px", fontWeight: 500 }}>{label}</span>
-        <div style={{ width: "34px", height: "34px", background: "#f5f5f0", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", color: "#0a0a0a" }}>{icon}</div>
+        <span style={{ color: "#685D54", fontSize: "11px", fontWeight: 500 }}>{label}</span>
+        <div style={{ width: "34px", height: "34px", background: "#EFE8DC", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", color: "#232323" }}>{icon}</div>
       </div>
-      <div style={{ color: accent ?? "#0a0a0a", fontSize: "28px", fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-      {sub && <div style={{ fontSize: "10px", color: "#888882" }}>{sub}</div>}
+      <div style={{ color: accent ?? "#232323", fontSize: "28px", fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
+      {sub && <div style={{ fontSize: "10px", color: "#685D54" }}>{sub}</div>}
     </div>
   );
 }
@@ -54,12 +54,12 @@ function StatusBadge({ status }: { status: string }) {
   const map: Record<string, [string, string, string]> = {
     complete:       ["#d1fae5", "#065f46", "#10b981"],
     processing:     ["#dbeafe", "#1e40af", "#3b82f6"],
-    pending_review: ["#fef9c3", "#854d0e", "#f5c518"],
+    pending_review: ["#fef9c3", "#854d0e", "#232323"],
     review_expired: ["#fee2e2", "#991b1b", "#ef4444"],
     failed:         ["#fee2e2", "#991b1b", "#ef4444"],
-    queued:         ["#fef9c3", "#854d0e", "#f5c518"],
+    queued:         ["#fef9c3", "#854d0e", "#232323"],
   };
-  const [bg, text, dot] = map[status] ?? ["#f3f4f6", "#6b7280", "#9ca3af"];
+  const [bg, text, dot] = map[status] ?? ["#f3f4f6", "#6b7280", "#A39382"];
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: bg, color: text, fontSize: "11px", fontWeight: 600, padding: "3px 9px", borderRadius: "20px" }}>
       <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: dot, flexShrink: 0 }} />
@@ -72,8 +72,8 @@ function DecisionBadge({ decision }: { decision: string | null }) {
   if (!decision) return <span style={{ color: "#aaaaaa", fontSize: "12px" }}>—</span>;
   const map: Record<string, [string, string, string]> = {
     AUTO_APPROVED:     ["#d1fae5", "#065f46", "#10b981"],
-    ESCALATE_TO_HUMAN: ["#fef9c3", "#854d0e", "#f5c518"],
-    UNKNOWN:           ["#f3f4f6", "#6b7280", "#9ca3af"],
+    ESCALATE_TO_HUMAN: ["#fef9c3", "#854d0e", "#232323"],
+    UNKNOWN:           ["#f3f4f6", "#6b7280", "#A39382"],
     ADMIN_APPROVED:    ["#d1fae5", "#065f46", "#10b981"],
     ADMIN_REJECTED:    ["#fee2e2", "#991b1b", "#ef4444"],
   };
@@ -81,7 +81,7 @@ function DecisionBadge({ decision }: { decision: string | null }) {
     AUTO_APPROVED: "Auto-Approved", ESCALATE_TO_HUMAN: "Escalated", UNKNOWN: "Unknown",
     ADMIN_APPROVED: "Admin Approved", ADMIN_REJECTED: "Admin Rejected",
   };
-  const [bg, text, dot] = map[decision] ?? ["#f3f4f6", "#6b7280", "#9ca3af"];
+  const [bg, text, dot] = map[decision] ?? ["#f3f4f6", "#6b7280", "#A39382"];
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", background: bg, color: text, fontSize: "11px", fontWeight: 600, padding: "3px 9px", borderRadius: "20px" }}>
       <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: dot, flexShrink: 0 }} />
@@ -218,20 +218,20 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
   }
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#f5f5f0", overflow: "hidden" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EFE8DC", overflow: "hidden" }}>
       <AdminSidebar adminName={adminName} activePage="jobs" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Top bar */}
         <div style={{ height: "60px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
           <div>
-            <div style={{ fontSize: "15px", fontWeight: 700, color: "#0a0a0a" }}>Assessment Jobs</div>
-            <div style={{ fontSize: "11px", color: "#888882" }}>Review and manage assessment jobs</div>
+            <div style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Assessment Jobs</div>
+            <div style={{ fontSize: "11px", color: "#685D54" }}>Review and manage assessment jobs</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             {selected.size > 0 && (
               <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
-                <span style={{ fontSize: "13px", color: "#666660" }}>{selected.size} selected</span>
+                <span style={{ fontSize: "13px", color: "#685D54" }}>{selected.size} selected</span>
                 <button disabled={batchLoading}
                   onClick={() => batchDecision("ADMIN_APPROVED")}
                   style={{ padding: "6px 14px", background: "#10b981", color: "#fff", border: "none", borderRadius: "7px", fontSize: "12px", fontWeight: 700, cursor: batchLoading ? "not-allowed" : "pointer", opacity: batchLoading ? 0.7 : 1 }}>
@@ -259,27 +259,27 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "14px" }}>
             <StatCard label="Total Jobs"     value={stats.total}      icon={<ClipboardList size={16} />} sub="All time" />
             <StatCard label="Pending Review" value={stats.pending}    icon={<Clock size={16} />}         sub="Awaiting decision" accent="#d97706" />
-            <StatCard label="Processing"     value={stats.processing} icon={<RefreshCw size={16} />}     sub="In pipeline" accent="#0a0a0a" />
+            <StatCard label="Processing"     value={stats.processing} icon={<RefreshCw size={16} />}     sub="In pipeline" accent="#232323" />
           </div>
 
           {/* Table */}
-          <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid rgba(0,0,0,0.06)", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+          <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
             <div style={{ padding: "14px 20px", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-              <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", flex: 1, minWidth: "80px" }}>Job Queue</h3>
+              <h3 style={{ fontSize: "13px", fontWeight: 700, color: "#232323", flex: 1, minWidth: "80px" }}>Job Queue</h3>
 
               {/* Search */}
               <div style={{ position: "relative" }}>
                 <Search size={14} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#aaaaaa" }} />
                 <input id="admin-search" type="search" placeholder="Search job ID, claim ID…" value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ paddingLeft: "34px", paddingRight: "14px", paddingTop: "8px", paddingBottom: "8px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#0a0a0a", background: "#f5f5f0", outline: "none", width: "200px", fontFamily: "inherit" }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+                  style={{ paddingLeft: "34px", paddingRight: "14px", paddingTop: "8px", paddingBottom: "8px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#232323", background: "#EFE8DC", outline: "none", width: "200px", fontFamily: "inherit" }}
+                  onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
                   onBlur={(e) => (e.currentTarget.style.borderColor = "rgba(0,0,0,0.1)")} />
               </div>
 
               {/* Status filter */}
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-                style={{ padding: "8px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#0a0a0a", background: "#f5f5f0", outline: "none", fontFamily: "inherit", cursor: "pointer" }}>
+                style={{ padding: "8px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#232323", background: "#EFE8DC", outline: "none", fontFamily: "inherit", cursor: "pointer" }}>
                 <option value="">All Statuses</option>
                 <option value="complete">complete</option>
                 <option value="pending_review">pending_review</option>
@@ -289,7 +289,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
 
               {/* Decision filter */}
               <select value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value)}
-                style={{ padding: "8px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#0a0a0a", background: "#f5f5f0", outline: "none", fontFamily: "inherit", cursor: "pointer" }}>
+                style={{ padding: "8px 12px", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "8px", fontSize: "13px", color: "#232323", background: "#EFE8DC", outline: "none", fontFamily: "inherit", cursor: "pointer" }}>
                 <option value="">All Decisions</option>
                 <option value="AUTO_APPROVED">AUTO_APPROVED</option>
                 <option value="ESCALATE_TO_HUMAN">ESCALATE_TO_HUMAN</option>
@@ -299,16 +299,16 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
-                  <tr style={{ background: "#fafafa", position: "sticky", top: 0, zIndex: 1 }}>
+                  <tr style={{ background: "#EFE8DC", position: "sticky", top: 0, zIndex: 1 }}>
                     {/* Checkbox column */}
                     <th style={{ padding: "9px 12px", textAlign: "center", borderBottom: "1px solid rgba(0,0,0,0.05)", width: "36px" }}>
                       <input type="checkbox"
                         checked={allCompleteSelected}
                         onChange={toggleSelectAll}
-                        style={{ accentColor: "var(--accent)", width: "14px", height: "14px", cursor: "pointer" }} />
+                        style={{ accentColor: "#232323", width: "14px", height: "14px", cursor: "pointer" }} />
                     </th>
                     {["Job ID", "Claim ID", "Status", "Detections", "Decision", "Cost (INR)", "Age", "Created", "Action"].map((h) => (
-                      <th key={h} style={{ padding: "9px 16px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#888882", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap" }}>{h}</th>
+                      <th key={h} style={{ padding: "9px 16px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap" }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -327,7 +327,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                     return (
                       <tr key={job.job_id}
                         style={{ borderBottom: idx < filtered.length - 1 ? "1px solid rgba(0,0,0,0.04)" : "none", borderLeft: `3px solid ${borderColor}`, background: isSelected ? "#fefce8" : "transparent" }}
-                        onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "#fafafa"; }}
+                        onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "#EFE8DC"; }}
                         onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}>
 
                         {/* Checkbox */}
@@ -335,7 +335,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                           {job.status === "complete" && (
                             <input type="checkbox" checked={isSelected}
                               onChange={() => toggleSelect(job.job_id)}
-                              style={{ accentColor: "var(--accent)", width: "14px", height: "14px", cursor: "pointer" }} />
+                              style={{ accentColor: "#232323", width: "14px", height: "14px", cursor: "pointer" }} />
                           )}
                         </td>
 
@@ -348,17 +348,17 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                             <CopyIdButton id={job.job_id} />
                           </div>
                           {job.parent_job_id && (
-                            <div style={{ marginTop: "3px", fontSize: "10px", color: "#888882", fontStyle: "italic" }}>
+                            <div style={{ marginTop: "3px", fontSize: "10px", color: "#685D54", fontStyle: "italic" }}>
                               re-run of {job.parent_job_id.slice(0, 8)}…
                             </div>
                           )}
                         </td>
 
-                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#0a0a0a" }}>{job.claim_id ?? <span style={{ color: "#aaaaaa" }}>—</span>}</td>
+                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323" }}>{job.claim_id ?? <span style={{ color: "#aaaaaa" }}>—</span>}</td>
                         <td style={{ padding: "12px 16px" }}><StatusBadge status={job.status} /></td>
-                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#0a0a0a", textAlign: "center", fontWeight: 600 }}>{job.detection_count}</td>
+                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323", textAlign: "center", fontWeight: 600 }}>{job.detection_count}</td>
                         <td style={{ padding: "12px 16px" }}><DecisionBadge decision={job.approval_decision} /></td>
-                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#0a0a0a", fontWeight: 600, whiteSpace: "nowrap" }}>
+                        <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323", fontWeight: 600, whiteSpace: "nowrap" }}>
                           {job.total_min != null
                             ? `₹${job.total_min.toLocaleString()}–${job.total_max?.toLocaleString()}`
                             : <span style={{ color: "#aaaaaa" }}>—</span>}
@@ -368,15 +368,15 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                           {sla.text}
                         </td>
 
-                        <td style={{ padding: "12px 16px", fontSize: "12px", color: "#888882", whiteSpace: "nowrap" }}>
+                        <td style={{ padding: "12px 16px", fontSize: "12px", color: "#685D54", whiteSpace: "nowrap" }}>
                           {job.created_at ? new Date(job.created_at).toLocaleString() : "—"}
                         </td>
                         <td style={{ padding: "12px 16px" }}>
                           {(job.status === "complete" || job.status === "pending_review")
                             ? <button id={`review-btn-${job.job_id}`} onClick={() => onSelectJob(job.job_id)}
-                                style={{ padding: "7px 16px", background: "var(--accent)", color: "#0a0a0a", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-                                onMouseEnter={(e) => { e.currentTarget.style.background = "#fde047"; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.background = "var(--accent)"; }}>
+                                style={{ padding: "7px 16px", background: "#232323", color: "#ffffff", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+                                onMouseEnter={(e) => { e.currentTarget.style.background = "#000000"; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.background = "#232323"; }}>
                                 Review
                               </button>
                             : <span style={{ color: "#aaaaaa", fontSize: "12px" }}>—</span>}
@@ -389,7 +389,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
             </div>
 
             {loading && (
-              <div style={{ padding: "32px", textAlign: "center", color: "#888882", fontSize: "13px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
+              <div style={{ padding: "32px", textAlign: "center", color: "#685D54", fontSize: "13px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
                 <RefreshCw size={16} style={{ animation: "spin 1s linear infinite" }} /> Loading jobs…
               </div>
             )}

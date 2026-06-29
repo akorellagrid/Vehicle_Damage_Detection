@@ -1,4 +1,4 @@
-import { Car } from "lucide-react";
+import { Car, ArrowLeft } from "lucide-react";
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -6,133 +6,74 @@ interface AuthLayoutProps {
   navAction: { label: string; page: string; btnLabel: string };
 }
 
+const INK = "#232323";
+const SUB = "#685D54";
+const LINE = "#E5DED2";
+
 export function AuthLayout({ children, onNavigate, navAction }: AuthLayoutProps) {
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#0a0a0a",
-        fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      {/* Nav */}
-      <nav
-        style={{
-          background: "rgba(10,10,10,0.88)",
-          backdropFilter: "blur(16px)",
-          borderBottom: "1px solid #1e1e1e",
-          padding: "0 48px",
-          height: "64px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          position: "sticky",
-          top: 0,
-          zIndex: 50,
-        }}
-      >
-        <button
-          onClick={() => onNavigate("landing")}
-          style={{
-            background: "transparent",
-            border: "none",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-          }}
-        >
-          <div
-            style={{
-              width: "36px",
-              height: "36px",
-              background: "var(--accent)",
-              borderRadius: "9px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Car size={18} color="#0a0a0a" />
-          </div>
-          <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>
-            AutoReg <span style={{ color: "var(--accent)" }}>AI</span>
+    <div style={{ minHeight: "100vh", display: "flex", background: "#ffffff", color: INK, fontFamily: "'Inter', system-ui, -apple-system, sans-serif" }}>
+      <style>{`
+        @media (max-width: 880px) {
+          .auth-visual { display: none !important; }
+          .auth-form { flex-basis: 100% !important; }
+        }
+        @keyframes authIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+      `}</style>
+
+      {/* ── Left visual panel ── */}
+      <div className="auth-visual" style={{ position: "relative", flex: "1 1 48%", background: "#ffffff", borderRight: `1px solid ${LINE}`, overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "34px 42px" }}>
+        {/* grid lines */}
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0 }}>
+          <div style={{ position: "absolute", top: 0, bottom: 0, left: "50%", width: "1px", background: "rgba(20,20,20,0.05)" }} />
+          <div style={{ position: "absolute", left: 0, right: 0, top: "50%", height: "1px", background: "rgba(20,20,20,0.05)" }} />
+        </div>
+
+        {/* brand */}
+        <button onClick={() => onNavigate("landing")} style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: "10px", background: "none", border: "none", cursor: "pointer", padding: 0, alignSelf: "flex-start" }}>
+          <span style={{ width: "30px", height: "30px", background: "var(--accent, #232323)", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <Car size={17} color="var(--accent-foreground, #ffffff)" />
           </span>
+          <span style={{ fontSize: "15px", fontWeight: 700, letterSpacing: "-0.02em" }}>VehicleDamage&thinsp;AI</span>
         </button>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <button
-            onClick={() => onNavigate("landing")}
-            style={{ background: "transparent", border: "none", fontSize: "13px", color: "#888882", cursor: "pointer", fontWeight: 500, padding: "8px 12px" }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#888882")}
-          >
-            {navAction.label}
+        {/* halo + car */}
+        <div style={{ position: "absolute", left: "50%", top: "47%", transform: "translate(-50%,-50%)", width: "70%", height: "60%", zIndex: 0, background: "radial-gradient(closest-side, rgba(20,20,20,0.06), transparent 72%)" }} />
+        <img src="/images/damaged-car2.png" alt="" style={{ position: "absolute", left: "50%", top: "47%", transform: "translate(-50%,-50%)", width: "94%", maxHeight: "60%", objectFit: "contain", zIndex: 1 }} />
+
+        {/* ghost wordmark */}
+        <div style={{ position: "absolute", zIndex: 1, left: "-1vw", bottom: "16%", fontSize: "clamp(70px, 14vw, 150px)", fontWeight: 800, letterSpacing: "-0.05em", lineHeight: 0.8, color: "rgba(20,20,20,0.05)", whiteSpace: "nowrap", pointerEvents: "none" }}>
+          DAMAGE
+        </div>
+
+        {/* tagline */}
+        <div style={{ position: "relative", zIndex: 2, maxWidth: "440px" }}>
+          <div style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontSize: "clamp(22px, 2.5vw, 32px)", lineHeight: 1.15, letterSpacing: "-0.01em", marginBottom: "16px" }}>
+            Be certain —<br />At the speed of a photograph.
+          </div>
+          <p style={{ fontSize: "11px", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: SUB, lineHeight: 1.8, margin: 0 }}>
+            AI vehicle-damage intelligence — detect, price and verify a claim from a single image.
+          </p>
+        </div>
+      </div>
+
+      {/* ── Right form panel ── */}
+      <div className="auth-form" style={{ flex: "1 1 52%", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "84px 24px 48px" }}>
+        {/* top bar */}
+        <div style={{ position: "absolute", top: "26px", left: 0, right: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 max(24px, 5%)" }}>
+          <button onClick={() => onNavigate("landing")} style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "none", border: "none", cursor: "pointer", color: SUB, fontSize: "13px", fontWeight: 500 }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = INK)} onMouseLeave={(e) => (e.currentTarget.style.color = SUB)}>
+            <ArrowLeft size={14} /> Home
           </button>
-          <button
-            onClick={() => onNavigate(navAction.page)}
-            style={{
-              background: "var(--accent)",
-              color: "#0a0a0a",
-              border: "none",
-              borderRadius: "8px",
-              padding: "9px 20px",
-              fontSize: "13px",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "#fde047")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "var(--accent)")}
-          >
+          <button onClick={() => onNavigate(navAction.page)} style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", border: "none", borderRadius: "999px", padding: "9px 17px", fontSize: "12.5px", fontWeight: 600, cursor: "pointer", transition: "opacity 0.15s ease" }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.85")} onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}>
             {navAction.btnLabel}
           </button>
         </div>
-      </nav>
 
-      {/* Decorative background grid */}
-      <div
-        style={{
-          position: "fixed",
-          inset: 0,
-          backgroundImage: `
-            linear-gradient(rgba(245,197,24,0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(245,197,24,0.03) 1px, transparent 1px)
-          `,
-          backgroundSize: "60px 60px",
-          pointerEvents: "none",
-          zIndex: 0,
-        }}
-      />
-      {/* Radial glow */}
-      <div
-        style={{
-          position: "fixed",
-          top: "30%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          width: "600px",
-          height: "600px",
-          background: "radial-gradient(ellipse, rgba(245,197,24,0.06) 0%, transparent 70%)",
-          pointerEvents: "none",
-          zIndex: 0,
-        }}
-      />
-
-      {/* Content */}
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "48px 24px",
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        {children}
+        <div style={{ width: "100%", maxWidth: "400px", animation: "authIn 0.6s cubic-bezier(0.16,1,0.3,1) both" }}>
+          {children}
+        </div>
       </div>
     </div>
   );

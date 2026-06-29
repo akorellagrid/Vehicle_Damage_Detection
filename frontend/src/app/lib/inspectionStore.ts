@@ -29,15 +29,25 @@ import {
   statusFromApproval,
   type ClaimFinding,
 } from "./claimsStore";
+import { toast } from "./toast";
 
 export type { ClaimFinding as DisplayResult };
 export type InspectionStep = "select" | "upload" | "analyze" | "report";
 export type ImageView = "boxes" | "mask" | "merged" | "heatmap" | "heatmap3d";
 
+export interface UploadPhoto {
+  id: string;
+  side: string;       // "Front" | "Rear" | "Left" | "Right" | "Extra"
+  file: File;
+  preview: string;
+}
+export const MAX_PHOTOS = 6;
+
 export interface InspectionState {
   step: InspectionStep;
   selectedVehicle: VehicleRegistration | null;
-  file: File | null;
+  photos: UploadPhoto[];
+  file: File | null;       // primary photo (photos[0]) — drives the analysis pipeline
   preview: string | null;
   analyzing: boolean;
   analysisDone: boolean;
@@ -68,6 +78,7 @@ export interface InspectionState {
 const DEFAULT: InspectionState = {
   step: "upload",
   selectedVehicle: null,
+  photos: [],
   file: null,
   preview: null,
   analyzing: false,
@@ -111,9 +122,61 @@ export function subscribeInspection(cb: () => void): () => void {
   return () => _listeners.delete(cb);
 }
 
-export function clearInspectionFile(): void {
-  if (_state.preview) URL.revokeObjectURL(_state.preview);
+/** Add or replace a photo (named sides replace; "Extra" appends). Keeps file/preview synced to the primary. */
+export function addPhoto(side: string, file: File): void {
+  const photos = _state.photos.slice();
+  const preview = URL.createObjectURL(file);
+  const id = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
+  const idx = side !== "Extra" ? photos.findIndex((p) => p.side === side) : -1;
+  if (idx >= 0) {
+    URL.revokeObjectURL(photos[idx].preview);
+    photos[idx] = { id, side, file, preview };
+  } else {
+    if (photos.length >= MAX_PHOTOS) { URL.revokeObjectURL(preview); return; }
+    photos.push({ id, side, file, preview });
+  }
+  syncPhotos(photos);
+}
+
+/** Remove a photo by id. */
+export function removePhoto(id: string): void {
+  const photos = _state.photos.filter((p) => {
+    if (p.id === id) { URL.revokeObjectURL(p.preview); return false; }
+    return true;
+  });
+  syncPhotos(photos);
+}
+
+function syncPhotos(photos: UploadPhoto[]): void {
+  const primary = photos[0] ?? null;
   setInspectionState({
+    photos,
+    file: primary?.file ?? null,
+    preview: primary?.preview ?? null,
+    // a change to the photo set invalidates any previous analysis
+    analysisDone: false,
+    results: [],
+    detections: [],
+    maskUrl: null,
+    maskFailed: false,
+    mergedUrl: null,
+    mergedFailed: false,
+    imageView: "boxes",
+    error: null,
+    jobId: null,
+    internalInferences: [],
+    internalExpectedMin: 0,
+    internalExpectedMax: 0,
+    teardownRequired: false,
+    reviewSessionId: null,
+    reviewFindings: [],
+  });
+}
+
+export function clearInspectionFile(): void {
+  _state.photos.forEach((p) => URL.revokeObjectURL(p.preview));
+  setInspectionState({
+    photos: [],
     file: null,
     preview: null,
     analysisDone: false,
@@ -136,7 +199,7 @@ export function clearInspectionFile(): void {
 }
 
 export function resetInspection(vehicle: import("../types/vehicle").VehicleRegistration | null = null): void {
-  if (_state.preview) URL.revokeObjectURL(_state.preview);
+  _state.photos.forEach((p) => URL.revokeObjectURL(p.preview));
   _state = {
     ...DEFAULT,
     selectedVehicle: vehicle,
@@ -266,6 +329,12 @@ export async function runAnalysis(
       analysisDone: true,
     });
 
+    toast(
+      boxes.length
+        ? `Analysis complete — ${boxes.length} ${boxes.length === 1 ? "region" : "regions"} detected`
+        : "Analysis complete — no damage detected",
+    );
+
     // Save claim in the background — never block the UI.
     try {
       const thumb = await makeThumbnail(file);
@@ -312,12 +381,9 @@ export async function runAnalysis(
       console.warn("Could not save claim:", saveErr);
     }
   } catch (e) {
-    setInspectionState({
-      error:
-        e instanceof Error
-          ? e.message
-          : "Could not reach the AI backend. Is it running on the configured URL?",
-    });
+    const msg = e instanceof Error ? e.message : "Could not reach the AI backend. Is it running on the configured URL?";
+    setInspectionState({ error: msg });
+    toast("Analysis failed — " + msg, "error");
   } finally {
     clearInterval(ticker);
     setInspectionState({ analyzing: false });

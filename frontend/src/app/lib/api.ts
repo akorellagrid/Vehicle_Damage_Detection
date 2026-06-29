@@ -2,6 +2,8 @@
 // Base URL is configurable via VITE_API_URL; defaults to the local FastAPI port.
 // The backend enables permissive CORS, so the browser can call it directly.
 
+import { formatMoney } from "./currency";
+
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
 
@@ -365,14 +367,12 @@ export function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-const inr = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
-
-/** Format an INR cost range, e.g. "₹12,000 – ₹18,000". */
+/**
+ * Format a repair-cost range in the user's chosen display currency.
+ * Costs are stored in INR; `formatMoney` converts + formats per the active
+ * currency preference (Settings → Regional). e.g. "₹12,000 – ₹18,000".
+ */
 export function formatCostRange(min: number, max: number): string {
-  if (min === max) return inr.format(min);
-  return `${inr.format(min)} – ${inr.format(max)}`;
+  if (min === max) return formatMoney(min);
+  return `${formatMoney(min)} – ${formatMoney(max)}`;
 }
