@@ -247,6 +247,31 @@ export async function rerunWithCorrections(jobId: string): Promise<RerunResult> 
   return handleResponse(res);
 }
 
+/**
+ * Deterministically price a set of (damage, part, severity) triples via the
+ * backend's COST_DB lookup (POST /recalculate — pure math, no model inference).
+ * Used to show the estimated cost the instant an admin adds or edits a detection.
+ * Returns per-item costs in the SAME order as the input, plus the totals.
+ */
+export async function recalcCosts(
+  items: { damage: string; part: string; severity: string }[]
+): Promise<{
+  damage_part_map: { cost_min: number; cost_max: number }[];
+  total_min: number;
+  total_max: number;
+}> {
+  const res = await fetch(`${API_BASE}/recalculate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      damage_part_map: items.map((i) => ({
+        damage: i.damage, part: i.part, severity: i.severity, cost_min: 0, cost_max: 0,
+      })),
+    }),
+  });
+  return handleResponse(res);
+}
+
 export async function overrideDecision(
   jobId: string,
   decision: "ADMIN_APPROVED" | "ADMIN_REJECTED" | "AUTO_APPROVED" | "ESCALATE_TO_HUMAN",

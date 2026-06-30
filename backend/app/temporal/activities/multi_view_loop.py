@@ -90,10 +90,40 @@ def run_view_activity(
     from pipeline.orchestrator import run as orchestrator_run
 
     cfg = app_config.load_config()
+
+    # Surface per-image tool progress in the Temporal UI. PiAgent invokes this on
+    # every tool dispatch (run_damage_detection / zoom_region / detect_part), and
+    # we forward a snapshot to activity.heartbeat() — visible under the running
+    # activity's "Pending Activities → Last Heartbeat Details" in the Temporal UI,
+    # so you can see which tool each view is currently on.
+    #
+    # run_view is a SYNC activity, so this callback runs in the activity's own
+    # worker thread and activity.heartbeat() already has the activity context — no
+    # async loop or spawned thread is needed (a spawned thread would NOT inherit
+    # the heartbeat context and would silently no-op). It's best-effort: a
+    # heartbeat failure is swallowed and never affects the analysis result.
+    _tool_calls = {"n": 0}
+
+    def _on_tool_call(tool: str, iteration: int, elapsed_s: float, summary: str, ok: bool) -> None:
+        _tool_calls["n"] += 1
+        try:
+            activity.heartbeat({
+                "view": view_name,
+                "tool": tool,
+                "iteration": iteration,
+                "tool_calls": _tool_calls["n"],
+                "elapsed_s": round(elapsed_s, 2),
+                "ok": ok,
+                "summary": (summary or "")[:200],
+            })
+        except Exception:
+            pass
+
     report = orchestrator_run(
         image_path,
         cfg,
         {"claim_id": claim_id} if claim_id else None,
+        progress_callback=_on_tool_call,
     )
     logger.info(
         f"Job {job_id}: view '{view_name}' done — "

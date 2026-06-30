@@ -21,6 +21,7 @@ import {
   fetchJobImage,
   getJobDetail,
   overrideDecision,
+  recalcCosts,
   rerunWithCorrections,
   saveAdminCorrection,
   CORRECTION_LABELS,
@@ -78,6 +79,42 @@ const DMG_BOX_COLOR: Record<string, string> = {
   wheel_damage:      "#6b7280",
   structural_damage: "#991b1b",
 };
+
+// Resize-handle square size, in canvas pixels.
+const HANDLE_PX = 9;
+
+// Which handle (or "move", or null) an image-space point hits on a bbox.
+// `tol` is the hit radius in image-space units (HANDLE_PX / scale).
+type DragMode = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
+function hitHandle(px: number, py: number, b: number[], tol: number): DragMode | null {
+  const [x1, y1, x2, y2] = b;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const handles: [DragMode, number, number][] = [
+    ["nw", x1, y1], ["n", mx, y1], ["ne", x2, y1],
+    ["w", x1, my],                 ["e", x2, my],
+    ["sw", x1, y2], ["s", mx, y2], ["se", x2, y2],
+  ];
+  for (const [mode, hx, hy] of handles) {
+    if (Math.abs(px - hx) <= tol && Math.abs(py - hy) <= tol) return mode;
+  }
+  // Inside the box body → move (only when not on a handle).
+  if (px >= x1 && px <= x2 && py >= y1 && py <= y2) return "move";
+  return null;
+}
+
+// Apply a drag to a bbox: move translates, corner/edge modes resize that side.
+function applyDrag(orig: number[], mode: DragMode, dx: number, dy: number): number[] {
+  let [x1, y1, x2, y2] = orig;
+  if (mode === "move") { x1 += dx; y1 += dy; x2 += dx; y2 += dy; }
+  else {
+    if (mode.includes("n")) y1 += dy;
+    if (mode.includes("s")) y2 += dy;
+    if (mode.includes("w")) x1 += dx;
+    if (mode.includes("e")) x2 += dx;
+  }
+  // Normalise so x1<x2, y1<y2 (handles dragging a side past the opposite one).
+  return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+}
 
 type ImageTab = "original" | "annotated" | "masked" | "merged";
 type RightTab = "overview" | "detections" | "audit";
@@ -279,6 +316,13 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   const isDragging    = useRef(false);
   // store canvas transform so click hit-testing uses same coords
   const canvasTransform = useRef<{ scale: number; ox: number; oy: number }>({ scale: 1, ox: 0, oy: 0 });
+  // Active move/resize of an EXISTING box (non-draw mode). Null when idle.
+  const dragBox = useRef<{
+    uid: string;
+    mode: "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
+    startImg: { x: number; y: number };
+    origBbox: number[];
+  } | null>(null);
 
   // ── Load original job ─────────────────────────────────────────────────────
 
@@ -444,9 +488,28 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       ctx.textBaseline = "middle";
       ctx.fillText(badge, bx + 3, by + badgeSize / 2);
 
+      // Resize handles on the selected box (8: corners + edge midpoints) so the
+      // admin can drag-resize/move pipeline-generated boxes, not just draw new ones.
+      if (selected && !drawMode) {
+        const hs = HANDLE_PX;
+        const pts: [number, number][] = [
+          [cx, cy], [cx + cw / 2, cy], [cx + cw, cy],
+          [cx, cy + ch / 2],            [cx + cw, cy + ch / 2],
+          [cx, cy + ch], [cx + cw / 2, cy + ch], [cx + cw, cy + ch],
+        ];
+        ctx.setLineDash([]);
+        for (const [hx, hy] of pts) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+          ctx.strokeStyle = "#232323";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        }
+      }
+
       ctx.restore();
     });
-  }, [detections, selectedUid]);
+  }, [detections, selectedUid, drawMode]);
 
   // Keep redrawRef current so img.onload never holds a stale closure
   useEffect(() => { redrawRef.current = redraw; }, [redraw]);
@@ -482,35 +545,81 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   }
 
   function handleCanvasMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!drawMode) return;
     const pt = toImg(e);
-    if (pt) { drawStart.current = pt; isDragging.current = false; }
+    if (!pt) return;
+    if (drawMode) { drawStart.current = pt; isDragging.current = false; return; }
+
+    // Non-draw mode: begin a move/resize of an existing box. The selected box's
+    // handles take priority; otherwise grab the topmost box under the cursor.
+    const tol = HANDLE_PX / canvasTransform.current.scale;
+    const active = detections.filter((d) => !d.deleted);
+    let target = active.find((d) => d.uid === selectedUid) ?? null;
+    let mode: DragMode | null = target ? hitHandle(pt.x, pt.y, target.bbox, tol) : null;
+    if (!mode) {
+      const hit = [...active].reverse().find((d) => hitHandle(pt.x, pt.y, d.bbox, tol) !== null);
+      if (hit) { target = hit; mode = hitHandle(pt.x, pt.y, hit.bbox, tol); setSelectedUid(hit.uid); }
+    }
+    if (target && mode) {
+      dragBox.current = { uid: target.uid, mode, startImg: pt, origBbox: [...target.bbox] };
+      isDragging.current = false;
+    }
   }
 
   function handleCanvasMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!drawMode || !drawStart.current) return;
-    isDragging.current = true;
     const pt = toImg(e);
     if (!pt) return;
-    redraw();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const { scale, ox, oy } = canvasTransform.current;
-    const sx = ox + drawStart.current.x * scale;
-    const sy = oy + drawStart.current.y * scale;
-    const ex = ox + pt.x * scale;
-    const ey = oy + pt.y * scale;
-    ctx.save();
-    ctx.strokeStyle = "#a855f7";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 3]);
-    ctx.strokeRect(sx, sy, ex - sx, ey - sy);
-    ctx.restore();
+
+    // Draw-mode preview (creating a new box).
+    if (drawMode && drawStart.current) {
+      isDragging.current = true;
+      redraw();
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!ctx) return;
+      const { scale, ox, oy } = canvasTransform.current;
+      const sx = ox + drawStart.current.x * scale;
+      const sy = oy + drawStart.current.y * scale;
+      const ex = ox + pt.x * scale;
+      const ey = oy + pt.y * scale;
+      ctx.save();
+      ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
+      ctx.strokeRect(sx, sy, ex - sx, ey - sy);
+      ctx.restore();
+      return;
+    }
+
+    // Move/resize of an existing box — live-update its bbox (redraw follows).
+    if (dragBox.current) {
+      isDragging.current = true;
+      const drag = dragBox.current;
+      const dx = pt.x - drag.startImg.x;
+      const dy = pt.y - drag.startImg.y;
+      const nb = applyDrag(drag.origBbox, drag.mode, dx, dy);
+      setDetections((p) => p.map((d) => (d.uid === drag.uid ? { ...d, bbox: nb } : d)));
+    }
   }
 
   function handleCanvasMouseUp(e: React.MouseEvent<HTMLCanvasElement>) {
+    // Commit a move/resize.
+    if (dragBox.current) {
+      const { uid } = dragBox.current;
+      const moved = isDragging.current;
+      dragBox.current = null;
+      if (moved) {
+        const img = imgElem.current;
+        const W = img?.naturalWidth ?? Number.MAX_SAFE_INTEGER;
+        const H = img?.naturalHeight ?? Number.MAX_SAFE_INTEGER;
+        setDetections((p) => p.map((d) => {
+          if (d.uid !== uid) return d;
+          const b = [Math.max(0, d.bbox[0]), Math.max(0, d.bbox[1]), Math.min(W, d.bbox[2]), Math.min(H, d.bbox[3])];
+          const changed = b.some((v, i) => Math.abs(v - d.origBbox[i]) > 0.5);
+          return { ...d, bbox: b, bboxChanged: changed };
+        }));
+        addAudit("edit", "Resized / moved a detection box");
+      }
+      return; // leave isDragging set; the click handler consumes & resets it
+    }
+
     if (!drawMode || !drawStart.current || !isDragging.current) {
       drawStart.current = null; isDragging.current = false; return;
     }
@@ -538,12 +647,18 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
     setExpandedUid(uid);
     setRightTab("detections");
     setDrawMode(false);
+    // Price the new detection immediately (deterministic COST_DB lookup) so it
+    // doesn't sit at ₹0 — and the adjusted total reflects it.
+    repriceDet(uid, det.damage, det.part, det.severity);
     addAudit("add", "Added human detection (dent · Front Bumper)");
     setTimeout(() => document.getElementById(`det-${uid}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
   }
 
   function handleCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (drawMode || isDragging.current) return;
+    if (drawMode) return;
+    // A move/resize just happened — consume the trailing click so it doesn't
+    // re-run selection, and reset the drag flag for the next interaction.
+    if (isDragging.current) { isDragging.current = false; return; }
     const pt = toImg(e);
     if (!pt) return;
     const hit = [...detections].reverse().find(
@@ -584,6 +699,36 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       next.classChanged = next.damage !== next.origDamage || next.part !== next.origPart || next.severity !== next.origSeverity;
       return next;
     }));
+    // Cost is deterministic (COST_DB lookup). When the class/part/severity
+    // changes, re-price this detection so the admin sees the estimate update
+    // immediately — and the adjusted total (derived from per-detection costs)
+    // follows automatically.
+    if ("damage" in patch || "part" in patch || "severity" in patch) {
+      const cur = detections.find((d) => d.uid === uid);
+      if (cur) {
+        repriceDet(
+          uid,
+          patch.damage ?? cur.damage,
+          patch.part ?? cur.part,
+          patch.severity ?? cur.severity,
+        );
+      }
+    }
+  }
+
+  /** Deterministically re-price one detection via the backend COST_DB lookup and
+   *  patch its costMin/costMax. Best-effort: leaves costs unchanged on failure. */
+  async function repriceDet(uid: string, damage: string, part: string, severity: string) {
+    try {
+      const out = await recalcCosts([{ damage, part, severity }]);
+      const c = out.damage_part_map[0];
+      if (c) {
+        setDetections((p) => p.map((d) =>
+          d.uid === uid ? { ...d, costMin: c.cost_min, costMax: c.cost_max } : d));
+      }
+    } catch {
+      /* pricing is best-effort — keep existing costs if the backend is unreachable */
+    }
   }
 
   // ── Multi-view: switch which uploaded photo is being viewed/corrected ─────
