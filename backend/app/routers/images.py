@@ -86,17 +86,25 @@ async def get_job_plain_image(job_id: str, db: DBSession = Depends(get_db)):
 
 
 @router.get("/job/{job_id}/annotated_image")
-async def get_job_annotated_image(job_id: str, db: DBSession = Depends(get_db)):
-    row = _get_image(db, job_id, "annotated") or _get_image(db, job_id, "original")
+async def get_job_annotated_image(job_id: str, view: str | None = None, db: DBSession = Depends(get_db)):
+    # Multi-view jobs persist per-view images namespaced as "annotated__{view}".
+    row = (
+        (_get_image(db, job_id, f"annotated__{view}") if view else None)
+        or _get_image(db, job_id, "annotated")
+        or _get_image(db, job_id, "original")
+    )
     if not row:
         raise HTTPException(status_code=404, detail="No annotated image in database")
     return _image_response(row)
 
 
 @router.get("/job/{job_id}/masked_image")
-async def get_job_masked_image(job_id: str, db: DBSession = Depends(get_db)):
+async def get_job_masked_image(job_id: str, view: str | None = None, db: DBSession = Depends(get_db)):
+    # `view` (e.g. "front") fetches the per-view SAM2 mask from a multi-view job.
     row = (
-        _get_image(db, job_id, "masked")
+        (_get_image(db, job_id, f"masked__{view}") if view else None)
+        or _get_image(db, job_id, "masked")
+        or (_get_image(db, job_id, f"annotated__{view}") if view else None)
         or _get_image(db, job_id, "annotated")
         or _get_image(db, job_id, "original")
     )
@@ -106,9 +114,11 @@ async def get_job_masked_image(job_id: str, db: DBSession = Depends(get_db)):
 
 
 @router.get("/job/{job_id}/merged_image")
-async def get_job_merged_image(job_id: str, db: DBSession = Depends(get_db)):
+async def get_job_merged_image(job_id: str, view: str | None = None, db: DBSession = Depends(get_db)):
     row = (
-        _get_image(db, job_id, "merged")
+        (_get_image(db, job_id, f"merged__{view}") if view else None)
+        or _get_image(db, job_id, "merged")
+        or (_get_image(db, job_id, f"annotated__{view}") if view else None)
         or _get_image(db, job_id, "annotated")
         or _get_image(db, job_id, "original")
     )

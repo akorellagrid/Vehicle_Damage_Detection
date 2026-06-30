@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
 import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
 import { ClaimChatWidget } from "./ClaimChatWidget";
-import { formatCostRange } from "../../lib/api";
+import { formatCostRange, prettyDecisionReason } from "../../lib/api";
 import {
   getClaims,
   deleteClaim,
@@ -230,7 +230,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                       </span>
                     </div>
                     <div style={{ fontSize: "11px", color: "#685D54" }}>{f.damage} — {formatCostRange(f.costMin, f.costMax)}</div>
-                    {f.decisionReason && <div style={{ fontSize: "10px", color: "#685D54", marginTop: "2px" }}>{f.decisionReason}</div>}
+                    {f.decisionReason && <div style={{ fontSize: "10px", color: "#685D54", marginTop: "2px" }}>{prettyDecisionReason(f.decisionReason)}</div>}
                   </div>
                 ))
               )}

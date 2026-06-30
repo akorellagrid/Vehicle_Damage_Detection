@@ -6,7 +6,7 @@ import {
 import type { VehicleRegistration } from "../../types/vehicle";
 import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
 import { CostEstimationTable, DecisionBadge } from "../inspections/CostEstimationTable";
-import { formatCostRange } from "../../lib/api";
+import { formatCostRange, prettyDecisionReason } from "../../lib/api";
 import { getClaims, subscribeClaims, type Claim } from "../../lib/claimsStore";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import { exportReportPdf, exportReportWord } from "../../lib/reportExport";
@@ -278,7 +278,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                   <DecisionBadge decision={r.decision} />
                 </div>
                 <div style={{ fontSize: "12px", color: SUB, marginTop: "3px" }}>{r.damage}</div>
-                {r.decisionReason && <div style={{ fontSize: "11px", color: FAINT, marginTop: "2px" }}>{r.decisionReason}</div>}
+                {r.decisionReason && <div style={{ fontSize: "11px", color: FAINT, marginTop: "2px" }}>{prettyDecisionReason(r.decisionReason)}</div>}
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontSize: "14px", fontWeight: 700, color: INK }}>{formatCostRange(r.costMin, r.costMax)}</div>

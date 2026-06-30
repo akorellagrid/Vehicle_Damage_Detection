@@ -342,14 +342,18 @@ export async function assessDamageMulti(
   throw new Error("Multi-view assessment timed out.");
 }
 
-/** URL of the SAM2 damage-mask overlay for a completed job. */
-export function jobMaskedImageUrl(jobId: string): string {
-  return `${API_BASE_URL}/job/${encodeURIComponent(jobId)}/masked_image`;
+/** URL of the SAM2 damage-mask overlay for a completed job.
+ *  Pass `view` (e.g. "front") to fetch a multi-view job's per-view mask. */
+export function jobMaskedImageUrl(jobId: string, view?: string): string {
+  const q = view ? `?view=${encodeURIComponent(view)}` : "";
+  return `${API_BASE_URL}/job/${encodeURIComponent(jobId)}/masked_image${q}`;
 }
 
-/** URL of the merged-union (VLM ∪ SAM2) box overlay for a completed job. */
-export function jobMergedImageUrl(jobId: string): string {
-  return `${API_BASE_URL}/job/${encodeURIComponent(jobId)}/merged_image`;
+/** URL of the merged-union (VLM ∪ SAM2) box overlay for a completed job.
+ *  Pass `view` (e.g. "front") to fetch a multi-view job's per-view union. */
+export function jobMergedImageUrl(jobId: string, view?: string): string {
+  const q = view ? `?view=${encodeURIComponent(view)}` : "";
+  return `${API_BASE_URL}/job/${encodeURIComponent(jobId)}/merged_image${q}`;
 }
 
 // ── Display helpers ─────────────────────────────────────────────────────────
@@ -365,6 +369,19 @@ export function prettifyLabel(snake: string): string {
 /** "minor" → "Minor". */
 export function capitalize(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+/**
+ * User-friendly repair decision from the backend's technical decision_reason.
+ * Strips the internal scoring, e.g.
+ *   "replace (score 1.1 ≥ 0.8; driven by severe crumpled)" → "Replace"
+ *   "repairable (score 0.3 < 0.8)"                         → "Repairable"
+ *   "replace-only part (glass/lamp)"                       → "Replace-only part"
+ */
+export function prettyDecisionReason(reason?: string | null): string {
+  if (!reason) return "";
+  const head = reason.split("(")[0].trim();
+  return head ? head.charAt(0).toUpperCase() + head.slice(1) : "";
 }
 
 /**

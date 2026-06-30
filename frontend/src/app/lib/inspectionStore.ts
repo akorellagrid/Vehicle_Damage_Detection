@@ -20,6 +20,7 @@ import {
   type FinalDamageReport,
   type DamagePartEntry,
   type InternalDamageInference,
+  type MultiViewDamageReport,
 } from "./api";
 import {
   saveClaim,
@@ -54,6 +55,11 @@ export interface InspectionState {
   progress: number;
   results: ClaimFinding[];
   detections: DetectionWithBBox[];
+  // Multi-view (2+ named-side photos) — kept in the store so a running multi
+  // analysis and its results survive navigating away from the Inspection page.
+  multiReport: MultiViewDamageReport | null;
+  multiResults: DisplayResult[];
+  savedClaimId: string | null;   // claim row this assessment was saved as (for re-saving user adjustments)
   maskUrl: string | null;
   maskFailed: boolean;
   mergedUrl: string | null;
@@ -86,6 +92,9 @@ const DEFAULT: InspectionState = {
   progress: 0,
   results: [],
   detections: [],
+  multiReport: null,
+  multiResults: [],
+  savedClaimId: null,
   maskUrl: null,
   maskFailed: false,
   mergedUrl: null,
@@ -312,6 +321,10 @@ export async function runAnalysis(
     // If the job escalated to human review, expose the session for the ReviewPanel.
     const sessionId = getSessionId(raw);
 
+    // Result is ready — stop the progress bar NOW, before the (slower)
+    // background thumbnail + claim save below. Otherwise the bar keeps moving
+    // even though detections are already on screen.
+    clearInterval(ticker);
     setInspectionState({
       results: findings,
       detections: boxes,
@@ -327,6 +340,8 @@ export async function runAnalysis(
       approval: report.approval_decision,
       progress: 100,
       analysisDone: true,
+      analyzing: false,
+      savedClaimId: thisClaimId,
     });
 
     toast(

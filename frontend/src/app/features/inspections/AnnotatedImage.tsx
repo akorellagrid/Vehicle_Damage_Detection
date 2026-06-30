@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DetectionWithBBox } from "../../lib/api";
 
 // Per-damage-class colours (kept readable; loosely matches the backend palette).
@@ -44,11 +44,23 @@ interface AnnotatedImageProps {
  */
 export function AnnotatedImage({ src, detections, hideLabels, naturalSize }: AnnotatedImageProps) {
   const [loaded, setLoaded] = useState<{ w: number; h: number } | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const nat = naturalSize ?? loaded;
+
+  // A cached image is already `complete` on remount, so its onLoad never fires —
+  // read the natural size directly so the boxes don't vanish when returning to
+  // the page. Re-runs if the src changes.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth) {
+      setLoaded({ w: img.naturalWidth, h: img.naturalHeight });
+    }
+  }, [src]);
 
   return (
     <div style={{ position: "relative", width: "100%", lineHeight: 0 }}>
       <img
+        ref={imgRef}
         src={src}
         alt="Damage assessment"
         onLoad={(e) =>

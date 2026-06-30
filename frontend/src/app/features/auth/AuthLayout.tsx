@@ -4,25 +4,36 @@ interface AuthLayoutProps {
   children: React.ReactNode;
   onNavigate: (page: string) => void;
   navAction: { label: string; page: string; btnLabel: string };
+  /** Which side the car-image visual sits on. Login = "left", signup = "right". */
+  visualSide?: "left" | "right";
 }
 
 const INK = "#232323";
 const SUB = "#685D54";
 const LINE = "#E5DED2";
 
-export function AuthLayout({ children, onNavigate, navAction }: AuthLayoutProps) {
+export function AuthLayout({ children, onNavigate, navAction, visualSide = "left" }: AuthLayoutProps) {
+  const reversed = visualSide === "right";
   return (
-    <div style={{ minHeight: "100vh", display: "flex", background: "#ffffff", color: INK, fontFamily: "'Inter', system-ui, -apple-system, sans-serif" }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: reversed ? "row-reverse" : "row", background: "#ffffff", color: INK, fontFamily: "'Inter', system-ui, -apple-system, sans-serif" }}>
       <style>{`
+        /* Reserve the scrollbar gutter so the centred form does not shift sideways
+           between the short login page (no scrollbar) and the taller signup page. */
+        html { scrollbar-gutter: stable; overflow-y: scroll; }
         @media (max-width: 880px) {
           .auth-visual { display: none !important; }
           .auth-form { flex-basis: 100% !important; }
         }
-        @keyframes authIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+        /* Mirrored entrances: form & visual slide in from opposite edges so login
+           and signup feel like a deliberate left/right swap. */
+        @keyframes authSlideFromRight { from { opacity: 0; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+        @keyframes authSlideFromLeft  { from { opacity: 0; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+        @keyframes visualFromLeft  { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+        @keyframes visualFromRight { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
       `}</style>
 
-      {/* ── Left visual panel ── */}
-      <div className="auth-visual" style={{ position: "relative", flex: "1 1 48%", background: "#ffffff", borderRight: `1px solid ${LINE}`, overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "34px 42px" }}>
+      {/* ── Visual panel (left for login, right for signup) ── */}
+      <div className="auth-visual" style={{ position: "relative", flex: "1 1 48%", background: "#ffffff", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "34px 42px", animation: `${reversed ? "visualFromRight" : "visualFromLeft"} 0.7s cubic-bezier(0.16,1,0.3,1) both`, ...(reversed ? { borderLeft: `1px solid ${LINE}` } : { borderRight: `1px solid ${LINE}` }) }}>
         {/* grid lines */}
         <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0 }}>
           <div style={{ position: "absolute", top: 0, bottom: 0, left: "50%", width: "1px", background: "rgba(20,20,20,0.05)" }} />
@@ -57,8 +68,8 @@ export function AuthLayout({ children, onNavigate, navAction }: AuthLayoutProps)
         </div>
       </div>
 
-      {/* ── Right form panel ── */}
-      <div className="auth-form" style={{ flex: "1 1 52%", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "84px 24px 48px" }}>
+      {/* ── Form panel (right for login, left for signup) — landing paper tone ── */}
+      <div className="auth-form" style={{ flex: "1 1 52%", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "84px 24px 48px", background: "#FBF7F4" }}>
         {/* top bar */}
         <div style={{ position: "absolute", top: "26px", left: 0, right: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 max(24px, 5%)" }}>
           <button onClick={() => onNavigate("landing")} style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "none", border: "none", cursor: "pointer", color: SUB, fontSize: "13px", fontWeight: 500 }}
@@ -71,7 +82,7 @@ export function AuthLayout({ children, onNavigate, navAction }: AuthLayoutProps)
           </button>
         </div>
 
-        <div style={{ width: "100%", maxWidth: "400px", animation: "authIn 0.6s cubic-bezier(0.16,1,0.3,1) both" }}>
+        <div style={{ width: "100%", maxWidth: "400px", animation: `${reversed ? "authSlideFromLeft" : "authSlideFromRight"} 0.7s cubic-bezier(0.16,1,0.3,1) both` }}>
           {children}
         </div>
       </div>

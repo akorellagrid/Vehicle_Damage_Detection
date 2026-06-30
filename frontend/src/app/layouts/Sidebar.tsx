@@ -14,7 +14,6 @@ import {
   ChevronUp,
   Check,
   Zap,
-  Shield,
 } from "lucide-react";
 import type { VehicleRegistration } from "../types/vehicle";
 import { initials, type AuthUser } from "../lib/authStore";
@@ -45,7 +44,6 @@ const navItems: NavItem[] = [
   { icon: <ClipboardList size={20} />, label: "Inspections", page: "inspections" },
   { icon: <ClipboardCheck size={20} />, label: "Claims", page: "claims" },
   { icon: <FileText size={20} />, label: "Reports", page: "reports" },
-  { icon: <Shield size={20} />, label: "Insurance", page: "insurance" },
 ];
 
 const bottomItems: NavItem[] = [

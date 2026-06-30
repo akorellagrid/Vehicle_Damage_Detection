@@ -228,6 +228,30 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
     return rcScanState === "done" || rcScanState === "error";
   }
 
+  // Stepper navigation. Going back to an earlier/current step is always allowed;
+  // jumping FORWARD validates every step in between (and the RC scan gate) so the
+  // user can't skip required fields by clicking ahead on the stepper.
+  function goToStep(targetKey: Step) {
+    const targetIndex = stepOrder.indexOf(targetKey);
+    if (targetIndex <= currentIndex) { setCurrentStep(targetKey); return; }
+    for (let i = currentIndex; i < targetIndex; i++) {
+      const stepKey = stepOrder[i];
+      if (stepKey === "rc_verify") {
+        if (!canContinueFromRc()) { setCurrentStep("rc_verify"); toast("Scan the RC certificate first"); return; }
+        continue;
+      }
+      const e = validateStep(stepKey);
+      if (Object.keys(e).length > 0) {
+        setErrors(e);
+        setCurrentStep(stepKey);
+        toast("Please fill the required fields");
+        return;
+      }
+    }
+    setErrors({});
+    setCurrentStep(targetKey);
+  }
+
   function handleNext() {
     // Final submit: re-validate every data-entry step so a stepper jump can't
     // skip required fields. Land the user on the first step that has an error.
@@ -347,7 +371,7 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
           return (
             <div key={step.key} style={{ display: "flex", alignItems: "center", flex: i < steps.length - 1 ? "1" : "none" }}>
               <button
-                onClick={() => setCurrentStep(step.key)}
+                onClick={() => goToStep(step.key)}
                 style={{ display: "flex", alignItems: "center", gap: "8px", background: "transparent", border: "none", cursor: "pointer", padding: "0", whiteSpace: "nowrap" }}
               >
                 <div style={{ width: "30px", height: "30px", borderRadius: "50%", background: done ? "var(--accent, #232323)" : active ? "var(--accent, #232323)" : "#EFE8DC", display: "flex", alignItems: "center", justifyContent: "center", color: done ? "var(--accent-foreground, #ffffff)" : active ? "var(--accent-foreground, #ffffff)" : "#685D54", flexShrink: 0, transition: "all 0.2s" }}>
@@ -366,8 +390,9 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
         })}
       </div>
 
-      {/* Form card — re-animates on each step change */}
-      <div key={currentStep} className="anim-page" style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #E5DED2", padding: "28px" }}>
+      {/* Form card — animates in once on open; step changes swap content in place
+          (no per-step remount) so the card doesn't jump/slide on every click. */}
+      <div className="anim-page" style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #E5DED2", padding: "28px" }}>
 
         {/* ── Step 1: Vehicle Details ── */}
         {currentStep === "vehicle" && (

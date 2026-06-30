@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   CheckCircle, Camera, X, Zap, FileText,
   ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft, MapPin, Plus,
@@ -10,11 +10,11 @@ import {
   capitalize,
   formatCostRange,
   assessDamageMulti,
+  jobMaskedImageUrl,
+  jobMergedImageUrl,
   type DetectionWithBBox,
-  type MultiViewDamageReport,
 } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
-import { SeverityHeatmap } from "./SeverityHeatmap";
 import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
 import { ReviewPanel } from "./ReviewPanel";
@@ -30,6 +30,7 @@ import {
 } from "../../lib/inspectionStore";
 import {
   saveClaim,
+  getClaims,
   makeThumbnail,
   newClaimId,
   statusFromApproval,
@@ -52,7 +53,7 @@ const stepOrder: Step[] = ["select", "upload", "analyze", "report"];
 const INK = "#232323";
 const SUB = "#685D54";
 const LINE = "#E5DED2";
-const PAGE = "#f1f0ec";
+const PAGE = "#FBF7F4";
 const CARD = "#ffffff";
 const SOFT = "#EFE8DC";
 const GREEN = "#16a34a", AMBER = "#ea8a16", RED = "#dc2626";
@@ -99,7 +100,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   const {
     step, selectedVehicle, photos, file, preview,
     analyzing, analysisDone, progress,
-    results, detections,
+    results, detections, multiReport, multiResults, jobId, savedClaimId,
     maskUrl, maskFailed, mergedUrl, mergedFailed, imageView,
     totalMin, totalMax, approval, warnings, error,
     internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
@@ -126,36 +127,30 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   const namedPhotos = photos.filter((p) => SIDES.includes(p.side));
   const viewMode: "single" | "multi" = namedPhotos.length >= 2 ? "multi" : "single";
 
-  const [multiReport, setMultiReport] = useState<MultiViewDamageReport | null>(null);
-  const [multiResults, setMultiResults] = useState<DisplayResult[]>([]);
-  const [multiAnalyzing, setMultiAnalyzing] = useState(false);
-  const [multiProgress, setMultiProgress] = useState(0);
-  const [multiError, setMultiError] = useState<string | null>(null);
-
-  // Re-uploading invalidates any previous multi-view result.
+  // Re-uploading invalidates any previous multi-view result. Skip the first run
+  // (mount) so navigating back to a finished/running analysis doesn't wipe the
+  // store-persisted results.
   const photosKey = photos.map((p) => p.id).join(",");
+  const photosFirstRun = useRef(true);
   useEffect(() => {
-    setMultiReport(null);
-    setMultiResults([]);
-    setMultiError(null);
+    if (photosFirstRun.current) { photosFirstRun.current = false; return; }
+    setInspectionState({ multiReport: null, multiResults: [] });
   }, [photosKey]);
 
   async function startMultiAnalysis() {
     const provided: { front?: File; left?: File; right?: File; rear?: File } = {};
     namedPhotos.forEach((p) => { (provided as any)[p.side.toLowerCase()] = p.file; });
     if (Object.keys(provided).length < 2) {
-      setMultiError("Upload at least 2 named-side photos for multi-view analysis.");
+      setInspectionState({ error: "Upload at least 2 named-side photos for multi-view analysis." });
       return;
     }
 
-    setMultiError(null);
-    setMultiAnalyzing(true);
-    setMultiProgress(8);
-    setMultiResults([]);
-    setMultiReport(null);
+    // All multi-view state lives in the store so it survives leaving the page.
+    setInspectionState({ error: null, analyzing: true, analysisDone: false, progress: 8, multiResults: [], multiReport: null });
 
     const ticker = setInterval(() => {
-      setMultiProgress((p) => (p < 90 ? p + Math.random() * 3 : p));
+      const p = getInspectionState().progress;
+      setInspectionState({ progress: p < 90 ? p + Math.random() * 3 : p });
     }, 2000);
 
     const thisClaimId = newClaimId();
@@ -164,10 +159,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     try {
       const report = await assessDamageMulti(
         provided,
-        { claimId: thisClaimId, onJobStart: (jobId) => { capturedJobId = jobId; } },
-        (elapsed) => setMultiProgress(Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90)),
+        { claimId: thisClaimId, onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); } },
+        (elapsed) => setInspectionState({ progress: Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90) }),
       );
-      setMultiReport(report);
+      setInspectionState({ multiReport: report });
       const findings: DisplayResult[] = report.unified_damage_map.map((d) => ({
         area: prettifyLabel(d.part),
         damage: `${capitalize(d.severity)} ${d.damage.replace(/_/g, " ")}`,
@@ -179,16 +174,21 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         decisionReason: d.decision_reason,
         breakdown: d.breakdown,
       }));
-      setMultiResults(findings);
-      setMultiProgress(100);
+      // Result is ready — stop the progress bar NOW, before the (slower)
+      // background thumbnail + claim save below.
+      clearInterval(ticker);
       setInspectionState({
+        multiResults: findings,
+        progress: 100,
         step: "analyze",
         analysisDone: true,
+        analyzing: false,
         totalMin: report.total_min,
         totalMax: report.total_max,
         approval: report.approval_decision,
         warnings: report.warnings ?? [],
         internalInferences: report.internal_damage_inferences ?? [],
+        savedClaimId: thisClaimId,
       });
 
       toast(
@@ -254,11 +254,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Multi-view analysis failed.";
-      setMultiError(msg);
+      setInspectionState({ error: msg });
       toast("Multi-view analysis failed — " + msg, "error");
     } finally {
       clearInterval(ticker);
-      setMultiAnalyzing(false);
+      setInspectionState({ analyzing: false });
     }
   }
 
@@ -270,6 +270,67 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // Effective results for the active mode (multi-view results are local state;
   // single-view results live in the persistent store).
   const activeResults = viewMode === "multi" ? multiResults : results;
+
+  // Multi-view 3D: combine every view's detections into one set so the 3D car
+  // model colours all damaged panels across all uploaded photos. Memoised on the
+  // report so the 3D receives a STABLE reference (a fresh array each render would
+  // make the canvas repaint/redraw every parent render — a source of jitter).
+  const multiAllDetections: DetectionWithBBox[] = useMemo(
+    () => Object.values((multiReport?.per_view_detections ?? {}) as Record<string, any[]>)
+      .flat().map((d: any, i: number) => ({
+        index: d?.index ?? i, bbox: d?.bbox ?? [], damage: d?.damage ?? "",
+        part: d?.part ?? "", severity: d?.severity ?? "", confidence: d?.confidence ?? 0,
+      })),
+    [multiReport],
+  );
+  const [multiView, setMultiView] = useState<"boxes" | "masks" | "merged" | "3d">("boxes");
+
+  // ── User-adjustable estimate: per-part repair/replace + remove, total recomputes live ──
+  const [removedFindings, setRemovedFindings] = useState<Set<number>>(new Set());
+  const [decisionOverride, setDecisionOverride] = useState<Record<number, "repair" | "replace">>({});
+  // Reset adjustments whenever a fresh analysis produces new findings.
+  useEffect(() => { setRemovedFindings(new Set()); setDecisionOverride({}); }, [results, multiResults]);
+
+  const isReplaceDecision = (d?: string) => (d ?? "").toLowerCase().includes("replace");
+  const decisionFor = (r: DisplayResult, i: number): "repair" | "replace" =>
+    decisionOverride[i] ?? (isReplaceDecision(r.decision) ? "replace" : "repair");
+  // Replace = repair labour/paint + the part's parts_price; repair drops parts_price.
+  const findingCost = (r: DisplayResult, dec: "repair" | "replace"): [number, number] => {
+    const parts = r.breakdown?.parts_price ?? 0;
+    const aiReplace = isReplaceDecision(r.decision);
+    let mn = r.costMin, mx = r.costMax;
+    if (dec === "replace" && !aiReplace) { mn += parts; mx += parts; }
+    else if (dec === "repair" && aiReplace) { mn = Math.max(0, mn - parts); mx = Math.max(0, mx - parts); }
+    return [mn, mx];
+  };
+  const [adjMin, adjMax] = activeResults.reduce<[number, number]>((acc, r, i) => {
+    if (removedFindings.has(i)) return acc;
+    const [mn, mx] = findingCost(r, decisionFor(r, i));
+    return [acc[0] + mn, acc[1] + mx];
+  }, [0, 0]);
+  const hasAdjustments = removedFindings.size > 0 || Object.keys(decisionOverride).length > 0;
+
+  // Persist the user's repair/replace + removals back to the saved claim, so the
+  // Reports page and Claims reflect the adjusted estimate (not just the AI's).
+  function persistAdjustments() {
+    if (!savedClaimId) return;
+    const claim = getClaims().find((c) => c.id === savedClaimId);
+    if (!claim) return;
+    const adjustedFindings = activeResults
+      .map((r, i) => ({ r, i }))
+      .filter(({ i }) => !removedFindings.has(i))
+      .map(({ r, i }) => {
+        const dec = decisionFor(r, i);
+        const [mn, mx] = findingCost(r, dec);
+        return { ...r, decision: dec, costMin: mn, costMax: mx, decisionReason: decisionOverride[i] != null ? undefined : r.decisionReason };
+      });
+    // Drop the removed parts' bounding boxes from the claim/report too.
+    const removedAreas = new Set(activeResults.filter((_, i) => removedFindings.has(i)).map((r) => r.area));
+    const keepDet = (d: ClaimDetection) => !removedAreas.has(prettifyLabel(d.part));
+    const detections = (claim.detections ?? []).filter(keepDet);
+    const views = claim.views?.map((v) => ({ ...v, detections: (v.detections ?? []).filter(keepDet) }));
+    saveClaim({ ...claim, findings: adjustedFindings, totalMin: adjMin, totalMax: adjMax, detections, ...(views ? { views } : {}) });
+  }
 
   // ── Derived ──────────────────────────────────────────────────────────────────
   const currentIndex = stepOrder.indexOf(step);
@@ -286,7 +347,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     { key: "boxes" as const, label: "Boxes", show: true },
     { key: "mask" as const, label: "Mask", show: !!maskUrl && !maskFailed },
     { key: "merged" as const, label: "Merged", show: !!mergedUrl && !mergedFailed },
-    { key: "heatmap" as const, label: "Heat", show: detections.length > 0 },
     { key: "heatmap3d" as const, label: "3D", show: detections.length > 0 },
   ].filter((v) => v.show);
   const activeView = views.some((v) => v.key === imageView) ? imageView : "boxes";
@@ -296,7 +356,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return (
       <>
         {activeView === "boxes" && <AnnotatedImage src={preview} detections={detections} />}
-        {activeView === "heatmap" && <SeverityHeatmap detections={detections} />}
         {activeView === "heatmap3d" && <SeverityHeatmap3D detections={detections} />}
         {activeView === "mask" && maskUrl && <img src={maskUrl} alt="SAM2 mask" onError={() => setInspectionState({ maskFailed: true })} style={overlayImgStyle} />}
         {activeView === "merged" && mergedUrl && <img src={mergedUrl} alt="Merged overlay" onError={() => setInspectionState({ mergedFailed: true })} style={overlayImgStyle} />}
@@ -356,6 +415,30 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     );
   }
 
+  // Per-view SAM2 masks / merged-union overlays for a multi-view job. The backend
+  // persists these as "masked__{view}" / "merged__{view}"; fetched via ?view=.
+  function MultiViewImageGrid({ kind }: { kind: "masked" | "merged" }) {
+    if (!jobId) {
+      return <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>{kind === "masked" ? "Mask" : "Union"} overlays aren't available for this assessment.</div>;
+    }
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
+        {namedPhotos.map((p) => {
+          const view = p.side.toLowerCase();
+          const url = kind === "masked" ? jobMaskedImageUrl(jobId, view) : jobMergedImageUrl(jobId, view);
+          return (
+            <div key={p.id}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                {p.side} · {kind === "masked" ? "mask" : "union"}
+              </div>
+              <img src={url} alt={`${p.side} ${kind}`} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", background: "#0a0f14", borderRadius: "14px", display: "block", border: `1px solid ${LINE}` }} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   // ── Primary CTA (black, professional) ────────────────────────────────────────
   function PrimaryCTA() {
     const btn = (label: string, onClick: () => void, opts: { disabled?: boolean; icon?: React.ReactNode } = {}) => (
@@ -377,9 +460,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
     if (step === "select") return btn("Continue", () => selectedVehicle && setInspectionState({ step: "upload" }), { disabled: !selectedVehicle, icon: <ChevronRight size={15} /> });
     if (step === "upload") return btn("Continue to Analysis", () => file && setInspectionState({ step: "analyze" }), { disabled: !file, icon: <ChevronRight size={15} /> });
-    if (step === "analyze" && !analyzing && !multiAnalyzing && !analysisDone) return btn("Run Analysis", handleStartAnalysis, { disabled: viewMode === "multi" ? namedPhotos.length < 2 : !file, icon: <Zap size={15} /> });
-    if (step === "analyze" && (analyzing || multiAnalyzing)) {
-      const pct = viewMode === "multi" ? multiProgress : progress;
+    if (step === "analyze" && !analyzing && !analysisDone) return btn("Run Analysis", handleStartAnalysis, { disabled: viewMode === "multi" ? namedPhotos.length < 2 : !file, icon: <Zap size={15} /> });
+    if (step === "analyze" && (analyzing)) {
+      const pct = progress;
       return (
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
@@ -392,7 +475,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         </div>
       );
     }
-    if (step === "analyze" && analysisDone) return btn("View Full Report", () => setInspectionState({ step: "report" }), { icon: <FileText size={15} /> });
+    if (step === "analyze" && analysisDone) return btn("View Full Report", () => { persistAdjustments(); onNavigate("reports"); }, { icon: <FileText size={15} /> });
     if (step === "report") return btn("Save to Reports", () => onNavigate("reports"), { icon: <FileText size={15} /> });
     return null;
   }
@@ -493,7 +576,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     }
 
     // Analyze — idle
-    if (step === "analyze" && !analyzing && !multiAnalyzing && !analysisDone) {
+    if (step === "analyze" && !analyzing && !analysisDone) {
       return (
         <div>
           {viewMode === "multi" ? (
@@ -505,9 +588,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           ) : (
             <img src={preview ?? undefined} alt="To analyse" style={{ width: "100%", maxHeight: "440px", objectFit: "contain", background: "#0a0f14", borderRadius: "18px", display: "block" }} />
           )}
-          {(viewMode === "multi" ? multiError : error) && (
+          {(error) && (
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "14px", padding: "10px 14px", background: "#fdecec", border: "1px solid #f5b5b5", borderRadius: "12px" }}>
-              <AlertTriangle size={14} color={RED} /><span style={{ fontSize: "11px", color: "#b91c1c" }}>{viewMode === "multi" ? multiError : error}</span>
+              <AlertTriangle size={14} color={RED} /><span style={{ fontSize: "11px", color: "#b91c1c" }}>{error}</span>
             </div>
           )}
         </div>
@@ -515,7 +598,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     }
 
     // Analyze — running
-    if (step === "analyze" && (analyzing || multiAnalyzing)) {
+    if (step === "analyze" && (analyzing)) {
       return (
         <div style={{ position: "relative" }}>
           {viewMode === "multi" ? (
@@ -542,14 +625,41 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           activeResults.length === 0 ? (
             <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>
           ) : (
-            <MultiViewGrid />
+            (() => {
+              const opts: { key: "boxes" | "masks" | "merged" | "3d"; label: string }[] = [
+                { key: "boxes", label: "Boxes" },
+                { key: "masks", label: "Masks" },
+                { key: "merged", label: "Union" },
+                ...(multiAllDetections.length > 0 ? [{ key: "3d" as const, label: "3D" }] : []),
+              ];
+              const view = opts.some((o) => o.key === multiView) ? multiView : "boxes";
+              return (
+                <div>
+                  <div style={{ display: "flex", gap: "8px", marginBottom: "14px", flexWrap: "wrap" }}>
+                    {opts.map((o) => {
+                      const on = view === o.key;
+                      return (
+                        <button key={o.key} onClick={() => setMultiView(o.key)}
+                          style={{ padding: "7px 16px", borderRadius: "999px", border: `1px solid ${on ? "var(--accent, #232323)" : LINE}`, background: on ? "var(--accent, #232323)" : CARD, color: on ? "var(--accent-foreground, #ffffff)" : SUB, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {view === "boxes" && <MultiViewGrid />}
+                  {view === "masks" && <MultiViewImageGrid kind="masked" />}
+                  {view === "merged" && <MultiViewImageGrid kind="merged" />}
+                  {view === "3d" && <SeverityHeatmap3D detections={multiAllDetections} />}
+                </div>
+              );
+            })()
           )
         ) : detections.length === 0 && results.length === 0 ? (
           <div>
             <AnnotatedImage src={preview} detections={[]} />
             <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected in this photo.</div>
           </div>
-        ) : (activeView === "heatmap" || activeView === "heatmap3d") ? (
+        ) : (activeView === "heatmap3d") ? (
           <div>
             <div style={{ marginBottom: "12px" }}><ViewChipsRow /></div>
             <StageImage />
@@ -723,7 +833,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // ── Right panel content (per step) ───────────────────────────────────────────
   function Panel() {
     const title = step === "select" ? "Get started" : step === "upload" ? "Ready to analyse" : step === "analyze" ? (analysisDone ? "Assessment complete" : "AI Assessment") : "Inspection report";
-    const detectedCount = viewMode === "multi" ? activeResults.length : detections.length;
+    const detectedCount = Math.max(0, activeResults.length - removedFindings.size);
     const subtitle = step === "select" ? "Pick a vehicle and a photo" : step === "upload" ? "Run the vision model on your photo" : analysisDone ? `${detectedCount} ${detectedCount === 1 ? "region" : "regions"} detected` : "AI vision assessment";
 
     return (
@@ -733,7 +843,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             <div style={{ fontSize: "15px", fontWeight: 700, color: INK, letterSpacing: "-0.01em" }}>{title}</div>
             <div style={{ fontSize: "11.5px", color: SUB, marginTop: "2px" }}>{subtitle}</div>
           </div>
-          <span style={{ width: "34px", height: "34px", borderRadius: "11px", background: SLATE, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Zap size={16} color="var(--accent-foreground, #ffffff)" /></span>
+          <span style={{ width: "34px", height: "34px", borderRadius: "11px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Zap size={16} color="var(--accent-foreground, #ffffff)" /></span>
         </div>
 
         {/* Result status strip */}
@@ -742,45 +852,64 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             {esc ? <AlertTriangle size={16} color={AMBER} /> : <CheckCircle size={16} color={INK} />}
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: "12px", fontWeight: 700, color: esc ? "#b45309" : INK }}>{esc ? "Flagged for human review" : "Auto-approved"}</div>
-              <div style={{ fontSize: "11px", color: SUB }}>Est. {formatCostRange(totalMin, totalMax)}</div>
+              <div style={{ fontSize: "11px", color: SUB }}>
+                Est. {formatCostRange(adjMin, adjMax)}
+                {hasAdjustments && <span style={{ textDecoration: "line-through", marginLeft: "6px", color: MIST }}>{formatCostRange(totalMin, totalMax)}</span>}
+              </div>
             </div>
           </div>
         )}
 
-        {/* Detection list (scroll) — bbox-level for single-image, part-level for multi-view */}
-        {analysisDone && viewMode === "single" && detections.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "7px", maxHeight: "210px", overflowY: "auto" }}>
-            {detections.map((d, i) => {
-              const color = CLASS_COLORS[d.damage] ?? RED;
+        {/* Editable findings — choose repair/replace or remove a damage; the total recomputes */}
+        {analysisDone && activeResults.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0, overflowY: "auto" }}>
+            {hasAdjustments && (
+              <button onClick={() => { setRemovedFindings(new Set()); setDecisionOverride({}); }}
+                style={{ alignSelf: "flex-start", background: "transparent", border: "none", color: SUB, fontSize: "10px", fontWeight: 700, cursor: "pointer", padding: 0, textDecoration: "underline" }}>
+                Reset to AI estimate
+              </button>
+            )}
+            {activeResults.map((r, i) => {
+              if (removedFindings.has(i)) return null;
+              const dec = decisionFor(r, i);
+              const [mn, mx] = findingCost(r, dec);
               return (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "9px 11px", background: SOFT, borderRadius: "11px" }}>
-                  <div style={{ width: "20px", height: "20px", borderRadius: "6px", background: color, color: "var(--accent-foreground, #ffffff)", fontSize: "10px", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{d.index}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "12px", fontWeight: 600, color: INK, textTransform: "capitalize", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.damage.replace(/_/g, " ")} · {prettifyLabel(d.part)}</div>
-                    <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{d.severity} · {Math.round(d.confidence * 100)}%</div>
+                <div key={i} style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "10px 12px", background: SOFT, borderRadius: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: "12px", fontWeight: 700, color: INK }}>{r.area}</div>
+                      <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{r.damage}{r.confidence ? ` · ${r.confidence}%` : ""}</div>
+                    </div>
+                    <button onClick={() => setRemovedFindings((s) => new Set(s).add(i))} title="Remove this damage"
+                      style={{ width: "22px", height: "22px", borderRadius: "50%", border: "none", background: "transparent", color: SUB, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = "#fdecec"; e.currentTarget.style.color = "#b91c1c"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = SUB; }}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <div style={{ display: "inline-flex", background: CARD, borderRadius: "8px", padding: "2px", border: `1px solid ${LINE}` }}>
+                      {(["repair", "replace"] as const).map((opt) => {
+                        const on = dec === opt;
+                        return (
+                          <button key={opt} onClick={() => setDecisionOverride((o) => ({ ...o, [i]: opt }))}
+                            style={{ padding: "4px 11px", borderRadius: "6px", border: "none", cursor: "pointer", fontSize: "10px", fontWeight: 700, textTransform: "capitalize", background: on ? "var(--accent, #232323)" : "transparent", color: on ? "var(--accent-foreground, #ffffff)" : SUB }}>
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span style={{ marginLeft: "auto", fontSize: "11.5px", fontWeight: 700, color: INK }}>{formatCostRange(mn, mx)}</span>
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-        {analysisDone && viewMode === "multi" && activeResults.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "7px", maxHeight: "210px", overflowY: "auto" }}>
-            {activeResults.map((r, i) => (
-              <div key={`${r.area}-${i}`} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "9px 11px", background: SOFT, borderRadius: "11px" }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "12px", fontWeight: 600, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.area}</div>
-                  <div style={{ fontSize: "10px", color: SUB }}>{r.damage} · {r.confidence}%</div>
-                </div>
-                <DecisionBadge decision={r.decision} />
-              </div>
-            ))}
-          </div>
-        )}
 
         {/* Report findings */}
         {step === "report" && activeResults.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "200px", overflowY: "auto" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px", flex: 1, minHeight: 0, overflowY: "auto" }}>
             {activeResults.map((r: DisplayResult, i) => (
               <div key={`${r.area}-${i}`} style={{ display: "flex", gap: "8px", alignItems: "center", padding: "8px 11px", background: SOFT, borderRadius: "11px" }}>
                 <span style={{ fontSize: "11px", fontWeight: 600, color: INK, flex: 1 }}>{r.area}</span>
@@ -792,14 +921,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           </div>
         )}
 
-        {warnings.length > 0 && analysisDone && (
-          <div style={{ padding: "10px 12px", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "12px" }}>
-            <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a3412", marginBottom: "3px" }}>Pipeline notes</div>
-            {warnings.map((w, i) => <div key={i} style={{ fontSize: "10px", color: "#9a3412" }}>• {w}</div>)}
-          </div>
-        )}
-
-        <div style={{ flex: 1 }} />
+        {!analysisDone && <div style={{ flex: 1 }} />}
         <PrimaryCTA />
       </div>
     );
@@ -810,7 +932,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     { key: "select", label: "Select" },
     { key: "upload", label: "Upload" },
     { key: "analyze", label: "Analyse" },
-    { key: "report", label: "Report" },
   ];
   const vMake = selectedVehicle?.make ?? "Inspection";
   const vModel = selectedVehicle ? `${selectedVehicle.model} · ${selectedVehicle.year}` : "Select a vehicle to begin";
@@ -864,7 +985,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       {/* Hero grid */}
       {(() => {
         // Heatmap & 3D need the full width to fit — drop the side panel for those views.
-        const heatView = activeView === "heatmap" || activeView === "heatmap3d";
+        // 3D needs the full width to fit its canvas + summary — drop the side
+        // panel for it, in BOTH single (activeView) and multi (multiView) modes.
+        // Otherwise the 3D is squeezed into a narrow column and the canvas shakes.
+        const heatView = activeView === "heatmap3d" || (viewMode === "multi" && multiView === "3d");
         const twoCol = (((step === "analyze" && analysisDone) || step === "report")) && !heatView;
         return (
           <div className="insp-grid" style={{ display: "grid", gridTemplateColumns: twoCol ? "1.55fr 1fr" : "1fr", gap: "18px", alignItems: "stretch", animation: "inspIn 0.5s cubic-bezier(0.16,1,0.3,1) both" }}>
@@ -875,7 +999,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <h1 style={{ fontSize: "clamp(30px, 4.4vw, 48px)", fontWeight: 700, letterSpacing: "-0.04em", color: INK, margin: 0, lineHeight: 0.95 }}>{vMake}</h1>
                 <div style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontSize: "clamp(15px, 2vw, 22px)", color: "#4a5c6a", marginTop: "5px" }}>{vModel}</div>
               </div>
-              <div key={`${step}-${activeView}-${analyzing}-${analysisDone}`} className="insp-stage">
+              <div key={`${step}-${analyzing}-${analysisDone}`} className="insp-stage">
                 <Stage />
               </div>
               <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />

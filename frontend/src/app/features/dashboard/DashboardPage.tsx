@@ -6,6 +6,7 @@ import { getClaims, subscribeClaims, relativeTime, type Claim } from "../../lib/
 import { resetInspection } from "../../lib/inspectionStore";
 import { deleteVehicle, getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import { exportReportPdf } from "../../lib/reportExport";
+import { AnnotatedImage } from "../inspections/AnnotatedImage";
 import { toast } from "../../lib/toast";
 
 const INK = "#232323";
@@ -243,13 +244,13 @@ export function DashboardPage({ onNavigate, activeVehicle, onSelectVehicle }: Da
             {/* Original vs AI-detected — two images side by side */}
             <div className="dash-compare" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
               {[
-                { src: beforeImg, label: "ORIGINAL", dark: false, cap: "Uploaded photo" },
-                { src: afterImg || beforeImg, label: "AI DETECTED", dark: true, cap: `${latest.detections.length} ${latest.detections.length === 1 ? "region" : "regions"} marked` },
+                { label: "ORIGINAL", dark: false, cap: "Uploaded photo", dets: [] as typeof latest.detections },
+                { label: "AI DETECTED", dark: true, cap: `${latest.detections.length} ${latest.detections.length === 1 ? "region" : "regions"} marked`, dets: latest.detections },
               ].map((im, i) => (
                 <figure key={im.label} style={{ margin: 0, opacity: revealed ? 1 : 0, transform: revealed ? "none" : "translateY(18px) scale(0.97)", transition: `opacity 0.6s cubic-bezier(0.16,1,0.3,1) ${0.15 + i * 0.13}s, transform 0.6s cubic-bezier(0.16,1,0.3,1) ${0.15 + i * 0.13}s` }}>
                   <div className="dash-shot" style={{ position: "relative", borderRadius: "16px", overflow: "hidden", border: `1px solid ${LINE}`, background: "#0a0f14" }}>
-                    <img src={im.src} alt={im.label} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block" }} />
-                    <span style={{ position: "absolute", top: "10px", left: "10px", background: im.dark ? "rgba(20,20,20,0.82)" : "rgba(255,255,255,0.92)", color: im.dark ? "#fff" : "#232323", fontSize: "9px", fontWeight: 700, letterSpacing: "0.05em", padding: "4px 9px", borderRadius: "999px" }}>{im.label}</span>
+                    <AnnotatedImage src={beforeImg} detections={im.dets} naturalSize={latest.imgW && latest.imgH ? { w: latest.imgW, h: latest.imgH } : undefined} hideLabels />
+                    <span style={{ position: "absolute", top: "10px", left: "10px", zIndex: 2, background: im.dark ? "rgba(20,20,20,0.82)" : "rgba(255,255,255,0.92)", color: im.dark ? "#fff" : "#232323", fontSize: "9px", fontWeight: 700, letterSpacing: "0.05em", padding: "4px 9px", borderRadius: "999px" }}>{im.label}</span>
                   </div>
                   <figcaption style={{ fontSize: "11px", color: SUB, marginTop: "8px", textAlign: "center" }}>{im.cap}</figcaption>
                 </figure>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, useGLTF } from "@react-three/drei";
 import type { DetectionWithBBox } from "../../lib/api";
 import { DamageSummaryPanel } from "./DamageSummaryPanel";
@@ -136,6 +136,7 @@ function CarBody({ detections, hovered, onHoverPart, dragging }: CarBodyProps) {
   const { scene } = useGLTF("/models/car.glb");
   const meshes = useCarMeshes(scene);
   const lastZoneRef = useRef<string | null>(null);
+  const invalidate = useThree((s) => s.invalidate);
 
   useEffect(() => {
     if (meshes.shell) paintByZone(meshes.shell, classifyBodyZone, detections, hovered);
@@ -157,7 +158,9 @@ function CarBody({ detections, hovered, onHoverPart, dragging }: CarBodyProps) {
         }
       });
     }
-  }, [meshes, detections, hovered]);
+    // Demand frameloop: request a render so the repaint/hover colours show.
+    invalidate();
+  }, [meshes, detections, hovered, invalidate]);
 
   function handlePointerMove(classify: (p: THREE.Vector3) => string | null) {
     return (e: ThreeEvent<PointerEvent>) => {
@@ -242,7 +245,7 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
           background: "linear-gradient(160deg, #eef2f8 0%, #e3e9f1 60%, #dbe2ec 100%)",
           border: "1px solid #cfd8e3", overflow: "hidden",
         }}>
-          <Canvas camera={{ position: [4.2, 2.4, 4.2], fov: 40 }}>
+          <Canvas frameloop="demand" camera={{ position: [4.2, 2.4, 4.2], fov: 40 }} dpr={[1, 2]} gl={{ antialias: true }}>
             <ambientLight intensity={0.9} />
             <directionalLight position={[5, 6, 4]} intensity={1.2} castShadow />
             <directionalLight position={[-5, 3, -4]} intensity={0.4} />
@@ -250,8 +253,7 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
             <ContactShadows position={[0, 0.01, 0]} opacity={0.35} scale={6} blur={2} far={2} frames={1} />
             <OrbitControls
               makeDefault
-              enableDamping
-              dampingFactor={0.08}
+              enableDamping={false}
               enablePan={false}
               minDistance={3}
               maxDistance={8}

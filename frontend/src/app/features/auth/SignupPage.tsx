@@ -48,7 +48,7 @@ export function SignupPage({ onNavigate, onAuth }: SignupPageProps) {
   const blur = (e: React.FocusEvent<HTMLInputElement>) => (e.currentTarget.style.borderColor = FIELD);
 
   return (
-    <AuthLayout onNavigate={onNavigate} navAction={{ label: "Home", page: "login", btnLabel: "Log in" }}>
+    <AuthLayout onNavigate={onNavigate} navAction={{ label: "Home", page: "login", btnLabel: "Log in" }} visualSide="right">
       <div style={{ marginBottom: "26px" }}>
         <h1 style={{ fontSize: "clamp(28px, 3vw, 36px)", fontWeight: 600, color: INK, letterSpacing: "-0.03em", margin: "0 0 8px" }}>
           Create your account.
@@ -72,7 +72,7 @@ export function SignupPage({ onNavigate, onAuth }: SignupPageProps) {
         <div>
           <label style={labelStyle}>Phone number</label>
           <div style={{ display: "flex", gap: "8px" }}>
-            <div style={{ padding: "13px 15px", border: `1px solid ${FIELD}`, borderRadius: "10px", fontSize: "14px", color: INK, background: "#EFE8DC", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>+91</div>
+            <div style={{ padding: "13px 15px", border: `1px solid ${FIELD}`, borderRadius: "10px", fontSize: "14px", color: INK, background: "#ffffff", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }}>+91</div>
             <input type="tel" placeholder="98765 43210" value={form.phone} onChange={(e) => setField("phone", e.target.value)} style={{ ...inputStyle, flex: 1 }} onFocus={focus} onBlur={blur} />
           </div>
         </div>

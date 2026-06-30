@@ -6,12 +6,12 @@ interface LandingPageProps {
 }
 
 const showcase = [
-  { tag: "For Insurers", title: "Days of review,\ndone in seconds.", desc: "A single photograph becomes a costed, audit-ready assessment — consistent every time, with a decision your adjusters can trust." },
+  { tag: "For Insurers", title: "Days of review,\ndone in minutes.", desc: "A single photograph becomes a costed, audit-ready assessment — consistent every time, with a decision your adjusters can trust." },
   { tag: "For Fleets", title: "Every vehicle,\nalways in view.", desc: "Keep a real-time read on the condition of an entire portfolio — damage, cost and risk, surfaced the moment a photo lands." },
 ];
 
 const sections = [
-  { no: ".01", title: "Damage Detection", desc: "Neural surface analysis maps every dent, scratch and structural deformation from one image, in under thirty seconds — with a consistency the human eye can't sustain." },
+  { no: ".01", title: "Damage Detection", desc: "Neural surface analysis maps every dent, scratch and structural deformation from one image, in under two minutes — with a consistency the human eye can't sustain." },
   { no: ".02", title: "Fraud Prevention", desc: "Every claim carries a tamper-evident trail. The system cross-checks the claimant's words against what the image actually shows, and flags the discrepancy before it costs you." },
   { no: ".03", title: "Claims Analytics", desc: "Each assessment becomes signal. Dashboards surface bottlenecks, cost drivers and approval rates across the whole portfolio — clarity, at a glance." },
 ];
@@ -20,7 +20,6 @@ const stats = [
   { num: 80, suffix: "%", label: "Detection accuracy" },
   { prefix: "< ", num: 6, suffix: " min", label: "Per-vehicle assessment" },
   { num: 12, suffix: "×", label: "Faster than manual" },
-  { prefix: "$", num: 2.1, decimals: 1, suffix: "M", label: "Fraud prevented / year" },
 ];
 
 const testimonials = [
@@ -196,7 +195,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             Be certain —<br />At The Speed Of<br />A Photograph
           </h1>
           <p style={{ fontSize: "11.5px", fontWeight: 600, lineHeight: 1.85, letterSpacing: "0.06em", textTransform: "uppercase", color: "#3a3a36", margin: "24px 0 0", animation: `lpIn 1s ${EASE} both`, animationDelay: "0.2s" }}>
-            AI vehicle-damage intelligence that turns one photograph into a costed, audit-ready claim — detecting damage, pricing repair and flagging fraud in seconds.
+            AI vehicle-damage intelligence that turns one photograph into a costed, audit-ready claim — detecting damage, pricing repair and flagging fraud in minutes.
           </p>
           <div style={{ display: "flex", gap: "10px", marginTop: "28px", animation: `lpIn 1s ${EASE} both`, animationDelay: "0.3s" }}>
             <button onClick={() => onNavigate("signup")} style={{ ...blackPill, padding: "13px 22px" }}
@@ -327,7 +326,6 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.85")} onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}>
             Get started free <Plus size={16} />
           </button>
-          <div style={{ marginTop: "18px", fontSize: "12px", color: SUB }}>No credit card required · 14-day free trial</div>
         </Reveal>
       </section>
 

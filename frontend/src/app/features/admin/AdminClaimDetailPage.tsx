@@ -859,93 +859,28 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         );
       })()}
 
+      {/* ── Compact claim summary strip — frees the left side for the damage canvas ── */}
+      <div style={{ display: "flex", alignItems: "center", gap: "22px", flexWrap: "wrap", padding: "10px 20px", background: "#ffffff", borderBottom: "1px solid #E5DED2", flexShrink: 0 }}>
+        {([["Claim", job.claim_id], ["Job", jobId.slice(0, 14) + "…"], ["Submitted", fmtDate(job.created_at)], ["Completed", fmtDate(job.completed_at)]] as [string, string | undefined][]).filter(([, v]) => v).map(([label, value]) => (
+          <span key={label} style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
+            <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: "#9a978f", fontWeight: 700 }}>{label}</span>
+            <span style={{ fontSize: "12px", fontWeight: 600, color: "#232323", wordBreak: "break-word" }}>{value}</span>
+          </span>
+        ))}
+        <div style={{ marginLeft: "auto", display: "flex", gap: "20px" }}>
+          <span style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
+            <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: "#9a978f", fontWeight: 700 }}>AI Cost</span>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: "#232323" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</span>
+          </span>
+          <span style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
+            <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: hasChanges ? "#b45309" : "#9a978f", fontWeight: 700 }}>Adjusted</span>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: hasChanges ? "#b45309" : "#232323" }}>{fmtCost(totalMin, totalMax)}</span>
+          </span>
+        </div>
+      </div>
+
       {/* ── Body ─────────────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
-
-        {/* LEFT RAIL: claim context */}
-        <div style={{ flex: "0 0 300px", display: "flex", flexDirection: "column", gap: "12px", padding: "18px 10px 18px 18px", overflowY: "auto" }}>
-          <Card title="Claim Info">
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px 14px" }}>
-              {job.claim_id && <MetaRow label="Claim ID" value={job.claim_id} />}
-              {job.vehicle_id && <MetaRow label="Vehicle ID" value={job.vehicle_id.slice(0, 14)} mono />}
-              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Job ID" value={jobId} mono /></div>
-              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Submitted" value={fmtDate(job.created_at)} /></div>
-              <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Completed" value={fmtDate(job.completed_at)} /></div>
-              {job.parent_job_id && <div style={{ gridColumn: "1 / -1" }}><MetaRow label="Parent Job" value={job.parent_job_id} mono /></div>}
-            </div>
-          </Card>
-          <Card title="Cost Estimate">
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              <div style={{ background: "#EFE8DC", borderRadius: "10px", padding: "12px" }}>
-                <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px" }}>Original (AI)</div>
-                <div style={{ fontSize: "15px", fontWeight: 800, color: "#232323" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</div>
-              </div>
-              <div style={{ background: hasChanges ? "#fffbeb" : "#EFE8DC", border: hasChanges ? "1px solid #232323" : "none", borderRadius: "10px", padding: "12px" }}>
-                <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px" }}>Adjusted</div>
-                <div style={{ fontSize: "15px", fontWeight: 800, color: "#232323" }}>{fmtCost(totalMin, totalMax)}</div>
-              </div>
-            </div>
-          </Card>
-          <Card title="Pipeline">
-            <PRow label="Status" value={prettify(job.status)} />
-            <PRow label="Images" value={job.available_images?.join(", ") || "—"} />
-            {rerunJobId && <PRow label="Re-run Job" value={rerunJobId.slice(0, 16) + "…"} highlight />}
-          </Card>
-          {job.is_multi_view && (
-            <Card title={`Multi-View Analysis (${job.views_processed?.length ?? 0} photos)`}>
-              <PRow label="Views" value={job.views_processed?.map(prettify).join(", ") || "—"} />
-
-              {((job.report?.impact_zones as any[]) ?? []).length > 0 && (
-                <div style={{ marginTop: "10px" }}>
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>Impact Zones</div>
-                  {(job.report!.impact_zones as any[]).map((z, i) => (
-                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: "2px", padding: "6px 8px", marginBottom: "4px", background: z.zone_severity === "structural" ? "#fef2f2" : "#EFE8DC", borderRadius: "6px", fontSize: "11px" }}>
-                      <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
-                        <span style={{ fontWeight: 700, color: z.zone_severity === "structural" ? "#b91c1c" : "#232323" }}>{prettify(z.epicenter)}</span>
-                        <span style={{ fontWeight: 700, fontSize: "9px", textTransform: "uppercase", color: z.zone_severity === "structural" ? "#b91c1c" : "#c2410c", marginLeft: "auto" }}>{z.zone_severity}</span>
-                      </div>
-                      <span style={{ color: "#685D54" }}>+ {(z.connected_damage ?? []).map(prettify).join(", ")}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {((job.report?.contradictions as any[]) ?? []).length > 0 && (
-                <div style={{ marginTop: "10px" }}>
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>Severity Contradictions</div>
-                  {(job.report!.contradictions as any[]).map((c, i) => (
-                    <div key={i} style={{ padding: "6px 8px", marginBottom: "4px", background: "#fffbeb", border: "1px solid #f5c518", borderRadius: "6px" }}>
-                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323" }}>{prettify(c.part)}</div>
-                      <div style={{ fontSize: "10px", color: "#685D54" }}>{c.reason}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {job.report?.corroboration_map && Object.keys(job.report.corroboration_map as object).length > 0 && (
-                <div style={{ marginTop: "10px" }}>
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#9a978f", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "6px" }}>View Corroboration</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    {Object.entries(job.report.corroboration_map as Record<string, number>).map(([part, score]) => (
-                      <span key={part} style={{ fontSize: "10px", padding: "3px 8px", borderRadius: "6px", background: score >= 0.75 ? "#d1fae5" : score >= 0.5 ? "#fffbeb" : "#EFE8DC" }}>
-                        <strong>{prettify(part)}</strong> {Math.round(score * 100)}%
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </Card>
-          )}
-          {job.report?.warnings && (job.report.warnings as string[]).length > 0 && (
-            <Card title="Warnings">
-              {(job.report.warnings as string[]).map((w, i) => (
-                <div key={i} style={{ display: "flex", gap: "6px", fontSize: "11px", color: "#b45309", background: "#fffbeb", padding: "6px 8px", borderRadius: "6px", marginBottom: "4px" }}>
-                  <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: "1px" }} /> {w}
-                </div>
-              ))}
-            </Card>
-          )}
-        </div>
 
         {/* CENTER: image canvas */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "18px 10px", gap: "12px", overflow: "hidden" }}>

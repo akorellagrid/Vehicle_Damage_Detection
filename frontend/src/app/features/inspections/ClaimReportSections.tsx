@@ -1,6 +1,26 @@
-import { prettifyLabel } from "../../lib/api";
+import { useState } from "react";
+import { prettifyLabel, jobMaskedImageUrl, jobMergedImageUrl } from "../../lib/api";
 import type { Claim } from "../../lib/claimsStore";
 import { AnnotatedImage } from "./AnnotatedImage";
+
+const overlayLabel: React.CSSProperties = {
+  fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase",
+  letterSpacing: "0.05em", marginTop: "12px", marginBottom: "6px",
+};
+
+// A backend-rendered overlay image (mask/union) that hides itself if it 404s —
+// e.g. when the per-view image wasn't produced for that job.
+function OverlayImage({ label, src, alt }: { label: string; src: string; alt: string }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  return (
+    <>
+      <div style={overlayLabel}>{label}</div>
+      <img src={src} alt={alt} onError={() => setHidden(true)}
+        style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)", background: "#0a0f14" }} />
+    </>
+  );
+}
 
 /**
  * Renders every uploaded photo for a claim. Multi-view claims (2-4 photos)
@@ -40,6 +60,12 @@ export function ClaimImages({ claim }: { claim: Claim }) {
             {v.name} view · {v.detections.length} region{v.detections.length === 1 ? "" : "s"}
           </div>
           <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
+          {claim.jobId && (
+            <>
+              <OverlayImage label="SAM2 Damage Mask" src={jobMaskedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} SAM2 mask`} />
+              <OverlayImage label="Merged (VLM ∪ SAM2)" src={jobMergedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} merged overlay`} />
+            </>
+          )}
         </div>
       ))}
     </div>
@@ -96,16 +122,6 @@ export function ClaimAnalysisExtras({ claim }: { claim: Claim }) {
         </div>
       )}
 
-      {claim.warnings && claim.warnings.length > 0 && (
-        <div style={{ borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: "14px", marginTop: "14px" }}>
-          <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0a0a0a", marginBottom: "10px" }}>Pipeline Notes</h4>
-          <div style={{ padding: "10px 14px", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "8px" }}>
-            {claim.warnings.map((w, i) => (
-              <div key={i} style={{ fontSize: "10px", color: "#9a3412" }}>• {w}</div>
-            ))}
-          </div>
-        </div>
-      )}
     </>
   );
 }

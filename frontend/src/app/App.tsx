@@ -151,7 +151,7 @@ export default function App() {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <TopBar title={meta.title} breadcrumb={meta.breadcrumb} onNavigate={handleNavigate} />
 
-        <main style={{ flex: 1, overflowY: "auto", background: "#FBF7F4" }}>
+        <main style={{ flex: 1, overflowY: "auto", scrollbarGutter: "stable", background: "#FBF7F4" }}>
           {page === "dashboard" && <DashboardPage onNavigate={handleNavigate} activeVehicle={activeVehicle} onSelectVehicle={(v) => setActiveVehicle(v)} />}
           {page === "vehicles" && <VehicleListPage onNavigate={handleNavigate} />}
           {page === "register" && <RegisterVehiclePage onNavigate={handleNavigate} />}
