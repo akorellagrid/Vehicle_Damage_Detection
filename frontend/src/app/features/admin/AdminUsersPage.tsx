@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle, ArrowLeft, Car, ChevronRight, RefreshCw,
-  Search, User, Users,
+  Search, Shield, User, Users, X,
 } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
-import { listAdminUsers, getAdminUser, UserSummary, UserDetail } from "./adminApi";
+import { adminSignup, listAdminUsers, getAdminUser, UserSummary, UserDetail } from "./adminApi";
+
 
 interface Props {
   adminName: string;
@@ -69,8 +70,9 @@ function JobStatusBadge({ status }: { status: string }) {
 }
 
 // ── User avatar ───────────────────────────────────────────────────────────────
-function Avatar({ name, size = 36 }: { name: string; size?: number }) {
-  const initials = name.trim().split(" ").map((w) => w[0] ?? "").slice(0, 2).join("").toUpperCase() || "?";
+// Uses first chars of user ID (no PII)
+function Avatar({ id, size = 36 }: { id: string; size?: number }) {
+  const initials = (id ?? "?").slice(0, 2).toUpperCase();
   return (
     <div style={{ width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: "#232323", display: "flex", alignItems: "center", justifyContent: "center", color: "#ffffff", fontSize: `${Math.round(size * 0.33)}px`, fontWeight: 800, flexShrink: 0 }}>
       {initials}
@@ -137,12 +139,12 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
         </button>
       </div>
 
-      {/* User profile card */}
+      {/* User profile card — name and phone hidden for privacy */}
       <div style={{ background: T.surface, borderRadius: "12px", border: `1px solid ${T.border}`, padding: "20px 24px", display: "flex", alignItems: "center", gap: "18px" }}>
-        <Avatar name={user.name} size={52} />
+        <Avatar id={user.id} size={52} />
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: "18px", fontWeight: 800, color: T.text }}>{user.name}</div>
-          <div style={{ fontSize: "13px", color: T.sub, marginTop: "2px" }}>{user.phone}</div>
+          <div style={{ fontSize: "11px", fontWeight: 700, color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: "4px" }}>User ID</div>
+          <div style={{ fontSize: "15px", fontWeight: 800, color: T.text, fontFamily: "monospace" }}>{user.id}</div>
           <div style={{ fontSize: "11px", color: T.muted, marginTop: "4px" }}>Joined {fmtDate(user.created_at)}</div>
         </div>
         <div style={{ display: "flex", gap: "20px" }}>
@@ -282,13 +284,33 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
   );
 }
 
+// (AddAdminModal removed — now an inline panel in the page)
+
 // ── User List View ────────────────────────────────────────────────────────────
 export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }: Props) {
-  const [users,        setUsers]       = useState<UserSummary[]>([]);
-  const [loading,      setLoading]     = useState(true);
-  const [error,        setError]       = useState("");
-  const [query,        setQuery]       = useState("");
+  const [users,        setUsers]        = useState<UserSummary[]>([]);
+  const [loading,      setLoading]      = useState(true);
+  const [error,        setError]        = useState("");
+  const [query,        setQuery]        = useState("");
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
+
+  // Add Admin inline panel state
+  const [adminPhone,    setAdminPhone]    = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminBusy,     setAdminBusy]     = useState(false);
+  const [adminErr,      setAdminErr]      = useState("");
+  const [adminSuccess,  setAdminSuccess]  = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Match typed phone against already-registered users
+  const matchedUser = users.find(
+    (u) => u.phone && adminPhone.replace(/\s/g, "") === u.phone.replace(/\s/g, "")
+  ) ?? null;
+
+  // Partial suggestions while typing (top 4)
+  const phoneSuggestions = adminPhone.replace(/\s/g, "").length >= 3
+    ? users.filter((u) => u.phone && u.phone.replace(/\s/g, "").includes(adminPhone.replace(/\s/g, ""))).slice(0, 4)
+    : [];
 
   useEffect(() => {
     listAdminUsers()
@@ -297,16 +319,47 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
       .finally(() => setLoading(false));
   }, []);
 
+  // Search by user ID only (no name/phone exposed)
   const filtered = users.filter((u) => {
     const q = query.toLowerCase();
-    return !q || u.name.toLowerCase().includes(q) || u.phone.includes(q);
+    return !q || u.id.toLowerCase().includes(q);
   });
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%", padding: "10px 12px",
+    border: `1px solid ${T.borderM}`, borderRadius: "8px",
+    fontSize: "13px", color: T.text, background: "#fff",
+    outline: "none", boxSizing: "border-box",
+    fontFamily: "'Inter', system-ui, sans-serif",
+    transition: "border-color 0.15s",
+  };
+
+  async function handleAddAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    setAdminErr("");
+    setAdminSuccess("");
+    const phone = adminPhone.replace(/\s/g, "").trim();
+    if (!phone) return setAdminErr("Phone number is required.");
+    if (adminPassword.length < 4) return setAdminErr("Password must be at least 4 characters.");
+    setAdminBusy(true);
+    try {
+      await adminSignup(adminPhone.trim(), adminPhone.trim(), adminPassword);
+      setAdminSuccess(`Admin account created for +91${adminPhone.trim()}.`);
+      setAdminPhone("");
+      setAdminPassword("");
+    } catch (e: unknown) {
+      setAdminErr(e instanceof Error ? e.message : "Failed to create admin account.");
+    } finally {
+      setAdminBusy(false);
+    }
+  }
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: T.bg }}>
       <AdminSidebar adminName={adminName} activePage="users" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+
         {/* Top bar */}
         <div style={{ height: "60px", background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", padding: "0 24px", gap: "14px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
           {selectedUser ? (
@@ -326,90 +379,227 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
               </div>
               <div style={{ position: "relative" }}>
                 <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: T.muted }} />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or phone…"
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by user ID…"
                   style={{ paddingLeft: "32px", paddingRight: "12px", paddingTop: "8px", paddingBottom: "8px", border: `1px solid ${T.borderM}`, borderRadius: "8px", fontSize: "13px", color: T.text, background: "#EFE8DC", outline: "none", width: "240px", fontFamily: "inherit" }} />
               </div>
             </>
           )}
         </div>
 
-        {/* Content */}
+        {/* Main content — two columns when on the list view */}
         {selectedUser ? (
           <UserDetailView userId={selectedUser} onBack={() => setSelectedUser(null)} onSelectJob={(id) => { onSelectJob(id); }} />
         ) : (
-          <div style={{ flex: 1, overflowY: "auto", padding: "24px" }}>
-            {error && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "10px", padding: "12px 16px", marginBottom: "20px", color: "#991b1b", fontSize: "13px" }}>
-                <AlertTriangle size={16} /> {error}
-              </div>
-            )}
+          <div style={{ flex: 1, display: "flex", gap: "0", overflow: "hidden" }}>
 
-            {loading && (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "200px", color: T.muted, fontSize: "14px", gap: "10px" }}>
-                <RefreshCw size={18} style={{ animation: "spin 1s linear infinite" }} /> Loading users…
-              </div>
-            )}
+            {/* ── Left: user table ── */}
+            <div style={{ flex: 1, overflowY: "auto", padding: "24px", borderRight: `1px solid ${T.border}` }}>
+              {error && (
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "10px", padding: "12px 16px", marginBottom: "20px", color: "#991b1b", fontSize: "13px" }}>
+                  <AlertTriangle size={16} /> {error}
+                </div>
+              )}
 
-            {!loading && filtered.length === 0 && (
-              <div style={{ textAlign: "center", padding: "60px 20px", color: T.muted }}>
-                <Users size={36} style={{ marginBottom: "12px", opacity: 0.3 }} />
-                <div style={{ fontSize: "14px" }}>{query ? "No users match your search" : "No users registered yet"}</div>
-              </div>
-            )}
+              {loading && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "200px", color: T.muted, fontSize: "14px", gap: "10px" }}>
+                  <RefreshCw size={18} style={{ animation: "spin 1s linear infinite" }} /> Loading users…
+                </div>
+              )}
 
-            {!loading && filtered.length > 0 && (
-              <div style={{ background: T.surface, borderRadius: "12px", border: `1px solid ${T.border}` }}>
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
-                    <thead>
-                      <tr style={{ background: "#EFE8DC" }}>
-                        {["User", "Phone", "Joined", "Claims", "Vehicles", "Cost Exposure", "Actions"].map((h) => (
-                          <th key={h} style={{ padding: "11px 16px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
+              {!loading && filtered.length === 0 && (
+                <div style={{ textAlign: "center", padding: "60px 20px", color: T.muted }}>
+                  <Users size={36} style={{ marginBottom: "12px", opacity: 0.3 }} />
+                  <div style={{ fontSize: "14px" }}>{query ? "No users match your search" : "No users registered yet"}</div>
+                </div>
+              )}
+
+              {!loading && filtered.length > 0 && (
+                <div style={{ background: T.surface, borderRadius: "12px", border: `1px solid ${T.border}` }}>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                      <thead>
+                        <tr style={{ background: "#EFE8DC" }}>
+                          {["User ID", "Joined", "Claims", "Vehicles", "Cost Exposure", "Actions"].map((h) => (
+                            <th key={h} style={{ padding: "11px 16px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filtered.map((u, i) => (
+                          <tr key={u.id}
+                            style={{ borderTop: i === 0 ? "none" : `1px solid ${T.border}`, cursor: "pointer", transition: "background 0.1s" }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                            onClick={() => setSelectedUser(u.id)}>
+                            <td style={{ padding: "12px 16px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                <Avatar id={u.id} size={32} />
+                                <code style={{ fontSize: "11px", color: "#2563eb", background: "#eff6ff", padding: "3px 8px", borderRadius: "5px", fontWeight: 600 }}>{u.id}</code>
+                              </div>
+                            </td>
+                            <td style={{ padding: "12px 16px", color: T.sub }}>{fmtDate(u.created_at)}</td>
+                            <td style={{ padding: "12px 16px" }}><span style={{ fontWeight: 700, color: T.text }}>{u.claim_count}</span></td>
+                            <td style={{ padding: "12px 16px" }}><span style={{ fontWeight: 700, color: T.text }}>{u.vehicle_count}</span></td>
+                            <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                              {u.total_max > 0
+                                ? <span style={{ color: T.text, fontWeight: 600 }}>{fmt(u.total_min)} – {fmt(u.total_max)}</span>
+                                : <span style={{ color: T.muted }}>—</span>}
+                            </td>
+                            <td style={{ padding: "12px 16px" }}>
+                              <button onClick={(e) => { e.stopPropagation(); setSelectedUser(u.id); }}
+                                style={{ display: "flex", alignItems: "center", gap: "5px", padding: "5px 10px", background: "#232323", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                                View <ChevronRight size={12} />
+                              </button>
+                            </td>
+                          </tr>
                         ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((u, i) => (
-                        <tr key={u.id}
-                          style={{ borderTop: i === 0 ? "none" : `1px solid ${T.border}`, cursor: "pointer", transition: "background 0.1s" }}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ padding: "10px 16px", borderTop: `1px solid ${T.border}`, fontSize: "11px", color: T.muted }}>
+                    Showing {filtered.length} of {users.length} users
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── Right: Add Admin panel ── */}
+            <div style={{
+              width: "280px", flexShrink: 0, overflowY: "auto",
+              background: T.surface, padding: "24px",
+              display: "flex", flexDirection: "column", gap: "16px",
+            }}>
+              {/* Panel header */}
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingBottom: "14px", borderBottom: `1px solid ${T.border}` }}>
+                <div style={{ width: "32px", height: "32px", background: "#232323", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <Shield size={15} color="#d4a843" />
+                </div>
+                <div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: T.text }}>Add Admin</div>
+                  <div style={{ fontSize: "10px", color: T.sub, marginTop: "1px" }}>Admin-only access</div>
+                </div>
+              </div>
+
+              {/* Success */}
+              {adminSuccess && (
+                <div style={{ padding: "10px 12px", background: "#d1fae5", border: "1px solid #6ee7b7", borderRadius: "8px", fontSize: "11px", color: "#065f46", display: "flex", gap: "6px", alignItems: "flex-start" }}>
+                  <Shield size={13} style={{ flexShrink: 0, marginTop: "1px" }} />
+                  {adminSuccess}
+                </div>
+              )}
+
+              {/* Error */}
+              {adminErr && (
+                <div style={{ padding: "10px 12px", background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: "8px", fontSize: "11px", color: "#991b1b", display: "flex", gap: "6px", alignItems: "flex-start" }}>
+                  <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: "1px" }} />
+                  {adminErr}
+                </div>
+              )}
+
+              <form onSubmit={handleAddAdmin} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                {/* Phone with user-lookup autocomplete */}
+                <div style={{ display: "flex", flexDirection: "column", gap: "5px", position: "relative" }}>
+                  <label style={{ fontSize: "10px", fontWeight: 700, color: T.sub, letterSpacing: "0.07em", textTransform: "uppercase" }}>Phone Number</label>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <div style={{ padding: "10px", border: `1px solid ${T.borderM}`, borderRadius: "8px", fontSize: "12px", color: T.sub, background: "#f5f5f0", fontWeight: 700, flexShrink: 0 }}>+91</div>
+                    <input
+                      type="tel"
+                      placeholder="98765 43210"
+                      value={adminPhone}
+                      autoComplete="off"
+                      onChange={(e) => { setAdminPhone(e.target.value); setAdminErr(""); setAdminSuccess(""); setShowSuggestions(true); }}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                      style={{ ...inputStyle, flex: 1, borderColor: matchedUser ? "#10b981" : T.borderM }}
+                    />
+                  </div>
+
+                  {/* Dropdown suggestions */}
+                  {showSuggestions && phoneSuggestions.length > 0 && (
+                    <div style={{
+                      position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50,
+                      background: T.surface, border: `1px solid ${T.borderM}`, borderRadius: "8px",
+                      boxShadow: "0 4px 16px rgba(0,0,0,0.10)", marginTop: "2px", overflow: "hidden",
+                    }}>
+                      {phoneSuggestions.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onMouseDown={() => {
+                            setAdminPhone(u.phone);
+                            setShowSuggestions(false);
+                            setAdminErr("");
+                            setAdminSuccess("");
+                          }}
+                          style={{
+                            width: "100%", textAlign: "left", padding: "9px 12px",
+                            background: "none", border: "none", cursor: "pointer",
+                            borderTop: `1px solid ${T.border}`, display: "flex", flexDirection: "column", gap: "2px",
+                          }}
                           onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                          onClick={() => setSelectedUser(u.id)}>
-                          <td style={{ padding: "12px 16px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <Avatar name={u.name} size={32} />
-                              <span style={{ fontWeight: 600, color: T.text }}>{u.name}</span>
-                            </div>
-                          </td>
-                          <td style={{ padding: "12px 16px", color: T.sub, fontFamily: "monospace" }}>{u.phone}</td>
-                          <td style={{ padding: "12px 16px", color: T.sub }}>{fmtDate(u.created_at)}</td>
-                          <td style={{ padding: "12px 16px" }}>
-                            <span style={{ fontWeight: 700, color: T.text }}>{u.claim_count}</span>
-                          </td>
-                          <td style={{ padding: "12px 16px" }}>
-                            <span style={{ fontWeight: 700, color: T.text }}>{u.vehicle_count}</span>
-                          </td>
-                          <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
-                            {u.total_max > 0
-                              ? <span style={{ color: T.text, fontWeight: 600 }}>{fmt(u.total_min)} – {fmt(u.total_max)}</span>
-                              : <span style={{ color: T.muted }}>—</span>}
-                          </td>
-                          <td style={{ padding: "12px 16px" }}>
-                            <button onClick={(e) => { e.stopPropagation(); setSelectedUser(u.id); }}
-                              style={{ display: "flex", alignItems: "center", gap: "5px", padding: "5px 10px", background: "#232323", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
-                              View Details <ChevronRight size={12} />
-                            </button>
-                          </td>
-                        </tr>
+                        >
+                          <span style={{ fontSize: "12px", fontWeight: 600, color: T.text, fontFamily: "monospace" }}>
+                            +91 {u.phone}
+                          </span>
+                          <span style={{ fontSize: "10px", color: T.sub }}>User ID: {u.id.slice(0, 12)}…</span>
+                        </button>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+                  )}
+
+                  {/* Exact match confirmation pill */}
+                  {matchedUser && (
+                    <div style={{
+                      display: "flex", alignItems: "center", gap: "6px",
+                      padding: "6px 10px", background: "#d1fae5", border: "1px solid #6ee7b7",
+                      borderRadius: "7px", fontSize: "11px", color: "#065f46",
+                    }}>
+                      <User size={12} />
+                      Registered user found — <strong>ID: {matchedUser.id.slice(0, 10)}…</strong>
+                    </div>
+                  )}
                 </div>
-                <div style={{ padding: "10px 16px", borderTop: `1px solid ${T.border}`, fontSize: "11px", color: T.muted }}>
-                  Showing {filtered.length} of {users.length} users
+
+                {/* Password */}
+                <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                  <label style={{ fontSize: "10px", fontWeight: 700, color: T.sub, letterSpacing: "0.07em", textTransform: "uppercase" }}>Password</label>
+                  <input
+                    type="password"
+                    placeholder="Min. 4 characters"
+                    value={adminPassword}
+                    onChange={(e) => { setAdminPassword(e.target.value); setAdminErr(""); setAdminSuccess(""); }}
+                    style={inputStyle}
+                    onFocus={(e) => (e.currentTarget.style.borderColor = T.text)}
+                    onBlur={(e) => (e.currentTarget.style.borderColor = T.borderM)}
+                  />
                 </div>
-              </div>
-            )}
+
+                <button
+                  type="submit"
+                  disabled={adminBusy}
+                  style={{
+                    width: "100%", padding: "11px",
+                    background: "#232323", color: "#ffffff",
+                    border: "none", borderRadius: "8px",
+                    fontSize: "12px", fontWeight: 700,
+                    cursor: adminBusy ? "wait" : "pointer",
+                    opacity: adminBusy ? 0.7 : 1,
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: "7px",
+                    transition: "opacity 0.15s",
+                  }}
+                >
+                  <Shield size={13} color="#d4a843" />
+                  {adminBusy ? "Creating…" : "Create Admin"}
+                </button>
+              </form>
+
+              <p style={{ fontSize: "10px", color: T.muted, lineHeight: 1.6, margin: 0 }}>
+                The new admin can log in using their phone number and the password set above.
+                Only existing admins can create new admin accounts.
+              </p>
+            </div>
+
           </div>
         )}
       </div>

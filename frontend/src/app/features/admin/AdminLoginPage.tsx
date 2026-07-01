@@ -4,10 +4,9 @@ import { adminLogin, AdminAuthOut } from "./adminApi";
 
 interface Props {
   onAuth: (auth: AdminAuthOut) => void;
-  onSignup: () => void;
 }
 
-export function AdminLoginPage({ onAuth, onSignup }: Props) {
+export function AdminLoginPage({ onAuth }: Props) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -56,7 +55,7 @@ export function AdminLoginPage({ onAuth, onSignup }: Props) {
   return (
     <div style={{ minHeight: "100vh", background: "#232323", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column" }}>
 
-      {/* Nav */}
+        {/* Nav — login only, no public signup */}
       <nav style={{ background: "rgba(10,10,10,0.88)", backdropFilter: "blur(16px)", borderBottom: "1px solid #1e1e1e", padding: "0 48px", height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <div style={{ width: "36px", height: "36px", background: "#232323", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -66,17 +65,6 @@ export function AdminLoginPage({ onAuth, onSignup }: Props) {
             <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>AutoReg <span style={{ color: "#232323" }}>AI</span></span>
             <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
           </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <span style={{ fontSize: "13px", color: "#685D54" }}>New admin?</span>
-          <button
-            onClick={onSignup}
-            style={{ background: "#232323", color: "#ffffff", border: "none", borderRadius: "8px", padding: "9px 20px", fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "#000000")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "#232323")}
-          >
-            Sign Up
-          </button>
         </div>
       </nav>
 
@@ -161,18 +149,6 @@ export function AdminLoginPage({ onAuth, onSignup }: Props) {
             >
               {loading ? "Signing in…" : "Login"}
             </button>
-
-            {/* Sign up link */}
-            <p style={{ textAlign: "center", fontSize: "13px", color: "#685D54", marginTop: "4px" }}>
-              Don't have an admin account?{" "}
-              <button
-                type="button"
-                onClick={onSignup}
-                style={{ background: "transparent", border: "none", color: "#232323", fontWeight: 700, cursor: "pointer", fontSize: "13px" }}
-              >
-                Sign Up
-              </button>
-            </p>
           </form>
         </div>
       </div>

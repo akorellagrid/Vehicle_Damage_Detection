@@ -588,7 +588,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     if (step === "upload") {
       return (
         <div>
-          <PhotoGrid />
+          {PhotoGrid()}
           <div style={{ marginTop: "16px" }}>
             <label htmlFor="incident-desc" style={{ display: "block", fontSize: "13px", fontWeight: 600, color: INK, marginBottom: "6px" }}>
               Incident description <span style={{ color: SUB, fontWeight: 400 }}>(optional)</span>
@@ -680,9 +680,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                       );
                     })}
                   </div>
-                  {view === "boxes" && <MultiViewGrid />}
-                  {view === "masks" && <MultiViewImageGrid kind="masked" />}
-                  {view === "merged" && <MultiViewImageGrid kind="merged" />}
+                  {view === "boxes" && MultiViewGrid()}
+                  {view === "masks" && MultiViewImageGrid({ kind: "masked" })}
+                  {view === "merged" && MultiViewImageGrid({ kind: "merged" })}
                   {view === "3d" && <SeverityHeatmap3D detections={multiAllDetections} />}
                 </div>
               );
@@ -695,13 +695,13 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           </div>
         ) : (activeView === "heatmap3d") ? (
           <div>
-            <div style={{ marginBottom: "12px" }}><ViewChipsRow /></div>
-            <StageImage />
+            <div style={{ marginBottom: "12px" }}>{ViewChipsRow()}</div>
+            {StageImage()}
           </div>
         ) : (
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-            <ViewChips />
-            <div style={{ flex: 1, minWidth: 0 }}><StageImage /></div>
+            {ViewChips()}
+            <div style={{ flex: 1, minWidth: 0 }}>{StageImage()}</div>
           </div>
         )}
         {viewMode === "single" && detections.length > 0 && (
@@ -996,7 +996,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         )}
 
         {!analysisDone && <div style={{ flex: 1 }} />}
-        <PrimaryCTA />
+        {PrimaryCTA()}
       </div>
     );
   }
@@ -1074,18 +1074,18 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <div style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontSize: "clamp(15px, 2vw, 22px)", color: "#4a5c6a", marginTop: "5px" }}>{vModel}</div>
               </div>
               <div key={`${step}-${analyzing}-${analysisDone}`} className="insp-stage">
-                <Stage />
+                {Stage()}
               </div>
               <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} ref={fileRef} onChange={handleFile} />
               {!twoCol && (
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto", paddingTop: "4px" }}>
-                  <div style={{ width: "min(280px, 100%)" }}><PrimaryCTA /></div>
+                  <div style={{ width: "min(280px, 100%)" }}>{PrimaryCTA()}</div>
                 </div>
               )}
             </div>
 
             {/* Right — assessment panel (analyse + report only) */}
-            {twoCol && <Panel />}
+            {twoCol && Panel()}
           </div>
         );
       })()}

@@ -171,6 +171,23 @@ export const apiListVehicles = <T>() => listResource<T>("vehicles");
 export const apiPutVehicle = <T extends { id: string }>(v: T) => putResource("vehicles", v);
 export const apiDeleteVehicle = (id: string) => deleteResource("vehicles", id);
 
+/** Validate VIN (checksum) and/or Indian licence plate (regex) against the backend. */
+export async function apiValidateVehicleFields(fields: {
+  vin?: string;
+  licenseplate?: string;
+}): Promise<{
+  vin?: { valid: boolean; error: string | null };
+  licenseplate?: { valid: boolean; error: string | null };
+}> {
+  const res = await fetch(`${API_BASE_URL}/vehicles/validate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ vin: fields.vin ?? "", licenseplate: fields.licenseplate ?? "" }),
+  });
+  if (!res.ok) throw new Error("Validation service unavailable");
+  return res.json();
+}
+
 export const apiListClaims = <T>() => listResource<T>("claims");
 export const apiPutClaim = <T extends { id: string }>(c: T) => putResource("claims", c);
 export const apiDeleteClaim = (id: string) => deleteResource("claims", id);

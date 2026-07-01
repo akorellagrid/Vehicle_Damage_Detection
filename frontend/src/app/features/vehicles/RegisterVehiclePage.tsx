@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { CheckCircle, Car, User, Shield, FileText, Upload, AlertTriangle, Info, RefreshCw } from "lucide-react";
+import { CheckCircle, Car, User, Shield, FileText, Upload, AlertTriangle, Info, RefreshCw, Loader } from "lucide-react";
 import { saveVehicle, newVehicleId, newRegistrationNumber } from "../../lib/vehiclesStore";
 import { makeThumbnail } from "../../lib/claimsStore";
-import { apiUploadRcImage, type RcOcrResult } from "../../lib/dataApi";
+import { apiUploadRcImage, apiValidateVehicleFields, type RcOcrResult } from "../../lib/dataApi";
 import { toast } from "../../lib/toast";
 import type { VehicleRegistration } from "../../types/vehicle";
 
@@ -68,6 +68,13 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
   const [submitted, setSubmitted] = useState(false);
   const [regNumber, setRegNumber] = useState("");
 
+  // Backend validation state for VIN and plate
+  const [vinValidating,   setVinValidating]   = useState(false);
+  const [plateValidating, setPlateValidating] = useState(false);
+  // Track whether backend has confirmed each field is valid
+  const [vinServerOk,   setVinServerOk]   = useState<boolean | null>(null); // null = not yet checked
+  const [plateServerOk, setPlateServerOk] = useState<boolean | null>(null);
+
   // Generate the vehicle client ID once so RC upload can reference it
   const [vehicleClientId] = useState(() => newVehicleId());
 
@@ -104,13 +111,59 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
 
   function setField(key: keyof FormData, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
-    // Clear a field's error as soon as the user starts correcting it.
+    // Clear error as user types
     setErrors((prev) => {
       if (!prev[key]) return prev;
       const next = { ...prev };
       delete next[key];
       return next;
     });
+    // Reset server-side ok flags so blur will re-validate
+    if (key === "vin")         { setVinServerOk(null); }
+    if (key === "licenseplate") { setPlateServerOk(null); }
+  }
+
+  // ── Backend blur validators ───────────────────────────────────────────────
+
+  async function validateVinOnBlur(raw: string) {
+    if (!raw.trim()) { setVinServerOk(null); return; }
+    setVinValidating(true);
+    try {
+      const res = await apiValidateVehicleFields({ vin: raw.trim() });
+      const result = res.vin;
+      if (!result) { setVinServerOk(null); return; }
+      setVinServerOk(result.valid);
+      if (!result.valid) {
+        setErrors((prev) => ({ ...prev, vin: result.error ?? "Invalid VIN" }));
+      } else {
+        setErrors((prev) => { const n = { ...prev }; delete n.vin; return n; });
+      }
+    } catch {
+      // Network error — don't block the user, just skip server check
+      setVinServerOk(null);
+    } finally {
+      setVinValidating(false);
+    }
+  }
+
+  async function validatePlateOnBlur(raw: string) {
+    if (!raw.trim()) { setPlateServerOk(null); return; }
+    setPlateValidating(true);
+    try {
+      const res = await apiValidateVehicleFields({ licenseplate: raw.trim() });
+      const result = res.licenseplate;
+      if (!result) { setPlateServerOk(null); return; }
+      setPlateServerOk(result.valid);
+      if (!result.valid) {
+        setErrors((prev) => ({ ...prev, licenseplate: result.error ?? "Invalid registration number" }));
+      } else {
+        setErrors((prev) => { const n = { ...prev }; delete n.licenseplate; return n; });
+      }
+    } catch {
+      setPlateServerOk(null);
+    } finally {
+      setPlateValidating(false);
+    }
   }
 
   // Required-field + format validation for a single step. Returns a map of
@@ -131,15 +184,18 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
     for (const k of STEP_FIELDS[step] ?? []) {
       if (!form[k].trim()) e[k] = `${FIELD_LABELS[k]} is required`;
     }
-    // Field-specific format checks (only when a value was entered).
     if (step === "vehicle") {
       if (form.year.trim()) {
         const y = parseInt(form.year, 10);
         if (isNaN(y) || y < 1900 || y > new Date().getFullYear() + 1) e.year = "Enter a valid year";
       }
-      // VIN: 17 chars, alphanumeric, excluding I/O/Q (ISO 3779 standard).
-      if (form.vin.trim() && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(form.vin.trim())) {
-        e.vin = "VIN must be 17 characters (letters & digits, no I/O/Q)";
+      // VIN format check — server checksum runs on blur; this catches the empty/wrong-length case
+      if (form.vin.trim() && vinServerOk === false && errors.vin) {
+        e.vin = errors.vin; // propagate the server error
+      }
+      // Plate format check — propagate server error if present
+      if (form.licenseplate.trim() && plateServerOk === false && errors.licenseplate) {
+        e.licenseplate = errors.licenseplate;
       }
     }
     if (step === "owner") {
@@ -404,8 +460,62 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
               <FieldGroup label="MODEL *" error={errors.model}><TextInput placeholder="e.g. Camry" value={form.model} onChange={(v) => setField("model", v)} error={!!errors.model} /></FieldGroup>
               <FieldGroup label="YEAR *" error={errors.year}><TextInput placeholder="e.g. 2023" value={form.year} onChange={(v) => setField("year", v)} type="number" error={!!errors.year} /></FieldGroup>
               <FieldGroup label="COLOR *" error={errors.color}><TextInput placeholder="e.g. Silver" value={form.color} onChange={(v) => setField("color", v)} error={!!errors.color} /></FieldGroup>
-              <FieldGroup label="VIN NUMBER *" error={errors.vin}><TextInput placeholder="17-character VIN" value={form.vin} onChange={(v) => setField("vin", v)} error={!!errors.vin} /></FieldGroup>
-              <FieldGroup label="LICENSE PLATE *" error={errors.licenseplate}><TextInput placeholder="e.g. MH12AB1234" value={form.licenseplate} onChange={(v) => setField("licenseplate", v)} error={!!errors.licenseplate} /></FieldGroup>
+              {/* VIN — with blur validation */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                <label style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em" }}>VIN NUMBER *</label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type="text"
+                    placeholder="17-character VIN"
+                    value={form.vin}
+                    onChange={(e) => setField("vin", e.target.value)}
+                    onBlur={() => validateVinOnBlur(form.vin)}
+                    style={{
+                      padding: "9px 34px 9px 12px",
+                      border: `1px solid ${errors.vin ? "#dc2626" : vinServerOk === true ? "#10b981" : "rgba(0,0,0,0.1)"}`,
+                      borderRadius: "8px", fontSize: "13px", color: "#232323",
+                      background: "#ffffff", outline: "none", width: "100%", boxSizing: "border-box",
+                    }}
+                    onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
+                    onBlurCapture={(e) => (e.currentTarget.style.borderColor = errors.vin ? "#dc2626" : vinServerOk === true ? "#10b981" : "rgba(0,0,0,0.1)")}
+                  />
+                  {/* Status icon */}
+                  <div style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", display: "flex", alignItems: "center" }}>
+                    {vinValidating && <Loader size={13} color="#888" style={{ animation: "spin 0.8s linear infinite" }} />}
+                    {!vinValidating && vinServerOk === true  && <CheckCircle size={13} color="#10b981" />}
+                    {!vinValidating && vinServerOk === false && <AlertTriangle size={13} color="#dc2626" />}
+                  </div>
+                </div>
+                {errors.vin && <span style={{ fontSize: "10px", color: "#dc2626", fontWeight: 500 }}>{errors.vin}</span>}
+              </div>
+
+              {/* License Plate — with blur validation */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                <label style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em" }}>LICENSE PLATE *</label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type="text"
+                    placeholder="e.g. MH12AB1234"
+                    value={form.licenseplate}
+                    onChange={(e) => setField("licenseplate", e.target.value)}
+                    onBlur={() => validatePlateOnBlur(form.licenseplate)}
+                    style={{
+                      padding: "9px 34px 9px 12px",
+                      border: `1px solid ${errors.licenseplate ? "#dc2626" : plateServerOk === true ? "#10b981" : "rgba(0,0,0,0.1)"}`,
+                      borderRadius: "8px", fontSize: "13px", color: "#232323",
+                      background: "#ffffff", outline: "none", width: "100%", boxSizing: "border-box",
+                    }}
+                    onFocus={(e) => (e.currentTarget.style.borderColor = "#232323")}
+                    onBlurCapture={(e) => (e.currentTarget.style.borderColor = errors.licenseplate ? "#dc2626" : plateServerOk === true ? "#10b981" : "rgba(0,0,0,0.1)")}
+                  />
+                  <div style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", display: "flex", alignItems: "center" }}>
+                    {plateValidating && <Loader size={13} color="#888" style={{ animation: "spin 0.8s linear infinite" }} />}
+                    {!plateValidating && plateServerOk === true  && <CheckCircle size={13} color="#10b981" />}
+                    {!plateValidating && plateServerOk === false && <AlertTriangle size={13} color="#dc2626" />}
+                  </div>
+                </div>
+                {errors.licenseplate && <span style={{ fontSize: "10px", color: "#dc2626", fontWeight: 500 }}>{errors.licenseplate}</span>}
+              </div>
               <FieldGroup label="MILEAGE"><TextInput placeholder="Miles" value={form.mileage} onChange={(v) => setField("mileage", v)} type="number" /></FieldGroup>
               <FieldGroup label="NOTES"><TextInput placeholder="Additional info" value={form.notes} onChange={(v) => setField("notes", v)} /></FieldGroup>
             </div>
@@ -625,18 +735,38 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
 
         <button
           onClick={handleNext}
-          disabled={currentStep === "rc_verify" && !canContinueFromRc()}
-          title={currentStep === "rc_verify" && !canContinueFromRc() ? "Scan the RC certificate first" : undefined}
+          disabled={
+            (currentStep === "rc_verify" && !canContinueFromRc()) ||
+            vinValidating || plateValidating ||
+            (currentStep === "vehicle" && (vinServerOk === false || plateServerOk === false))
+          }
+          title={
+            vinValidating || plateValidating ? "Validating…" :
+            currentStep === "vehicle" && vinServerOk === false ? "Fix the invalid VIN before continuing" :
+            currentStep === "vehicle" && plateServerOk === false ? "Fix the invalid registration number before continuing" :
+            currentStep === "rc_verify" && !canContinueFromRc() ? "Scan the RC certificate first" : undefined
+          }
           style={{
             padding: "10px 22px",
-            background: currentStep === "review" ? "#10b981" : (currentStep === "rc_verify" && !canContinueFromRc() ? "#E5DED2" : "var(--accent, #232323)"),
-            color: currentStep === "review" ? "#ffffff" : (currentStep === "rc_verify" && !canContinueFromRc() ? "#aaaaaa" : "var(--accent-foreground, #ffffff)"),
+            background:
+              currentStep === "review" ? "#10b981" :
+              ((currentStep === "rc_verify" && !canContinueFromRc()) || vinValidating || plateValidating || (currentStep === "vehicle" && (vinServerOk === false || plateServerOk === false))) ? "#E5DED2" :
+              "var(--accent, #232323)",
+            color:
+              currentStep === "review" ? "#ffffff" :
+              ((currentStep === "rc_verify" && !canContinueFromRc()) || vinValidating || plateValidating || (currentStep === "vehicle" && (vinServerOk === false || plateServerOk === false))) ? "#aaaaaa" :
+              "var(--accent-foreground, #ffffff)",
             border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700,
-            cursor: currentStep === "rc_verify" && !canContinueFromRc() ? "not-allowed" : "pointer",
+            cursor: ((currentStep === "rc_verify" && !canContinueFromRc()) || vinValidating || plateValidating || (currentStep === "vehicle" && (vinServerOk === false || plateServerOk === false))) ? "not-allowed" : "pointer",
             display: "flex", alignItems: "center", gap: "6px",
           }}
         >
-          {currentStep === "review" ? <><CheckCircle size={13} /> Submit Registration</> : "Continue →"}
+          {vinValidating || plateValidating
+            ? <><Loader size={12} style={{ animation: "spin 0.8s linear infinite" }} /> Validating…</>
+            : currentStep === "review"
+              ? <><CheckCircle size={13} /> Submit Registration</>
+              : "Continue →"
+          }
         </button>
       </div>
     </div>
