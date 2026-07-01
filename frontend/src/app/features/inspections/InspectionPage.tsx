@@ -105,6 +105,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     totalMin, totalMax, approval, warnings, error,
     internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
     reviewSessionId, reviewFindings,
+    incidentDescription, incidentAssessment, view, viewConfidence,
   } = getInspectionState();
 
   // ── Multi-photo handlers ──────────────────────────────────────────────────────
@@ -126,6 +127,16 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // backend's /assess/multi-view endpoint expects. ────────────────────────────
   const namedPhotos = photos.filter((p) => SIDES.includes(p.side));
   const viewMode: "single" | "multi" = namedPhotos.length >= 2 ? "multi" : "single";
+
+  // Incident assessment shown for both modes (single from store; multi from report).
+  const activeIncident = viewMode === "multi"
+    ? (multiReport?.incident_assessment ?? null)
+    : incidentAssessment;
+
+  // Incident textarea is LOCAL state — writing to the shared store on every keystroke
+  // forces a full-page re-render (subscribeInspection→forceUpdate), which flickers the
+  // photos. Draft stays local; it is flushed to the store just before analysis starts.
+  const [incidentDraft, setIncidentDraft] = useState(incidentDescription);
 
   // Re-uploading invalidates any previous multi-view result. Skip the first run
   // (mount) so navigating back to a finished/running analysis doesn't wipe the
@@ -159,7 +170,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     try {
       const report = await assessDamageMulti(
         provided,
-        { claimId: thisClaimId, onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); } },
+        { claimId: thisClaimId, incidentDescription: getInspectionState().incidentDescription,
+          onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); } },
         (elapsed) => setInspectionState({ progress: Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90) }),
       );
       setInspectionState({ multiReport: report });
@@ -263,6 +275,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   }
 
   function handleStartAnalysis() {
+    // Flush the local incident draft to the store so the analysis runners pick it up.
+    setInspectionState({ incidentDescription: incidentDraft });
     if (viewMode === "multi") startMultiAnalysis();
     else if (file) runAnalysis(file, selectedVehicle);
   }
@@ -572,7 +586,27 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
     // Upload step — four-side photo grid (+ add more, max 6)
     if (step === "upload") {
-      return <PhotoGrid />;
+      return (
+        <div>
+          <PhotoGrid />
+          <div style={{ marginTop: "16px" }}>
+            <label htmlFor="incident-desc" style={{ display: "block", fontSize: "13px", fontWeight: 600, color: INK, marginBottom: "6px" }}>
+              Incident description <span style={{ color: SUB, fontWeight: 400 }}>(optional)</span>
+            </label>
+            <p style={{ fontSize: "11px", color: SUB, margin: "0 0 8px" }}>
+              Describe what happened (e.g. “rear-ended at a stoplight, low speed”). We cross-check it against the detected damage.
+            </p>
+            <textarea
+              id="incident-desc"
+              value={incidentDraft}
+              onChange={(e) => setIncidentDraft(e.target.value)}
+              placeholder="What happened?"
+              rows={3}
+              style={{ width: "100%", resize: "vertical", padding: "10px 12px", borderRadius: "12px", border: `1px solid ${LINE}`, background: CARD, color: INK, fontSize: "13px", fontFamily: "inherit", boxSizing: "border-box" }}
+            />
+          </div>
+        </div>
+      );
     }
 
     // Analyze — idle
@@ -680,6 +714,46 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             ))}
           </div>
         )}
+
+        {viewMode === "single" && view && view !== "ambiguous" && (
+          <div style={{ marginTop: "12px", display: "inline-flex", alignItems: "center", gap: "6px", padding: "5px 12px", borderRadius: "999px", border: `1px solid ${LINE}`, background: CARD }}>
+            <span style={{ fontSize: "11px", color: SUB }}>Detected view</span>
+            <span style={{ fontSize: "11px", fontWeight: 700, color: INK, textTransform: "capitalize" }}>
+              {view.replace(/_/g, "-")}
+            </span>
+            {viewConfidence > 0 && (
+              <span style={{ fontSize: "10px", color: SUB }}>· {Math.round(viewConfidence * 100)}%</span>
+            )}
+          </div>
+        )}
+
+        {activeIncident && (() => {
+          const v = activeIncident.verdict;
+          const tone = v === "fail" ? { bg: "#fdecec", bd: "#f5b5b5", fg: "#b91c1c", label: "Mismatch" }
+                     : v === "minor_mismatch" ? { bg: "#fef6e7", bd: "#f5d58a", fg: "#92600a", label: "Partial match" }
+                     : { bg: "#eafaf0", bd: "#a8e6c1", fg: "#1a7f43", label: "Consistent" };
+          return (
+            <div style={{ marginTop: "14px", padding: "12px 14px", background: tone.bg, border: `1px solid ${tone.bd}`, borderRadius: "12px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "6px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 700, color: tone.fg }}>Story check — {tone.label}</span>
+                <span style={{ fontSize: "12px", fontWeight: 700, color: tone.fg }}>{activeIncident.match_score}/100</span>
+              </div>
+              <div style={{ fontSize: "11px", color: tone.fg, marginBottom: activeIncident.reasoning ? "6px" : 0 }}>
+                Feasibility: <span style={{ textTransform: "capitalize" }}>{activeIncident.feasibility}</span>
+              </div>
+              {activeIncident.reasoning && (
+                <p style={{ fontSize: "11px", color: tone.fg, margin: "0 0 6px", opacity: 0.9 }}>{activeIncident.reasoning}</p>
+              )}
+              {activeIncident.discrepancies.length > 0 && (
+                <ul style={{ margin: 0, paddingLeft: "16px" }}>
+                  {activeIncident.discrepancies.map((d, i) => (
+                    <li key={i} style={{ fontSize: "11px", color: tone.fg }}>{d}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })()}
 
         {/* TEMP: human review to collect GEPA ground truth (single-image escalations only). */}
         {step === "analyze" && viewMode === "single" && reviewSessionId && (

@@ -208,7 +208,7 @@ class ClaimAssessmentWorkflow:
         try:
             report_dict: dict = await workflow.execute_activity(
                 finalize_report_activity,
-                args=[inp.job_id, damage_items, image_path],
+                args=[inp.job_id, damage_items, image_path, inp.incident_description],
                 start_to_close_timeout=timedelta(seconds=120),
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )

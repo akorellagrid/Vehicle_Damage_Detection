@@ -114,6 +114,22 @@ class InternalDamageInference(BaseModel):
     expected_max: int = 0
 
 
+class IncidentAssessment(BaseModel):
+    """
+    Story-verification result: does the claimant's incident description corroborate
+    the detected damage? Text-only audit (pipeline/incident_match.py). The model
+    scores; the backend maps the score to a verdict tier.
+    """
+    provided: bool = True
+    match_score: int = 0              # 0-100 (100 = fully matches; 0 = contradicts)
+    verdict: str = "pass"             # pass | minor_mismatch | fail
+    feasibility: str = "uncertain"    # plausible | implausible | uncertain
+    reasoning: str = ""
+    discrepancies: List[str] = Field(default_factory=list)
+    user_flag: bool = False           # minor_mismatch → soft claimant flag
+    escalated: bool = False           # fail → forced ESCALATE_TO_HUMAN
+
+
 class FinalDamageReport(BaseModel):
     """Top-level output of pipeline/orchestrator.py::run()."""
     image_path: str
@@ -142,6 +158,11 @@ class FinalDamageReport(BaseModel):
     annotated_image_path: Optional[str] = None
     merged_image_path: Optional[str] = None
     masked_image_path: Optional[str] = None    # pre-generated SAM2 mask overlay
+    # Stage-0 corner-view classification (perception prior). "ambiguous" when unsure.
+    view: str = "ambiguous"                    # front_left|front_right|back_left|back_right|ambiguous
+    view_confidence: float = 0.0               # min(end_confidence, side_confidence)
+    # Story-verification (only present when an incident description was provided).
+    incident_assessment: Optional[IncidentAssessment] = None
 
 
 # ── HITL Layer ────────────────────────────────────────────────────────────────
@@ -404,9 +425,13 @@ class MultiViewDamageReport(BaseModel):
     unified_damage_map: List[DamagePartEntry]   # deduplicated across views, priced once
     internal_damage_inferences: List[InternalDamageInference]  # aggregated from all views
     per_view_detections: Dict[str, List[Dict[str, Any]]]  # view → detections_with_bbox list
+    # Slot (front|left|right|rear) → Stage-0 classified corner view (UI grid label).
+    per_view_views: Dict[str, str] = Field(default_factory=dict)
     total_min: int
     total_max: int
     currency: str = "INR"
     approval_decision: str                      # AUTO_APPROVED | ESCALATE_TO_HUMAN
     total_inference_s: float
     warnings: List[str]
+    # Story-verification over the unified damage map (one per claim, if provided).
+    incident_assessment: Optional[IncidentAssessment] = None

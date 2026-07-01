@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { prettifyLabel, type CostBreakdown, type InternalDamageInference } from "../../lib/api";
+import { prettifyLabel, significantComponents, type CostBreakdown, type InternalDamageInference } from "../../lib/api";
 
 // One external (firm) row for the cost table.
 export interface CostTableRow {
@@ -69,7 +69,8 @@ export function CostEstimationTable({
   let xP = 0, xL = 0, xPaint = 0, xT = 0;
   const predRows: { name: string; parts: number; labor: number; paint: number; total: number; conf: number }[] = [];
   (internalInferences ?? []).forEach((inf) =>
-    inf.costed_components.forEach((c) => {
+    // Only predicted components above the probability threshold (§significantComponents).
+    significantComponents(inf).forEach((c) => {
       const b = c.breakdown;
       const parts = Math.round((b?.parts_price ?? 0) * c.confidence);
       const labor = Math.round((b?.body_labor_cost ?? 0) * c.confidence);

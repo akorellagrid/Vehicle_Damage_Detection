@@ -428,12 +428,16 @@ def finalize_report_activity(
     job_id: str,
     damage_items: list,
     image_path: str,
+    incident_description: str | None = None,
     claim_metadata: dict | None = None,
 ) -> dict:
     """
     Stages 2-5 of the pipeline: cost lookup, SAM2, approval, FinalDamageReport.
     Reads vlm_detections and tool_steps from the conversation state file.
     Cleans up temp files when done.
+
+    Also runs Stage 0 corner-view classification (reconcile mislabeled part sides)
+    and the text-only incident corroboration check (story verification).
     """
     import time as _time
     from PIL import Image as PILImage
@@ -441,10 +445,11 @@ def finalize_report_activity(
     from models.vlm_reasoning.cost_db import lookup_cost
     from pipeline.schema import (
         FinalDamageReport, DamagePartEntry, DetectionWithBBox, ToolCallRecord,
+        IncidentAssessment,
     )
     from pipeline.orchestrator import (
         _pct_to_px, _sam2_damage, _merge_union, _sam2_masked_overlay,
-        _draw_boxes, _iou,
+        _draw_boxes, _iou, resolve_detection_confidence,
     )
 
     cfg = app_config.load_config()
@@ -485,33 +490,83 @@ def finalize_report_activity(
             f"Job {job_id}: fallback to {len(damage_items)} vlm_detection(s) from detection pass"
         )
 
-    # ── Stage 2: detections_with_bbox ─────────────────────────────────────────
+    # ── Stage 0 + 1b: corner-view classify + reconcile part sides ──────────────
+    from models.vlm_reasoning.pi_agent import classify_view
+    from pipeline.view_parts import reconcile_part
+    view_info  = classify_view(image_path, cfg)
+    view_label = view_info.get("view", "ambiguous")
+    view_conf  = round(min(
+        float(view_info.get("end_confidence", 0.0) or 0.0),
+        float(view_info.get("side_confidence", 0.0) or 0.0),
+    ), 4)
+    logger.info(f"Job {job_id}: view={view_label} (conf={view_conf})")
+    if view_label != "ambiguous" and damage_items:
+        for item in damage_items:
+            orig_part = str(item.get("part", ""))
+            if not orig_part:
+                continue
+            fixed, needs_review = reconcile_part(orig_part, view_label)
+            if fixed != orig_part:
+                item["part"] = fixed
+                warnings_list.append(
+                    f"VIEW_PART_FIX: '{orig_part}' mirrored to '{fixed}' for view '{view_label}'."
+                )
+            if needs_review:
+                item["_needs_review"] = True
+                warnings_list.append(
+                    f"VIEW_PART_MISMATCH: '{item['part']}' cannot normally appear in "
+                    f"view '{view_label}' — kept but flagged for review."
+                )
+
+    # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ────
+    # Group damages by part (one physical unit → one repair/replace decision + one
+    # cost with a full parts/labour/paint breakdown) via assess_part — the SAME path
+    # as the single-image orchestrator, so the UI's Cost Estimation Breakdown table is
+    # populated (lookup_cost alone left breakdown/decision empty → blank table).
+    from collections import OrderedDict
+    from pipeline.repair_replace import assess_part
+    from pipeline.schema import CostBreakdown
+
+    by_part: "OrderedDict[str, list]" = OrderedDict()
+    for item in damage_items:
+        by_part.setdefault(str(item.get("part", "")), []).append(item)
+
+    part_assess: dict = {}
+    for part, items in by_part.items():
+        dmgs = [{"damage_type": i.get("damage_type", ""), "severity": i.get("severity", "minor")} for i in items]
+        part_assess[part] = assess_part(part, dmgs)
+
+    # detections_with_bbox stay per-detection (one box each); cost shown is the part's.
     detections_with_bbox: list[DetectionWithBBox] = []
     for i, item in enumerate(damage_items):
         bbox_px = _pct_to_px(item.get("bbox_pct", [5, 5, 95, 95]), img_w, img_h)
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
+        pa = part_assess.get(str(item.get("part", "")), {})
         detections_with_bbox.append(DetectionWithBBox(
             index=i + 1,
             bbox=[float(v) for v in bbox_px],
             damage=item.get("damage_type", "unknown"),
             part=item.get("part", "unknown"),
             severity=item.get("severity", "minor"),
-            confidence=float(item.get("confidence", 0.0)),
+            confidence=resolve_detection_confidence(item, vlm_detections),
             source="vlm",
-            cost_min=cmin,
-            cost_max=cmax,
+            cost_min=pa.get("cost_min", 0),
+            cost_max=pa.get("cost_max", 0),
+            needs_review=bool(item.get("_needs_review", False)),
         ))
 
-    # ── Stage 3: cost ─────────────────────────────────────────────────────────
+    # costed: ONE entry per part (grouped), WITH breakdown + repair/replace decision.
     costed: list[DamagePartEntry] = []
-    for item in damage_items:
-        cmin, cmax = lookup_cost(item.get("damage_type", ""), item.get("part", ""))
+    for part, pa in part_assess.items():
         costed.append(DamagePartEntry(
-            damage=item.get("damage_type", ""),
-            part=item.get("part", ""),
-            severity=item.get("severity", "minor"),
-            cost_min=cmin,
-            cost_max=cmax,
+            damage          = " + ".join(pa["damage_types"]) or "damage",
+            part            = part,
+            severity        = pa["severity"],
+            damages         = pa["damage_types"],
+            cost_min        = pa["cost_min"],
+            cost_max        = pa["cost_max"],
+            decision        = pa["decision"],
+            decision_reason = pa["reason"],
+            breakdown       = CostBreakdown(**pa["breakdown"]),
         ))
     total_min = sum(e.cost_min for e in costed)
     total_max = sum(e.cost_max for e in costed)
@@ -589,6 +644,28 @@ def finalize_report_activity(
     else:
         approval = "AUTO_APPROVED"
 
+    # ── Incident corroboration (text-only, post-detection) ────────────────────
+    from pipeline.incident_match import evaluate_incident
+    incident_assessment = evaluate_incident(
+        incident_description,
+        [{"damage": e.damage, "part": e.part, "severity": e.severity} for e in costed],
+        cfg,
+    )
+    if incident_assessment:
+        _score = incident_assessment["match_score"]
+        if incident_assessment["verdict"] == "fail":
+            approval = "ESCALATE_TO_HUMAN"
+            _disc = "; ".join(incident_assessment["discrepancies"][:3])
+            warnings_list.append(
+                f"INCIDENT_MISMATCH: description does not match the detected damage "
+                f"(match {_score}/100) — escalated. {_disc}".strip()
+            )
+        elif incident_assessment["verdict"] == "minor_mismatch":
+            warnings_list.append(
+                f"INCIDENT_PARTIAL: description partially matches the damage "
+                f"(match {_score}/100) — flagged for the claimant."
+            )
+
     # ── Build tool_call_log + iterations ──────────────────────────────────────
     tool_log = [
         ToolCallRecord(
@@ -639,6 +716,11 @@ def finalize_report_activity(
         annotated_image_path=annotated_path,
         merged_image_path=merged_image_path or "",
         masked_image_path=masked_image_path or "",
+        view=view_label,
+        view_confidence=view_conf,
+        incident_assessment=(
+            IncidentAssessment(**incident_assessment) if incident_assessment else None
+        ),
     )
 
     # Clean up all temp files for this job.

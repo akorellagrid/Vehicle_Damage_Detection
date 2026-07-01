@@ -557,6 +557,10 @@ def _apply_corrections_for_sync(
             # Re-price whenever the damage/part label changed
             if ct in (3, 4):
                 nd["cost_min"], nd["cost_max"] = _lc(nd["damage"], nd["part"])
+            # Tag as an admin assessment (altered detection).
+            nd["source"]       = "admin"
+            nd["admin_edited"] = True
+            nd["edit_kind"]    = "altered"
             out.append(nd)
 
     # Human-added detections (type 5 with negative index)
@@ -573,7 +577,9 @@ def _apply_corrections_for_sync(
                 "part":       part,
                 "severity":   severity,
                 "confidence": 1.0,
-                "source":     "human",
+                "source":     "admin",
+                "admin_edited": True,
+                "edit_kind":  "added",
                 "cost_min":   cmin,
                 "cost_max":   cmax,
                 "needs_review": False,
@@ -598,6 +604,71 @@ def _apply_corrections_for_sync_multi(
         view_corrections = [c for c in corrections if c.get("view") == view_name]
         out[view_name] = _apply_corrections_for_sync(dets, {"corrections": view_corrections})
     return out
+
+
+def _pretty_part(s: str) -> str:
+    return " ".join(w.capitalize() for w in str(s).replace("_", " ").split())
+
+
+def _partmap_from_dets(dets: list[dict]) -> list[dict]:
+    """
+    Group corrected detections by part → assess_part (parts/labour/paint breakdown +
+    repair/replace decision + hours-forward cost) — the SAME pricing as the pipeline.
+    Pushes the part-level cost back onto each detection so per-box cost and the claim
+    total agree, and carries the admin-assessment tag (added / altered) for the part.
+    """
+    from collections import OrderedDict
+    from pipeline.repair_replace import assess_part
+
+    by_part: "OrderedDict[str, list]" = OrderedDict()
+    for d in dets:
+        by_part.setdefault(str(d.get("part", "")), []).append(d)
+
+    out: list[dict] = []
+    for part, items in by_part.items():
+        dmgs = [{"damage_type": i.get("damage", ""), "severity": i.get("severity", "moderate")} for i in items]
+        pa = assess_part(part, dmgs)
+        for i in items:
+            i["cost_min"], i["cost_max"] = pa["cost_min"], pa["cost_max"]
+        out.append({
+            "part":            part,
+            "damage":          " + ".join(pa["damage_types"]) or "damage",
+            "severity":        pa["severity"],
+            "damages":         pa["damage_types"],
+            "cost_min":        pa["cost_min"],
+            "cost_max":        pa["cost_max"],
+            "decision":        pa["decision"],
+            "decision_reason": pa["reason"],
+            "breakdown":       pa["breakdown"],
+            "admin_edited":    any(i.get("admin_edited") for i in items),
+            "edit_kind":       ("added" if items and all(i.get("edit_kind") == "added" for i in items)
+                                else "altered" if any(i.get("admin_edited") for i in items) else ""),
+        })
+    return out
+
+
+def _findings_from_map(raw_map: list[dict], conf_by_part: dict) -> list[dict]:
+    """
+    Build ClaimFinding dicts from a part-level map, carrying the breakdown,
+    repair/replace decision, REAL per-part detection confidence (not a hardcoded 85),
+    and the admin-assessment tag so the UI can badge admin-edited findings.
+    """
+    return [
+        {
+            "area":           _pretty_part(e.get("part", "")),
+            "damage":         f"{str(e.get('severity','moderate')).capitalize()} {str(e.get('damage','')).replace('_',' ')}",
+            "severity":       str(e.get("severity", "moderate")).capitalize(),
+            "confidence":     round(float(conf_by_part.get(str(e.get("part", "")), 0.0)) * 100),
+            "costMin":        e.get("cost_min", 0),
+            "costMax":        e.get("cost_max", 0),
+            "decision":       e.get("decision", ""),
+            "decisionReason": e.get("decision_reason", ""),
+            "breakdown":      e.get("breakdown"),
+            "adminEdited":    bool(e.get("admin_edited", False)),
+            "editKind":       e.get("edit_kind", ""),
+        }
+        for e in raw_map
+    ]
 
 
 def _resolve_corrected_items(correction_data: dict) -> list[dict]:
@@ -1029,20 +1100,20 @@ def sync_claim_from_job(
         per_view_dets: dict[str, list[dict]] = {
             v: list(dets) for v, dets in (report.get("per_view_detections") or {}).items()
         }
-        if correction_rec and correction_rec.correction_data:
+        corrected = bool(correction_rec and correction_rec.correction_data)
+        if corrected:
             per_view_dets = _apply_corrections_for_sync_multi(per_view_dets, correction_rec.correction_data)
 
         raw_dets = [d for dets in per_view_dets.values() for d in dets]
-        raw_map = [
-            {
-                "part":     d.get("part", ""),
-                "damage":   d.get("damage", ""),
-                "severity": d.get("severity", "moderate"),
-                "cost_min": d.get("cost_min", 0),
-                "cost_max": d.get("cost_max", 0),
-            }
-            for d in raw_dets
-        ] or (report.get("unified_damage_map") or [])
+        # Rebuild the part-level map via assess_part (breakdown + repair/replace decision)
+        # when corrected; otherwise keep the pipeline's unified_damage_map (already costed).
+        raw_map = _partmap_from_dets(raw_dets) if corrected else (report.get("unified_damage_map") or [])
+
+        # Per-part max detection confidence (replaces the old hardcoded 85).
+        conf_by_part: dict[str, float] = {}
+        for d in raw_dets:
+            p = str(d.get("part", ""))
+            conf_by_part[p] = max(conf_by_part.get(p, 0.0), float(d.get("confidence", 0.0) or 0.0))
 
         views_processed = list(per_view_dets.keys()) or (report.get("views_processed") or [])
         views_list = []
@@ -1061,23 +1132,16 @@ def sync_claim_from_job(
                         "part":       d.get("part", ""),
                         "severity":   d.get("severity", ""),
                         "confidence": d.get("confidence", 0),
+                        "source":     d.get("source", "vlm"),
+                        "adminEdited": bool(d.get("admin_edited", False)),
+                        "editKind":   d.get("edit_kind", ""),
                     }
                     for i, d in enumerate(per_view_dets.get(view_name, []))
                 ],
             })
 
         detections = views_list[0]["detections"] if views_list else []
-        findings = [
-            {
-                "area":       pretty(e.get("part", "")),
-                "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
-                "severity":   e.get("severity", "moderate").capitalize(),
-                "confidence": 85,
-                "costMin":    e.get("cost_min", 0),
-                "costMax":    e.get("cost_max", 0),
-            }
-            for e in raw_map
-        ]
+        findings = _findings_from_map(raw_map, conf_by_part)
         views_patch = {
             "views": views_list,
             "viewsProcessed": views_processed,
@@ -1097,20 +1161,18 @@ def sync_claim_from_job(
         raw_map  = report.get("damage_part_map") or []
 
         # ── Apply saved admin corrections (deleted bboxes removed, class edits
-        #    applied, human-drawn boxes added, costs re-looked up). ──────────────
+        #    applied, human-drawn boxes added). Rebuild the part-level map via
+        #    assess_part so the synced claim keeps its breakdown + repair/replace
+        #    decision (a bare cost copy dropped those, blanking the breakdown table). ──
         if correction_rec and correction_rec.correction_data:
             raw_dets = _apply_corrections_for_sync(raw_dets, correction_rec.correction_data)
-            # Rebuild damage_part_map from corrected detections
-            raw_map = [
-                {
-                    "part":     d.get("part", ""),
-                    "damage":   d.get("damage", ""),
-                    "severity": d.get("severity", "moderate"),
-                    "cost_min": d.get("cost_min", 0),
-                    "cost_max": d.get("cost_max", 0),
-                }
-                for d in raw_dets
-            ]
+            raw_map = _partmap_from_dets(raw_dets)
+
+        # Per-part max detection confidence — replaces the old hardcoded 85.
+        conf_by_part: dict[str, float] = {}
+        for d in raw_dets:
+            p = str(d.get("part", ""))
+            conf_by_part[p] = max(conf_by_part.get(p, 0.0), float(d.get("confidence", 0.0) or 0.0))
 
         detections = [
             {
@@ -1120,20 +1182,13 @@ def sync_claim_from_job(
                 "part":       d.get("part", ""),
                 "severity":   d.get("severity", ""),
                 "confidence": d.get("confidence", 0),
+                "source":     d.get("source", "vlm"),
+                "adminEdited": bool(d.get("admin_edited", False)),
+                "editKind":   d.get("edit_kind", ""),
             }
             for i, d in enumerate(raw_dets)
         ]
-        findings = [
-            {
-                "area":       pretty(e.get("part", "")),
-                "damage":     f"{e.get('severity','moderate').capitalize()} {e.get('damage','').replace('_',' ')}",
-                "severity":   e.get("severity", "moderate").capitalize(),
-                "confidence": 85,
-                "costMin":    e.get("cost_min", 0),
-                "costMax":    e.get("cost_max", 0),
-            }
-            for e in raw_map
-        ]
+        findings = _findings_from_map(raw_map, conf_by_part)
 
     # Prefer the live approval_decision on the job row (may have been overridden
     # by /decision); fall back to the value embedded in the report JSON.
@@ -1141,9 +1196,10 @@ def sync_claim_from_job(
     approved_set = {"AUTO_APPROVED", "ADMIN_APPROVED"}
     claim_status = "auto-approved" if approval in approved_set else "pending-review"
 
-    # Totals come from the corrected detection list, not the original report
-    corrected_total_min = sum(d.get("cost_min", 0) for d in raw_dets)
-    corrected_total_max = sum(d.get("cost_max", 0) for d in raw_dets)
+    # Totals come from the PART-LEVEL map (one cost per part) — summing per-detection
+    # would double-count a part that carries multiple boxes.
+    corrected_total_min = sum(e.get("cost_min", 0) for e in raw_map)
+    corrected_total_max = sum(e.get("cost_max", 0) for e in raw_map)
 
     report_patch = {
         "detections":     detections,

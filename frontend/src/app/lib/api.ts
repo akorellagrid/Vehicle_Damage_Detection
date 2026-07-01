@@ -68,6 +68,42 @@ export interface InternalDamageInference {
   expected_max: number;
 }
 
+// Only surface inferred internal components whose probability clears this bar — low-
+// probability guesses clutter the report and inflate perceived risk. Applied at DISPLAY
+// time (PDF + in-app) so old and new claims behave the same.
+export const INTERNAL_PROB_MIN = 0.5;
+
+/** Internal components of an inference that clear INTERNAL_PROB_MIN. */
+export function significantComponents(inf: InternalDamageInference): InternalComponentEntry[] {
+  return (inf.costed_components ?? []).filter((c) => (c.confidence ?? 0) >= INTERNAL_PROB_MIN);
+}
+
+/** Risk-adjusted internal totals summed from the ABOVE-THRESHOLD components only. */
+export function internalExpectedTotals(
+  inferences: InternalDamageInference[],
+): { min: number; max: number; count: number } {
+  let min = 0, max = 0, count = 0;
+  for (const inf of inferences ?? []) {
+    for (const c of significantComponents(inf)) {
+      min += c.expected_cost_min ?? 0;
+      max += c.expected_cost_max ?? 0;
+      count += 1;
+    }
+  }
+  return { min, max, count };
+}
+
+export interface IncidentAssessment {
+  provided: boolean;
+  match_score: number;       // 0-100
+  verdict: string;           // pass | minor_mismatch | fail
+  feasibility: string;       // plausible | implausible | uncertain
+  reasoning: string;
+  discrepancies: string[];
+  user_flag: boolean;
+  escalated: boolean;
+}
+
 export interface FinalDamageReport {
   image_path: string;
   damage_part_map: DamagePartEntry[];
@@ -89,6 +125,9 @@ export interface FinalDamageReport {
   annotated_image_path: string | null;
   merged_image_path: string | null;
   masked_image_path: string | null;
+  view?: string;                 // front_left|front_right|back_left|back_right|ambiguous
+  view_confidence?: number;
+  incident_assessment?: IncidentAssessment | null;
 }
 
 // A completed job's `result` is the report directly, OR wraps it when escalated.
@@ -214,7 +253,7 @@ async function parseError(res: Response, fallback: string): Promise<string> {
  */
 export async function assessDamage(
   image: File,
-  opts: { claimId?: string; vehicleId?: string; onJobStart?: (jobId: string) => void } = {},
+  opts: { claimId?: string; vehicleId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void } = {},
   onProgress?: (elapsedS: number) => void,
   signal?: AbortSignal,
 ): Promise<AssessResult> {
@@ -222,6 +261,8 @@ export async function assessDamage(
   form.append("image", image);
   if (opts.claimId) form.append("claim_id", opts.claimId);
   if (opts.vehicleId) form.append("vehicle_id", opts.vehicleId);
+  if (opts.incidentDescription?.trim())
+    form.append("incident_description", opts.incidentDescription.trim());
 
   // 1. Kick off the job.
   const start = await fetch(`${API_BASE_URL}/assess`, {
@@ -286,12 +327,14 @@ export interface MultiViewDamageReport {
   unified_damage_map: DamagePartEntry[];
   internal_damage_inferences: InternalDamageInference[];
   per_view_detections: Record<string, DetectionWithBBox[]>; // view → bbox list
+  per_view_views?: Record<string, string>; // slot → classified corner view (UI label)
   total_min: number;
   total_max: number;
   currency: string;
   approval_decision: string;
   total_inference_s: number;
   warnings: string[];
+  incident_assessment?: IncidentAssessment | null;
 }
 
 /**
@@ -301,7 +344,7 @@ export interface MultiViewDamageReport {
  */
 export async function assessDamageMulti(
   views: { front?: File; left?: File; right?: File; rear?: File },
-  opts: { claimId?: string; onJobStart?: (jobId: string) => void } = {},
+  opts: { claimId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void } = {},
   onProgress?: (elapsedS: number) => void,
   signal?: AbortSignal,
 ): Promise<MultiViewDamageReport> {
@@ -311,6 +354,8 @@ export async function assessDamageMulti(
   if (views.right) form.append("right", views.right);
   if (views.rear)  form.append("rear",  views.rear);
   if (opts.claimId) form.append("claim_id", opts.claimId);
+  if (opts.incidentDescription?.trim())
+    form.append("incident_description", opts.incidentDescription.trim());
 
   const start = await fetch(`${API_BASE_URL}/assess/multi-view`, {
     method: "POST",

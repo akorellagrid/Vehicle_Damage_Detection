@@ -115,6 +115,7 @@ async def run_multi_view_job(
     view_paths: Dict[str, Path],   # view_name → saved image path
     config: dict,
     claim_id: str | None,
+    incident_description: str | None = None,
 ) -> None:
     """
     For each provided view: run the single-image orchestrator in the threadpool,
@@ -159,6 +160,7 @@ async def run_multi_view_job(
             total_inference_s=total_elapsed,
             config=config,
             claim_id=claim_id,
+            incident_description=incident_description,
         )
 
         result = multi_report.model_dump()

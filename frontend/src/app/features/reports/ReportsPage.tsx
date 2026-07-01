@@ -276,6 +276,12 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
                   <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>{r.area}</span>
                   <span style={{ fontSize: "9px", fontWeight: 700, color: sevColor(r.severity), border: `1px solid ${sevColor(r.severity)}`, padding: "1px 6px", borderRadius: "4px" }}>{r.severity.toUpperCase()}</span>
                   <DecisionBadge decision={r.decision} />
+                  {r.adminEdited && (
+                    <span title="Reviewed and adjusted by a human assessor"
+                      style={{ fontSize: "9px", fontWeight: 800, letterSpacing: "0.3px", textTransform: "uppercase", color: "#6d28d9", background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: "4px", padding: "1px 6px" }}>
+                      Admin assessment{r.editKind ? ` · ${r.editKind}` : ""}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: "12px", color: SUB, marginTop: "3px" }}>{r.damage}</div>
                 {r.decisionReason && <div style={{ fontSize: "11px", color: FAINT, marginTop: "2px" }}>{prettyDecisionReason(r.decisionReason)}</div>}

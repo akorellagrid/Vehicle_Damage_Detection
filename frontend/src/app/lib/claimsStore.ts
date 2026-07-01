@@ -13,6 +13,9 @@ export interface ClaimDetection {
   part: string;
   severity: string;
   confidence: number; // 0–1
+  source?: string; // "vlm" | "admin" | "human"
+  adminEdited?: boolean; // admin added or altered this detection
+  editKind?: string; // "added" | "altered"
 }
 
 export interface ClaimFinding {
@@ -25,6 +28,8 @@ export interface ClaimFinding {
   decision?: string; // repair | replace
   decisionReason?: string;
   breakdown?: CostBreakdown | null; // parts/labour/paint split
+  adminEdited?: boolean; // part had an admin-added/altered detection
+  editKind?: string; // "added" | "altered"
 }
 
 // One uploaded photo within a multi-view claim (2–4 views: front/left/right/rear).

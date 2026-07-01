@@ -35,6 +35,13 @@ approval:
   # corrections for GEPA. Flip to false to restore normal auto-approve behaviour.
   force_human_review: false
 
+# Incident corroboration (story verification) — text-only audit of the claimant's
+# incident description against the detected damage. The model scores 0-100; these
+# thresholds map the score to a verdict tier (backend-decided, not the model).
+incident_match:
+  pass_threshold: 75   # score ≥ 75 → pass (unless feasibility=implausible → minor_mismatch)
+  fail_threshold: 40   # 40 ≤ score < 75 → minor_mismatch ; score < 40 → fail (escalate)
+
 # Internal (hidden) damage inference — probabilistic, never billed as firm cost.
 # Internal damage is a 3D force-propagation problem that cannot be recovered from a
 # single 2D photo, so we model it as a marginalised prior and surface a risk-adjusted

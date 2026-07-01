@@ -518,6 +518,63 @@ def _extract_json_objects(text: str) -> List[str]:
     return candidates
 
 
+def _salvage_detections(text: str, key: str = "detections") -> List[dict]:
+    """
+    Recover individual objects from a TRUNCATED "<key>": [ ... ] array.
+
+    When the model overruns its token budget mid-array, the outer
+    {"<key>": [ {...}, {...}, {..  ← cut } object never closes, so
+    _extract_json_objects (which needs the outer braces balanced) yields nothing and
+    the whole pass reads as empty. Here we walk the array and json.loads each COMPLETE
+    {...} element, dropping only the final truncated one.
+    """
+    m = re.search(r'"' + re.escape(key) + r'"\s*:\s*\[', text)
+    i = m.end() if m else 0
+    n = len(text)
+    out: List[dict] = []
+    while i < n:
+        c = text[i]
+        if c == "]":
+            break
+        if c != "{":
+            i += 1
+            continue
+        # Extract one balanced {...} object starting at i.
+        depth = 0
+        in_str = False
+        esc = False
+        closed = False
+        for j in range(i, n):
+            ch = text[j]
+            if esc:
+                esc = False
+                continue
+            if ch == "\\" and in_str:
+                esc = True
+                continue
+            if ch == '"':
+                in_str = not in_str
+                continue
+            if not in_str:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        try:
+                            obj = json.loads(text[i : j + 1])
+                            if isinstance(obj, dict):
+                                out.append(obj)
+                        except Exception:
+                            pass
+                        i = j + 1
+                        closed = True
+                        break
+        if not closed:
+            break   # reached the truncated final object — stop
+    return out
+
+
 def _repair_json(text: str) -> Optional[str]:
     """Attempt common JSON repairs: trailing commas, single-quoted keys."""
     try:
@@ -673,6 +730,128 @@ def _resize_for_vlm(image_path: str, max_dim: int = 640) -> str:
     except Exception as e:
         logger.warning(f"Resize failed: {e} — using original image")
         return image_path
+
+
+# ── Stage 0: corner-view classification (stateless, deterministic) ─────────────
+
+_VIEW_CONF_FLOOR = 0.5   # per-axis confidence floor → below this an axis is ambiguous
+
+VIEW_CLASSIFY_PROMPT = """You are looking at ONE photo of a car. Answer two SIMPLE perceptual questions about the picture. Do NOT reason about the car's "driver side" or its own left/right — that flips with orientation and causes mistakes. Just report what you SEE:
+
+1. END — is the FRONT or the BACK of the car toward the camera?
+   FRONT cues: grille, angular headlights up top, hood, fog lamps, front licence plate.
+   BACK cues:  taillights (often red, wrapping the corner), trunk/tailgate seam, rear
+               windshield/wiper, reverse lights, exhaust.
+
+2. NOSE_DIRECTION — which HALF of the photo is the very FRONT TIP of the car in:
+   the grille + front bumper + badge (for a front view), OR, for a back view, the end
+   the car is driving/pointing AWAY toward.
+   • Answer with the side of the image the GRILLE / front bumper sits in.
+   • IGNORE where the long body of the car stretches — only the front tip matters.
+     A car can have its grille in the RIGHT half while its doors/roof stretch to the
+     LEFT half; the answer is still "right" because the grille (front tip) is on the right.
+   • Back view (taillights toward you, no grille visible): the nose is the far end —
+     say which side of the image that far end recedes toward.
+   Worked example: front 3/4 photo, grille and front bumper sit in the RIGHT half of the
+   image, the doors and rear of the car trail off to the LEFT. → nose_direction = "right".
+
+Output ONLY this JSON:
+{
+  "end": "front | back",
+  "nose_direction": "left | right",
+  "end_confidence": 0.0-1.0,
+  "nose_confidence": 0.0-1.0,
+  "landmarks": ["cues you used, e.g. 'grille in right half', 'front bumper right', 'taillight far-left'"]
+}
+If an axis is genuinely unclear — a dead-on head-on/rear shot with no angle, or a tight
+CLOSE-UP where you cannot tell the car's orientation — still pick the more likely value
+but give it a LOW confidence (< 0.5) so the backend treats that axis as ambiguous. Do
+not force a confident answer you cannot justify."""
+
+
+def classify_view(image_path: str, config: dict) -> dict:
+    """
+    Stateless, DETERMINISTIC corner-view classifier (Stage 0 perception prior).
+
+    Asks the VLM two perceptual facts about the PICTURE — END (front/back toward
+    camera) and NOSE_DIRECTION (which image-half the front tip is in) — then derives
+    side = nose_direction and composes the corner view. The model is never asked the
+    car's abstract left/right (that flips with orientation); we sidestep it.
+
+    Returns (never raises — any failure → ambiguous):
+      {view, end, side, nose_direction, end_confidence, side_confidence, landmarks}
+    """
+    ambiguous = {
+        "view": "ambiguous", "end": "", "side": "", "nose_direction": "",
+        "end_confidence": 0.0, "side_confidence": 0.0, "landmarks": [],
+    }
+
+    vlm_cfg  = config.get("vlm", {})
+    max_dim  = int(vlm_cfg.get("image_max_dim", 640))
+
+    try:
+        vlm_path = _resize_for_vlm(image_path, max_dim)
+        b64      = encode_image(vlm_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": VIEW_CLASSIFY_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=200,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"classify_view: VLM call failed → ambiguous ({e})")
+        return ambiguous
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("classify_view: unparseable response → ambiguous")
+        return ambiguous
+
+    end  = str(parsed.get("end", "")).strip().lower()
+    nose = str(parsed.get("nose_direction", "")).strip().lower()
+    end  = end if end in ("front", "back") else ""
+    nose = nose if nose in ("left", "right") else ""
+    side = nose if (end and nose) else ""
+
+    try:
+        end_c  = float(parsed.get("end_confidence", 0.0) or 0.0)
+        nose_c = float(parsed.get("nose_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        end_c, nose_c = 0.0, 0.0
+
+    landmarks = parsed.get("landmarks", [])
+    if not isinstance(landmarks, list):
+        landmarks = []
+    landmarks = [str(x) for x in landmarks][:8]
+
+    # Both axes present AND confident → commit; else ambiguous (fail-open).
+    if end and side and end_c >= _VIEW_CONF_FLOOR and nose_c >= _VIEW_CONF_FLOOR:
+        view = f"{end}_{side}"
+    else:
+        view = "ambiguous"
+
+    return {
+        "view": view,
+        "end": end,
+        "side": side,
+        "nose_direction": nose,
+        "end_confidence": round(end_c, 4),
+        "side_confidence": round(nose_c, 4),   # side_confidence == nose_confidence
+        "landmarks": landmarks,
+    }
 
 
 def _zoom_region(image_path: str, bbox: List[float], padding: float = 0.12) -> str:
@@ -1118,7 +1297,17 @@ class PiAgent:
                 "because Terminate was never called. Escalating for human review."
             )
         else:
-            warnings.append("EMPTY_DAMAGE_MAP: the VLM reported no visible damage. Escalating.")
+            # run_damage_detection produced nothing usable (e.g. its JSON kept truncating).
+            # Ask the agent's OWN vision, once, to return its findings before giving up —
+            # its reasoning may have seen damage the detection pass never emitted cleanly.
+            fallback_items = self._final_terminate_call(messages)
+            if fallback_items:
+                warnings.append(
+                    f"FALLBACK: recovered {len(fallback_items)} item(s) via a final "
+                    "Terminate prompt after the loop ran out of steps. Escalating for review."
+                )
+            else:
+                warnings.append("EMPTY_DAMAGE_MAP: the VLM reported no visible damage. Escalating.")
 
         return {
             "damage_items":         fallback_items,
@@ -1146,6 +1335,64 @@ class PiAgent:
             presence_penalty=self.presence_penalty,
             num_ctx=self.num_ctx,
         )
+
+    _FINAL_TERMINATE_PROMPT = (
+        "STOP exploring — you are out of steps. Based on EVERYTHING you have already "
+        "seen in this conversation, report your final findings now.\n\n"
+        "Return ONLY this JSON, nothing else:\n"
+        '{"damage_items": [{"damage_type": "...", "part": "...", '
+        '"severity": "minor|moderate|severe", "confidence": 0.0, '
+        '"bbox_pct": [x1, y1, x2, y2]}]}\n\n'
+        "Include EVERY damage you observed. Use an empty list ONLY if the vehicle is "
+        "genuinely undamaged. bbox_pct are image PERCENTAGE coords 0-100.\n"
+        "damage_type MUST be one of: " + " | ".join(sorted(VALID_DAMAGE_CLASSES)) + "\n"
+        "part MUST be one of: " + " | ".join(sorted(VALID_PARTS))
+    )
+
+    def _final_terminate_call(self, messages: List[dict]) -> List[dict]:
+        """
+        Last-resort capture when the loop exhausted its iterations WITHOUT a Terminate
+        and the run_damage_detection side-channel is empty. Reuse the conversation (so
+        the model still 'remembers' what it saw) and ask once for a compact damage_items
+        JSON. Returns validated damage_items dicts (possibly empty). Never raises.
+        """
+        try:
+            convo = messages + [{"role": "user", "content": self._FINAL_TERMINATE_PROMPT}]
+            raw   = self._call_model(convo, max_tokens=self.max_tok_final)
+        except Exception as e:
+            logger.warning(f"final Terminate fallback call failed: {e}")
+            return []
+
+        clean = _strip_thinking(raw).strip()
+        raw_items: List[dict] = []
+        for candidate in _extract_json_objects(clean):
+            try:
+                parsed = json.loads(candidate)
+                if isinstance(parsed.get("damage_items"), list):
+                    raw_items = parsed["damage_items"]
+                    break
+            except Exception:
+                continue
+        if not raw_items:
+            raw_items = _salvage_detections(clean, key="damage_items")
+
+        items: List[dict] = []
+        for d in raw_items:
+            dtype = d.get("damage_type") or d.get("class")
+            part  = d.get("part")
+            if dtype not in VALID_DAMAGE_CLASSES or part not in VALID_PARTS:
+                continue   # skip out-of-vocab guesses rather than mislabel
+            sev = d.get("severity")
+            items.append({
+                "damage_type": dtype,
+                "part":        part,
+                "severity":    sev if sev in VALID_SEVERITY else "minor",
+                "confidence":  float(d.get("confidence", 0.5) or 0.5),
+                "bbox_pct":    d.get("bbox_pct", [5, 5, 95, 95]),
+            })
+        if items:
+            logger.info(f"final Terminate fallback recovered {len(items)} damage item(s).")
+        return items
 
     def _append_observation(
         self, messages: List[dict], action: CodeActAction, result: dict
@@ -1409,6 +1656,18 @@ class PiAgent:
                     break
             except Exception:
                 continue
+
+        # Salvage: if the outer JSON never parsed (truncated at the token cap → the
+        # {"detections":[...]} object was cut mid-array), recover the complete detection
+        # objects that DID make it out. Prevents a single truncation from zeroing the pass.
+        if not detections:
+            salvaged = _salvage_detections(clean)
+            if salvaged:
+                detections = salvaged
+                logger.warning(
+                    f"VLM damage detection: outer JSON was truncated — salvaged "
+                    f"{len(salvaged)} complete detection object(s) from the partial array."
+                )
 
         # Filter to valid damage classes; warn on unknowns
         valid_dets = []

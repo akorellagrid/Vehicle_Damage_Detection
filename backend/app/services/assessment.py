@@ -30,6 +30,7 @@ async def run_assessment_job(
     config: dict,
     claim_id: str | None,
     vehicle_id: str | None,
+    incident_description: str | None = None,
 ) -> None:
     """Run orchestrator.run(), persist generated images to DB, and clean up."""
     try:
@@ -50,6 +51,8 @@ async def run_assessment_job(
                 str(save_path.resolve()),
                 config,
                 claim_metadata or None,
+                None,                      # progress_callback
+                incident_description,      # incident_description
             ),
             timeout=JOB_TIMEOUT_S,
         )

@@ -49,6 +49,7 @@ async def assess_multi_view(
     right: Optional[UploadFile] = File(None),
     rear:  Optional[UploadFile] = File(None),
     claim_id: Optional[str] = Form(default=None),
+    incident_description: Optional[str] = Form(default=None),
     db: DBSession = Depends(get_db),
 ):
     """
@@ -121,7 +122,7 @@ async def assess_multi_view(
     }
 
     if _temporal_enabled():
-        await _start_multi_view_workflow(job_id, claim_id)
+        await _start_multi_view_workflow(job_id, claim_id, incident_description)
     else:
         # Legacy plain-asyncio fallback (TEMPORAL_ENABLED=false) still needs
         # filesystem paths — services/multi_view.run_multi_view_job predates
@@ -136,7 +137,9 @@ async def assess_multi_view(
             save_path = config.NEW_UPLOAD_DIR / f"{job_id}_{view_name}.jpg"
             save_path.write_bytes(data)
             view_paths[view_name] = save_path
-        asyncio.create_task(run_multi_view_job(job_id, view_paths, cfg, claim_id))
+        asyncio.create_task(run_multi_view_job(
+            job_id, view_paths, cfg, claim_id,
+            incident_description=incident_description))
 
     logger.info(
         f"Multi-view job queued: {job_id} | "
@@ -149,7 +152,11 @@ async def assess_multi_view(
     }
 
 
-async def _start_multi_view_workflow(job_id: str, claim_id: Optional[str]) -> None:
+async def _start_multi_view_workflow(
+    job_id: str,
+    claim_id: Optional[str],
+    incident_description: Optional[str] = None,
+) -> None:
     from temporalio.exceptions import WorkflowAlreadyStartedError
     from ..temporal.client import get_temporal_client
     from ..temporal.shared import MultiViewAssessInput, TASK_QUEUE
@@ -159,7 +166,8 @@ async def _start_multi_view_workflow(job_id: str, claim_id: Optional[str]) -> No
         client = await get_temporal_client()
         await client.start_workflow(
             MultiViewAssessmentWorkflow.run,
-            MultiViewAssessInput(job_id=job_id, claim_id=claim_id),
+            MultiViewAssessInput(job_id=job_id, claim_id=claim_id,
+                                 incident_description=incident_description),
             id=job_id,          # workflow_id == job_id → free dedup + idempotency
             task_queue=TASK_QUEUE,
         )

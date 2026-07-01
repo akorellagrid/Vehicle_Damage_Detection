@@ -27,6 +27,8 @@ class AssessInput:
     # ({bbox, damage_type, part, severity}) that seed the VLM's conversation
     # instead of the generic "assess from scratch" prompt. None for fresh uploads.
     corrections: list[dict[str, Any]] | None = None
+    # Claimant free-text incident description for story-verification (opt-in).
+    incident_description: str | None = None
 
 
 @dataclass
@@ -42,6 +44,8 @@ class MultiViewAssessInput:
     orchestrator.run() per view has no seed-items hook for multi-view re-runs."""
     job_id: str
     claim_id: str | None = None
+    # Claimant free-text incident description — checked ONCE over the unified map.
+    incident_description: str | None = None
 
 
 @dataclass

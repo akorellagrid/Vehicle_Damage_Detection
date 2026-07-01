@@ -21,6 +21,7 @@ import {
   type DamagePartEntry,
   type InternalDamageInference,
   type MultiViewDamageReport,
+  type IncidentAssessment,
 } from "./api";
 import {
   saveClaim,
@@ -76,6 +77,12 @@ export interface InspectionState {
   internalExpectedMin: number;
   internalExpectedMax: number;
   teardownRequired: boolean;
+  // Claimant incident description (story verification) + the resulting assessment.
+  incidentDescription: string;
+  incidentAssessment: IncidentAssessment | null;
+  // Stage-0 corner-view classification (single-image).
+  view: string;
+  viewConfidence: number;
   // TEMP human-review (GEPA ground-truth collection): set when a job escalates.
   reviewSessionId: string | null;
   reviewFindings: DamagePartEntry[];
@@ -110,6 +117,10 @@ const DEFAULT: InspectionState = {
   internalExpectedMin: 0,
   internalExpectedMax: 0,
   teardownRequired: false,
+  incidentDescription: "",
+  incidentAssessment: null,
+  view: "ambiguous",
+  viewConfidence: 0,
   reviewSessionId: null,
   reviewFindings: [],
 };
@@ -290,6 +301,7 @@ export async function runAnalysis(
     jobId: null,
     internalInferences: [],
     teardownRequired: false,
+    incidentAssessment: null,
     reviewSessionId: null,
     reviewFindings: [],
   });
@@ -308,6 +320,7 @@ export async function runAnalysis(
     const raw = await assessDamage(file, {
       vehicleId: selectedVehicle?.id,
       claimId: thisClaimId,
+      incidentDescription: getInspectionState().incidentDescription,
       onJobStart: (jobId) => {
         capturedMaskUrl = jobMaskedImageUrl(jobId);
         capturedMergedUrl = jobMergedImageUrl(jobId);
@@ -338,6 +351,9 @@ export async function runAnalysis(
       reviewSessionId: sessionId,
       reviewFindings: report.damage_part_map,
       approval: report.approval_decision,
+      incidentAssessment: report.incident_assessment ?? null,
+      view: report.view ?? "ambiguous",
+      viewConfidence: report.view_confidence ?? 0,
       progress: 100,
       analysisDone: true,
       analyzing: false,

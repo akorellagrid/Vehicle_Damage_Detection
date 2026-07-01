@@ -47,6 +47,7 @@ async def assess_damage(
     image: UploadFile = File(...),
     claim_id: str = Form(default=None),
     vehicle_id: str = Form(default=None),
+    incident_description: str = Form(default=None),
     db: DBSession = Depends(get_db),
 ):
     if image.content_type not in config.ALLOWED_IMAGE_TYPES:
@@ -87,7 +88,7 @@ async def assess_damage(
     logger.info(f"Job {job_id}: original image saved ({len(image_bytes):,} bytes)")
 
     if _temporal_enabled():
-        await _start_workflow(job_id, claim_id, vehicle_id)
+        await _start_workflow(job_id, claim_id, vehicle_id, incident_description)
     else:
         # Fallback: legacy asyncio path (no Temporal needed). Persist the upload to a
         # PERMANENT path (not a temp file) — GEPA re-reads the original image later as
@@ -110,7 +111,8 @@ async def assess_damage(
             # it later as ground truth. (force_human_review collection mode.)
         }
         asyncio.create_task(
-            run_assessment_job(job_id, save_path, cfg, claim_id, vehicle_id)
+            run_assessment_job(job_id, save_path, cfg, claim_id, vehicle_id,
+                               incident_description=incident_description)
         )
         logger.info(
             f"Job queued: {job_id} | original image saved to DB ({len(image_bytes):,} bytes)"
@@ -119,7 +121,12 @@ async def assess_damage(
     return {"job_id": job_id, "status": "processing"}
 
 
-async def _start_workflow(job_id: str, claim_id: str | None, vehicle_id: str | None) -> None:
+async def _start_workflow(
+    job_id: str,
+    claim_id: str | None,
+    vehicle_id: str | None,
+    incident_description: str | None = None,
+) -> None:
     from temporalio.exceptions import WorkflowAlreadyStartedError
     from ..temporal.client import get_temporal_client
     from ..temporal.shared import AssessInput, TASK_QUEUE
@@ -129,7 +136,8 @@ async def _start_workflow(job_id: str, claim_id: str | None, vehicle_id: str | N
         client = await get_temporal_client()
         await client.start_workflow(
             ClaimAssessmentWorkflow.run,
-            AssessInput(job_id=job_id, claim_id=claim_id, vehicle_id=vehicle_id),
+            AssessInput(job_id=job_id, claim_id=claim_id, vehicle_id=vehicle_id,
+                        incident_description=incident_description),
             id=job_id,           # workflow_id == job_id → free dedup + idempotency
             task_queue=TASK_QUEUE,
         )

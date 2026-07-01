@@ -126,7 +126,8 @@ class MultiViewAssessmentWorkflow:
         try:
             report_dict: dict = await workflow.execute_activity(
                 finalize_multi_view_report_activity,
-                args=[inp.job_id, per_view_reports, total_elapsed, inp.claim_id],
+                args=[inp.job_id, per_view_reports, total_elapsed, inp.claim_id,
+                      inp.incident_description],
                 start_to_close_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )

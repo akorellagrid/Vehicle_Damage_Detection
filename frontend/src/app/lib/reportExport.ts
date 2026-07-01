@@ -2,7 +2,7 @@
 // as PDF (via the browser print pipeline) or as a Word .doc (HTML blob). The
 // claim's photo is a data URL, so it embeds directly — no network needed.
 
-import { formatCostRange, prettifyLabel, capitalize } from "./api";
+import { formatCostRange, prettifyLabel, capitalize, significantComponents, internalExpectedTotals } from "./api";
 import { CLASS_COLORS } from "../features/inspections/AnnotatedImage";
 import type { Claim, ClaimDetection, ClaimView } from "./claimsStore";
 
@@ -117,11 +117,8 @@ function multiViewAnalysisBlock(c: Claim): string {
         .join("") + `</div>`;
   }
 
-  if (c.warnings && c.warnings.length > 0) {
-    html += `<h2>Pipeline Notes</h2><div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px 14px;">` +
-      c.warnings.map((w) => `<div style="font-size:11px;color:#9a3412;">• ${esc(w)}</div>`).join("") +
-      `</div>`;
-  }
+  // Pipeline Notes (raw warnings) are intentionally OMITTED from the customer-facing
+  // downloadable report — internal diagnostics, not for the claimant.
 
   return html;
 }
@@ -132,7 +129,9 @@ function findingsRows(c: Claim): string {
     .map(
       (r) =>
         `<tr>` +
-        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.area)}${r.decisionReason ? `<div style="font-size:10px;color:#888;margin-top:2px;">${esc(r.decisionReason)}</div>` : ""}</td>` +
+        `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.area)}` +
+        `${r.adminEdited ? `<span style="display:inline-block;margin-left:6px;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:0.3px;color:#6d28d9;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:4px;padding:1px 5px;">Admin assessment${r.editKind ? ` · ${esc(r.editKind)}` : ""}</span>` : ""}` +
+        `${r.decisionReason ? `<div style="font-size:10px;color:#888;margin-top:2px;">${esc(r.decisionReason)}</div>` : ""}</td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(r.damage)}${r.confidence > 0 ? `<div style="font-size:10px;color:#888;">${r.confidence}% conf.</div>` : ""}</td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;color:${SEV_COLOR[r.severity] ?? "#444"};font-weight:700;">${esc(r.severity)}</td>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;font-weight:700;">${esc(formatCostRange(r.costMin, r.costMax))}</td>` +
@@ -298,11 +297,13 @@ function damageNarrativeBlock(c: Claim): string {
     html += `<h3 style="font-size:13px;margin:16px 0 6px;color:#0a0a0a;">Likely Internal Damage &amp; Why</h3><ul style="margin:0;padding-left:20px;">`;
     html += internal
       .map((inf) => {
-        const comps = inf.costed_components ?? [];
-        const compNames = comps.length > 0
-          ? comps.map((cc) => prettifyLabel(cc.component))
-          : (inf.likely_internal ?? []).map(prettifyLabel);
+        // Only above-threshold components are narrated (matches the internal table).
+        const comps = significantComponents(inf);
+        if (comps.length === 0) return "";
+        const compNames = comps.map((cc) => prettifyLabel(cc.component));
         const replaceComps = comps.filter((cc) => cc.decision === "replace").map((cc) => prettifyLabel(cc.component));
+        const expMin = comps.reduce((s, cc) => s + (cc.expected_cost_min ?? 0), 0);
+        const expMax = comps.reduce((s, cc) => s + (cc.expected_cost_max ?? 0), 0);
         let li =
           `<li style="margin-bottom:8px;line-height:1.6;">` +
           `Because the <strong>${esc(prettifyLabel(inf.exterior_part))}</strong> sustained ${esc(inf.exterior_severity)} impact ` +
@@ -311,8 +312,8 @@ function damageNarrativeBlock(c: Claim): string {
         if (replaceComps.length > 0) {
           li += ` ${replaceComps.length === 1 ? "This part" : "These parts"} (${esc(replaceComps.join(", "))}) would most likely need <strong>replacement</strong>.`;
         }
-        if ((inf.expected_max ?? 0) > 0) {
-          li += ` Risk-adjusted internal cost: ${esc(formatCostRange(inf.expected_min, inf.expected_max))}.`;
+        if (expMax > 0) {
+          li += ` Risk-adjusted internal cost: ${esc(formatCostRange(expMin, expMax))}.`;
         }
         return li + `</li>`;
       })
@@ -333,7 +334,8 @@ function internalDamageTable(c: Claim): string {
   const internal = c.internalInferences ?? [];
   const rows: string[] = [];
   for (const inf of internal) {
-    for (const cc of inf.costed_components ?? []) {
+    // Only components above the probability threshold (§significantComponents).
+    for (const cc of significantComponents(inf)) {
       rows.push(
         `<tr>` +
         `<td style="padding:8px 10px;border-bottom:1px solid #eee;">${esc(prettifyLabel(cc.component))}` +
@@ -348,10 +350,13 @@ function internalDamageTable(c: Claim): string {
   }
   if (rows.length === 0) return "";
 
+  // Total is summed from the SHOWN (above-threshold) components so it always matches
+  // the rows — the persisted claim.internalExpected* can be 0/stale, which showed ₹0.
+  const totals = internalExpectedTotals(internal);
   const total =
     `<tr style="background:#fff7ed;">` +
     `<td colspan="4" style="padding:10px;font-weight:700;border-top:2px solid #fdba74;">RISK-ADJUSTED INTERNAL ESTIMATE</td>` +
-    `<td style="padding:10px;font-weight:800;border-top:2px solid #fdba74;">${esc(formatCostRange(c.internalExpectedMin ?? 0, c.internalExpectedMax ?? 0))}</td>` +
+    `<td style="padding:10px;font-weight:800;border-top:2px solid #fdba74;">${esc(formatCostRange(totals.min, totals.max))}</td>` +
     `</tr>`;
 
   return (
@@ -371,10 +376,11 @@ function internalDamageTable(c: Claim): string {
 export function buildReportHtml(c: Claim, forPrint = false): string {
   const conf = avgConfidence(c);
   const statusText = STATUS_TEXT[c.status] ?? c.status;
-  const internalCount = (c.internalInferences ?? []).reduce((n, inf) => n + (inf.costed_components?.length ?? 0), 0);
+  const internalTotals = internalExpectedTotals(c.internalInferences ?? []);
+  const internalCount = internalTotals.count;
   const internalSentence =
     internalCount > 0
-      ? ` Beyond the visible exterior damage, the severity of impact suggests ${internalCount} hidden internal component${internalCount === 1 ? "" : "s"} may also be affected, with a risk-adjusted estimate of <strong>${esc(formatCostRange(c.internalExpectedMin ?? 0, c.internalExpectedMax ?? 0))}</strong>${c.teardownRequired ? ", and a physical teardown is recommended to confirm structural damage" : ""}.`
+      ? ` Beyond the visible exterior damage, the severity of impact suggests ${internalCount} hidden internal component${internalCount === 1 ? "" : "s"} may also be affected, with a risk-adjusted estimate of <strong>${esc(formatCostRange(internalTotals.min, internalTotals.max))}</strong>${c.teardownRequired ? ", and a physical teardown is recommended to confirm structural damage" : ""}.`
       : "";
   // Human review verdict, if an admin has reviewed this claim. ADMIN_APPROVED /
   // ADMIN_REJECTED come from the admin dashboard's decision override; humanRevised

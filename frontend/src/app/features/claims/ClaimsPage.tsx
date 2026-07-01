@@ -228,6 +228,12 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                       <span style={{ fontSize: "9px", fontWeight: 700, color: f.severity === "Severe" ? "#b91c1c" : f.severity === "Moderate" ? "#c2410c" : "#854d0e", background: f.severity === "Severe" ? "#fee2e2" : f.severity === "Moderate" ? "#fff7ed" : "#fef9c3", padding: "1px 6px", borderRadius: "4px" }}>
                         {f.severity.toUpperCase()}
                       </span>
+                      {f.adminEdited && (
+                        <span title="Reviewed and adjusted by a human assessor"
+                          style={{ fontSize: "9px", fontWeight: 800, letterSpacing: "0.3px", textTransform: "uppercase", color: "#6d28d9", background: "#f5f3ff", border: "1px solid #ddd6fe", borderRadius: "4px", padding: "1px 6px" }}>
+                          Admin assessment{f.editKind ? ` · ${f.editKind}` : ""}
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: "11px", color: "#685D54" }}>{f.damage} — {formatCostRange(f.costMin, f.costMax)}</div>
                     {f.decisionReason && <div style={{ fontSize: "10px", color: "#685D54", marginTop: "2px" }}>{prettyDecisionReason(f.decisionReason)}</div>}

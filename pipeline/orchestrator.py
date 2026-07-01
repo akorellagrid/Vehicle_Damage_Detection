@@ -35,6 +35,7 @@ from pipeline.schema import (
     DamagePartEntry,
     ToolCallRecord,
     DetectionWithBBox,
+    IncidentAssessment,
 )
 
 logger = logging.getLogger(__name__)
@@ -419,6 +420,46 @@ def _iou(a: list, b: list) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def resolve_detection_confidence(item: dict, vlm_detections: list) -> float:
+    """
+    Return the confidence to show for a final damage_item.
+
+    The VLM's Terminate items frequently carry a flat/parroted confidence, while the
+    independent run_damage_detection pass produced a genuine per-box confidence. Match
+    the item to its best detection box (same part, highest bbox overlap) and prefer that
+    pass's confidence — this surfaces the ALREADY-COMPUTED varied score instead of the
+    uniform Terminate value. Falls back to the item's own confidence when no box matches.
+    """
+    item_part = str(item.get("part", "")).lower().strip()
+    item_box  = item.get("bbox_pct", [5, 5, 95, 95])
+    own_conf  = float(item.get("confidence", 0.0) or 0.0)
+
+    best_iou, best_conf = 0.15, None    # require a minimal overlap to trust the match
+    same_part_conf = None
+    for d in vlm_detections or []:
+        d_conf = float(d.get("confidence", 0.0) or 0.0)
+        if d_conf <= 0.0:
+            continue
+        if str(d.get("part", "")).lower().strip() != item_part:
+            continue
+        # First same-part detection is a weak fallback if no box overlaps.
+        if same_part_conf is None:
+            same_part_conf = d_conf
+        try:
+            o = _iou(item_box, d.get("bbox_pct", []))
+        except Exception:
+            o = 0.0
+        if o >= best_iou:
+            best_iou = o
+            best_conf = d_conf
+
+    if best_conf is not None:
+        return best_conf
+    if same_part_conf is not None:
+        return same_part_conf
+    return own_conf
+
+
 def _pct_to_px(bbox_pct: list, w: int, h: int) -> list:
     """
     Convert a VLM bbox_pct (0–100) to pixel coords, hardened against the VLM's
@@ -756,6 +797,8 @@ def run(
     config: dict,
     claim_metadata: Optional[dict] = None,
     progress_callback=None,
+    incident_description: Optional[str] = None,
+    skip_view_reconcile: bool = False,
 ) -> dict:
     """
     Main pipeline entry point. Called by the FastAPI backend.
@@ -785,6 +828,25 @@ def run(
 
     # ── Stage 1: VLM brain loop (Qwen, free-form tools) ────────────────────────
     _load_models(config)   # Ollama health check (raises if not reachable)
+
+    # ── Stage 0: corner-view classification (perception prior) ─────────────────
+    # A stateless, deterministic VLM call fixes which parts can physically appear in
+    # the frame. Used in Stage 1b to mirror side-mislabeled parts and flag impossible
+    # ones. Skipped for the grid inner pass (skip_view_reconcile) → view = ambiguous.
+    view_label   = "ambiguous"
+    view_conf    = 0.0
+    if not skip_view_reconcile:
+        from models.vlm_reasoning.pi_agent import classify_view
+        view_info  = classify_view(image_path, config)
+        view_label = view_info.get("view", "ambiguous")
+        view_conf  = round(min(
+            float(view_info.get("end_confidence", 0.0) or 0.0),
+            float(view_info.get("side_confidence", 0.0) or 0.0),
+        ), 4)
+        logger.info(
+            f"Stage 0: view={view_label} (end_conf={view_info.get('end_confidence')}, "
+            f"side_conf={view_info.get('side_confidence')}, landmarks={view_info.get('landmarks')})"
+        )
 
     logger.info("Stage 1: PiAgent brain loop (Qwen via Ollama, free-form tools)")
     from models.vlm_reasoning.pi_agent import PiAgent
@@ -830,6 +892,32 @@ def run(
 
     vlm_produced     = bool(vlm_damage_items)
 
+    # ── Stage 1b: view reconciliation (mirror side mislabels, flag impossibles) ─
+    # The known corner view (Stage 0) constrains which parts can appear in the frame.
+    # The VLM frequently nails the part but flips its side — reconcile_part corrects
+    # that deterministically. A part that can't appear at all is KEPT but flagged
+    # needs_review (a corner shot can catch a sliver of the far end). Ambiguous view →
+    # no constraint (no-op).
+    if view_label != "ambiguous" and vlm_damage_items:
+        from pipeline.view_parts import reconcile_part
+        for item in vlm_damage_items:
+            orig_part = str(item.get("part", ""))
+            if not orig_part:
+                continue
+            fixed, needs_review = reconcile_part(orig_part, view_label)
+            if fixed != orig_part:
+                item["part"] = fixed
+                warnings_list.append(
+                    f"VIEW_PART_FIX: '{orig_part}' mirrored to '{fixed}' for view "
+                    f"'{view_label}'."
+                )
+            if needs_review:
+                item["_needs_review"] = True
+                warnings_list.append(
+                    f"VIEW_PART_MISMATCH: '{item['part']}' cannot normally appear in "
+                    f"view '{view_label}' — kept but flagged for review."
+                )
+
     # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ─────
     # Damages are grouped by part: a part is one physical unit, so it gets ONE
     # repair/replace decision (scored over all its damages) and ONE cost — never summed
@@ -859,10 +947,11 @@ def run(
             damage     = item.get("damage_type", "unknown"),
             part       = item.get("part", "unknown"),
             severity   = item.get("severity", "minor"),
-            confidence = float(item.get("confidence", 0.0)),
+            confidence = resolve_detection_confidence(item, vlm_detections),
             source     = "vlm",
             cost_min   = pa.get("cost_min", 0),
             cost_max   = pa.get("cost_max", 0),
+            needs_review = bool(item.get("_needs_review", False)),
         ))
 
     # costed: ONE entry per part (grouped).
@@ -945,6 +1034,17 @@ def run(
         f"({n_both} VLM confirmed by SAM2)"
     )
 
+    # ── Incident corroboration (text-only, post-detection) ─────────────────────
+    # Score how well the claimant's incident description matches the detected damage.
+    # Opt-in (None when no description) and fail-open (None on any error). The model
+    # only scores; the verdict tier below decides the action.
+    from pipeline.incident_match import evaluate_incident
+    incident_assessment = evaluate_incident(
+        incident_description,
+        [{"damage": e.damage, "part": e.part, "severity": e.severity} for e in costed],
+        config,
+    )
+
     # ── Stage 5: annotated image, approval, iteration log ──────────────────────
     # Always (re)draw the damage boxes so the UI's "Detected Damage" shows them.
     if detections_with_bbox:
@@ -999,6 +1099,24 @@ def run(
             "ESCALATED: high-confidence structural internal damage was inferred — a "
             "physical teardown is required to confirm hidden 3D damage that a photo cannot show."
         )
+
+    # Incident-mismatch gate: the story↔damage audit. fail → hard override to
+    # ESCALATE_TO_HUMAN (joins the other escalation triggers — cost never gates
+    # approval). minor_mismatch → soft flag warning only, no approval change.
+    if incident_assessment:
+        _score = incident_assessment["match_score"]
+        if incident_assessment["verdict"] == "fail":
+            approval = "ESCALATE_TO_HUMAN"
+            _disc = "; ".join(incident_assessment["discrepancies"][:3])
+            warnings_list.append(
+                f"INCIDENT_MISMATCH: description does not match the detected damage "
+                f"(match {_score}/100) — escalated. {_disc}".strip()
+            )
+        elif incident_assessment["verdict"] == "minor_mismatch":
+            warnings_list.append(
+                f"INCIDENT_PARTIAL: description partially matches the damage "
+                f"(match {_score}/100) — flagged for the claimant."
+            )
 
     # TEMP: while collecting ground-truth corrections for GEPA, force EVERY report
     # through human review — compulsory, irrespective of confidence/corroboration or
@@ -1074,4 +1192,9 @@ def run(
         annotated_image_path        = annotated_path,
         merged_image_path           = merged_image_path,
         masked_image_path           = masked_image_path,
+        view                        = view_label,
+        view_confidence             = view_conf,
+        incident_assessment         = (
+            IncidentAssessment(**incident_assessment) if incident_assessment else None
+        ),
     ).model_dump()

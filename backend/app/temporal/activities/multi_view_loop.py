@@ -150,6 +150,7 @@ def finalize_multi_view_report_activity(
     per_view_reports: dict[str, dict],
     total_inference_s: float,
     claim_id: str | None,
+    incident_description: str | None = None,
 ) -> dict[str, Any]:
     from backend.app.core import config as app_config
     from pipeline.multi_view import build_multi_view_report
@@ -160,6 +161,7 @@ def finalize_multi_view_report_activity(
         total_inference_s=total_inference_s,
         config=cfg,
         claim_id=claim_id,
+        incident_description=incident_description,
     )
     logger.info(
         f"Job {job_id}: multi-view merge complete — "
