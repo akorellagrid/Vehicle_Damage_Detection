@@ -47,15 +47,15 @@ const DAMAGE_CLASSES = ["dent", "scratch", "crack", "glass_shatter", "lamp_broke
 function KpiCard({ label, value, sub, accent, tint }: { label: string; value: string | number; sub?: string; accent?: string; tint?: string }) {
   return (
     <div style={{
-      background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2",
-      borderTop: `3px solid ${accent ?? "#E5DED2"}`,
-      padding: "18px 22px 20px", boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+      background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2",
+      borderTop: `3px solid ${accent ?? "#EAE0D2"}`,
+      padding: "18px 22px 20px", boxShadow: "0 1px 3px rgba(130,110,88,0.07)",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "8px" }}>
-        <span style={{ width: "9px", height: "9px", borderRadius: "3px", background: tint ?? accent ?? "#E5DED2", flexShrink: 0 }} />
-        <span style={{ fontSize: "11px", fontWeight: 600, color: "#685D54", letterSpacing: "0.04em", textTransform: "uppercase" }}>{label}</span>
+        <span style={{ width: "9px", height: "9px", borderRadius: "3px", background: tint ?? accent ?? "#EAE0D2", flexShrink: 0 }} />
+        <span style={{ fontSize: "11px", fontWeight: 600, color: "#4F6B6B", letterSpacing: "0.04em", textTransform: "uppercase" }}>{label}</span>
       </div>
-      <div style={{ fontSize: "28px", fontWeight: 800, color: "#232323", lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: "28px", fontWeight: 800, color: "#2F4F4F", lineHeight: 1.1 }}>{value}</div>
       {sub && <div style={{ fontSize: "11px", color: "#aaaaaa", marginTop: "6px" }}>{sub}</div>}
     </div>
   );
@@ -66,13 +66,13 @@ function KpiCard({ label, value, sub, accent, tint }: { label: string; value: st
 function AccuracyRow({ cls, total, correct, accuracy, idx }: { cls: string; total: number; correct: number; accuracy: number; idx: number }) {
   const color = accuracyColor(accuracy);
   return (
-    <tr style={{ background: idx % 2 === 0 ? "#fff" : "#EFE8DC", borderBottom: "1px solid rgba(0,0,0,0.04)" }}>
-      <td style={{ padding: "11px 16px", fontWeight: 600, fontSize: "13px", color: "#232323" }}>{cls}</td>
-      <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#232323" }}>{total}</td>
+    <tr style={{ background: idx % 2 === 0 ? "#fff" : "#EFE8DC", borderBottom: "1px solid rgba(130,110,88,0.07)" }}>
+      <td style={{ padding: "11px 16px", fontWeight: 600, fontSize: "13px", color: "#2F4F4F" }}>{cls}</td>
+      <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#2F4F4F" }}>{total}</td>
       <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#10b981", fontWeight: 700 }}>{correct}</td>
       <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#ef4444", fontWeight: 700 }}>{total - correct}</td>
       <td style={{ padding: "11px 16px", textAlign: "center" }}>
-        <span style={{ fontWeight: 700, fontSize: "13px", color: "#232323" }}>{accuracy.toFixed(1)}%</span>
+        <span style={{ fontWeight: 700, fontSize: "13px", color: "#2F4F4F" }}>{accuracy.toFixed(1)}%</span>
       </td>
       <td style={{ padding: "11px 16px", minWidth: "120px" }}>
         <div style={{ height: "8px", background: "#EFE8DC", borderRadius: "4px", overflow: "hidden" }}>
@@ -159,10 +159,10 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Top bar */}
-        <div style={{ height: "60px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+        <div style={{ height: "60px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(130,110,88,0.07)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <BarChart2 size={18} color="#232323" />
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Analytics & Model Performance</span>
+            <BarChart2 size={18} color="#2F4F4F" />
+            <span style={{ fontSize: "15px", fontWeight: 700, color: "#2F4F4F" }}>Analytics & Model Performance</span>
           </div>
           {loading && <RefreshCw size={13} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa" }} />}
         </div>
@@ -177,7 +177,7 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
           )}
 
           {!hasData && !loading && (
-            <div style={{ textAlign: "center", padding: "64px 32px", background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", color: "#685D54", fontSize: "14px" }}>
+            <div style={{ textAlign: "center", padding: "64px 32px", background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", color: "#4F6B6B", fontSize: "14px" }}>
               No corrections saved yet. Review jobs on the Assessment Jobs page to generate analytics.
             </div>
           )}
@@ -196,12 +196,12 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
 
                 {/* Bar chart — accuracy by class */}
-                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#232323", marginBottom: "18px" }}>AI Accuracy by Damage Class</div>
+                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", padding: "20px 22px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F", marginBottom: "18px" }}>AI Accuracy by Damage Class</div>
                   <ResponsiveContainer width="100%" height={220}>
                     <BarChart data={barData} margin={{ top: 4, right: 8, left: -10, bottom: 4 }}>
-                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#685D54" }} tickLine={false} axisLine={false} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#685D54" }} tickLine={false} axisLine={false} unit="%" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#4F6B6B" }} tickLine={false} axisLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#4F6B6B" }} tickLine={false} axisLine={false} unit="%" />
                       <Tooltip
                         formatter={(val: number) => [`${val}%`, "Accuracy"]}
                         contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
@@ -216,8 +216,8 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
                 </div>
 
                 {/* Pie chart — correction type breakdown */}
-                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#232323", marginBottom: "18px" }}>Correction Type Breakdown</div>
+                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", padding: "20px 22px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F", marginBottom: "18px" }}>Correction Type Breakdown</div>
                   {pieData.length > 0 ? (
                     <ResponsiveContainer width="100%" height={220}>
                       <PieChart>
@@ -248,9 +248,9 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
               </div>
 
               {/* Detail table */}
-              <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #E5DED2", overflow: "hidden" }}>
+              <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", overflow: "hidden" }}>
                 <div style={{ padding: "16px 22px", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>Damage Class Accuracy Detail</span>
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F" }}>Damage Class Accuracy Detail</span>
                   <span style={{ marginLeft: "8px", fontSize: "11px", color: "#aaaaaa" }}>(sorted worst first)</span>
                 </div>
                 <div style={{ overflowX: "auto" }}>
@@ -258,7 +258,7 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
                     <thead>
                       <tr style={{ background: "#EFE8DC", position: "sticky", top: 0, zIndex: 1 }}>
                         {["Class", "Total Detections", "Correct (T1)", "Errors", "Accuracy", "Error Rate Bar"].map((h) => (
-                          <th key={h} style={{ padding: "9px 16px", textAlign: h === "Class" || h === "Error Rate Bar" ? "left" : "center", fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap" }}>{h}</th>
+                          <th key={h} style={{ padding: "9px 16px", textAlign: h === "Class" || h === "Error Rate Bar" ? "left" : "center", fontSize: "10px", fontWeight: 700, color: "#4F6B6B", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap" }}>{h}</th>
                         ))}
                       </tr>
                     </thead>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Settings, LogOut, Bell, Gauge, Info } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
 
-const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#E5DED2", SOFT = "#EFE8DC";
+const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 
 interface Props {
   adminName: string;
@@ -30,7 +30,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
   );
 }
 
-const card: React.CSSProperties = { background: "#fff", border: `1px solid ${LINE}`, borderRadius: "16px", padding: "22px 24px", boxShadow: "0 1px 2px rgba(35,35,35,0.03)" };
+const card: React.CSSProperties = { background: "#fff", border: `1px solid ${LINE}`, borderRadius: "16px", padding: "22px 24px", boxShadow: "0 1px 2px rgba(130,110,88,0.06)" };
 
 export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -47,7 +47,7 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
   ];
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EBEFF0" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#FBF8F3" }}>
       <AdminSidebar adminName={adminName} activePage="settings" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

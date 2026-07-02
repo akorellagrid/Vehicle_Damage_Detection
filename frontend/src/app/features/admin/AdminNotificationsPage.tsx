@@ -3,7 +3,7 @@ import { Bell, ShieldAlert, Clock, XCircle, X } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
 import { getAdminStats, AdminStats, listFraudFlags, FraudFlag } from "./adminApi";
 
-const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#E5DED2", SOFT = "#EFE8DC";
+const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 const RED = "#dc2626", AMBER = "#ea8a16", GREEN = "#16a34a";
 
 interface Props {
@@ -68,7 +68,7 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
   const icon = (k: string) => k === "fraud" ? <ShieldAlert size={16} /> : k === "failed" ? <XCircle size={16} /> : <Clock size={16} />;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EBEFF0" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#FBF8F3" }}>
       <AdminSidebar adminName={adminName} activePage="notifications" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

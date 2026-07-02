@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle, CheckCircle, ClipboardList, RefreshCw, XCircle,
-  Activity, Clock, ArrowRight, Cpu, ArrowUpRight, ArrowDownRight, ShieldAlert,
+  Activity, Clock, ArrowRight, Cpu, ArrowUpRight, ArrowDownRight, ShieldAlert, Plus,
 } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
+import { AddAdminModal } from "./AddAdminModal";
 import { getAdminStats, AdminStats, listFraudFlags, FraudFlag } from "./adminApi";
 import { PASTEL, PASTEL_TINT, PASTEL_BADGE, ADMIN_BG } from "./adminTheme";
 
@@ -15,7 +16,7 @@ interface Props {
 }
 
 // ── palette ───────────────────────────────────────────────────────────────────
-const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#E5DED2", SOFT = "#EFE8DC";
+const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 
 // Pastel per correction-type for the "Human corrections" breakdown bars.
 const CORR_TYPE_COLOR: Record<string, string> = {
@@ -38,7 +39,7 @@ function fmtRelative(iso: string | null): string {
 }
 const prettyStatus = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-const card: React.CSSProperties = { background: "#fff", borderRadius: "16px", border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(35,35,35,0.03)" };
+const card: React.CSSProperties = { background: "#fff", borderRadius: "16px", border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(130,110,88,0.06)" };
 
 // ── KPI card ──────────────────────────────────────────────────────────────────
 function KpiCard({ label, value, sub, icon, accent, tint, onClick }: {
@@ -48,7 +49,7 @@ function KpiCard({ label, value, sub, icon, accent, tint, onClick }: {
     <div onClick={onClick}
       style={{ ...card, borderTop: `3px solid ${accent}`, padding: "20px 22px", cursor: onClick ? "pointer" : "default", transition: "box-shadow 0.18s, transform 0.18s, background 0.18s" }}
       onMouseEnter={(e) => { e.currentTarget.style.boxShadow = "0 12px 28px rgba(35,35,35,0.14)"; e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.background = tint; }}
-      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 2px rgba(35,35,35,0.03)"; e.currentTarget.style.transform = "none"; e.currentTarget.style.background = "#fff"; }}>
+      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = "0 1px 2px rgba(130,110,88,0.06)"; e.currentTarget.style.transform = "none"; e.currentTarget.style.background = "#fff"; }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
         <span style={{ fontSize: "10px", fontWeight: 700, color: SUB, letterSpacing: "0.09em", textTransform: "uppercase" }}>{label}</span>
         <span style={{ width: "34px", height: "34px", borderRadius: "10px", background: tint, color: INK, display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</span>
@@ -77,6 +78,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
   const [fraud, setFraud] = useState<FraudFlag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showAddAdmin, setShowAddAdmin] = useState(false);
 
   function load() {
     setLoading(true); setError("");
@@ -111,6 +113,12 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
           <button onClick={() => onNavigate("jobs")} title="Go to the review queue"
             style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: pendingTop ? "#fdf3e3" : SOFT, border: `1px solid ${pendingTop ? "#f3d9a4" : LINE}`, borderRadius: "999px", padding: "7px 16px", fontSize: "12px", fontWeight: 700, color: pendingTop ? "#b45309" : INK, cursor: "pointer" }}>
             <Clock size={13} /> {pendingTop} awaiting review <ArrowRight size={13} />
+          </button>
+          <button onClick={() => setShowAddAdmin(true)} title="Add a new admin"
+            style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: INK, border: "none", borderRadius: "999px", padding: "8px 16px", fontSize: "12px", fontWeight: 700, color: "#fff", cursor: "pointer" }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.88")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}>
+            <Plus size={14} /> Add Admin
           </button>
         </div>
 
@@ -194,7 +202,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                     <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <span style={{ fontSize: "13px", fontWeight: 700, color: INK }}>Review queue</span>
-                        {queue.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#232323", background: PASTEL.gold, borderRadius: "999px", padding: "2px 8px" }}>{queue.length}</span>}
+                        {queue.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#2F4F4F", background: PASTEL.gold, borderRadius: "999px", padding: "2px 8px" }}>{queue.length}</span>}
                       </div>
                       <button onClick={() => onNavigate("jobs")} style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: 600, color: INK, background: "transparent", border: "none", cursor: "pointer" }}>Open jobs <ArrowRight size={13} /></button>
                     </div>
@@ -297,7 +305,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                   <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                       <span style={{ fontSize: "13px", fontWeight: 700, color: INK, display: "inline-flex", alignItems: "center", gap: "8px" }}><ShieldAlert size={15} color={openFraud.length ? PASTEL_BADGE.pink[1] : INK} /> Fraud watch</span>
-                      {openFraud.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#232323", background: PASTEL.pink, borderRadius: "999px", padding: "2px 8px" }}>{openFraud.length} open</span>}
+                      {openFraud.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#2F4F4F", background: PASTEL.pink, borderRadius: "999px", padding: "2px 8px" }}>{openFraud.length} open</span>}
                     </div>
                     <span style={{ fontSize: "11px", color: FAINT }}>RC &amp; plate verification</span>
                   </div>
@@ -346,6 +354,8 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
           })()}
         </div>
       </div>
+
+      {showAddAdmin && <AddAdminModal onClose={() => setShowAddAdmin(false)} />}
     </div>
   );
 }

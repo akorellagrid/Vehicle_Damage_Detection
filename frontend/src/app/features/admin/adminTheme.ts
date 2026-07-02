@@ -1,28 +1,32 @@
 // Soft pastel palette — mirrors the accent swatches in the user Appearance
 // settings (SettingsPage → "Accent Colour"). Used for admin dashboard graphs
 // and card accents so the admin panel matches the app's editorial pastel look.
-// Page background shared across the entire admin dashboard (Pale Gray).
-export const ADMIN_BG = "#EBEFF0";
-// Sidebar surface (Stone) — pairs with the Pale Gray background.
-export const ADMIN_SIDEBAR = "#C6C7BD";
+// Admin dashboard theme: soft neutral light palette.
+export const ADMIN_BG = "#FBF8F3";          // soft off-white — airy page background
+export const ADMIN_SIDEBAR = "#F4EDE3";     // light nude — sidebar surface
+export const ADMIN_TINT = "#EDE3D6";         // soft nude — subtle chip/hover tint
+export const ADMIN_TEXT = "#2F4F4F";        // dark slate gray — readable body/heading text
+export const ADMIN_ACCENT = "#B6C0C1";      // dusty blue — accents, borders, active/success
+export const ADMIN_ACCENT_DEEP = "#6E7C7E"; // readable dusty blue for indicators/icons
 
+// Muted, cool-neutral pastels tuned to sit within the greige/slate/dusty-blue scheme.
 export const PASTEL = {
-  blue:   "#A9C9E8",
-  green:  "#A8DCC0",
-  purple: "#C9B8E8",
-  pink:   "#F2B8C6",
-  gold:   "#F5D7A1",
-  ink:    "#232323",
+  blue:   "#A7B8C4",
+  green:  "#A7C2B0",
+  purple: "#B7ADC2",
+  pink:   "#CBAFB4",
+  gold:   "#CFC3A0",
+  ink:    "#2F4F4F",
 } as const;
 
-// Even softer tint versions (for card icon chips / backgrounds) — the pastels
-// lightened toward the cream background so dark ink text stays readable on top.
+// Softer tint versions (for card icon chips / badge backgrounds) — muted pastels
+// lightened toward the neutral background so dark slate text stays readable on top.
 export const PASTEL_TINT = {
-  blue:   "#E4EEF8",
-  green:  "#E3F2EA",
-  purple: "#EFE8F8",
-  pink:   "#FBE6EC",
-  gold:   "#FBF0DA",
+  blue:   "#E6EBEF",
+  green:  "#E6EEE9",
+  purple: "#EBE7F0",
+  pink:   "#F0E7E9",
+  gold:   "#F0ECDF",
 } as const;
 
 // Ordered series for charts (bars, pie slices) that need N distinct colours.
@@ -33,10 +37,10 @@ export const PASTEL_SERIES = [PASTEL.green, PASTEL.gold, PASTEL.blue, PASTEL.pin
 // light background (never light pastel text on white). Use for status / decision
 // pills across the admin panel.
 export const PASTEL_BADGE: Record<string, [string, string, string]> = {
-  green:   [PASTEL_TINT.green,  "#2f6b4f", PASTEL.green],
-  gold:    [PASTEL_TINT.gold,   "#8a6a1e", PASTEL.gold],
-  blue:    [PASTEL_TINT.blue,   "#3a5f86", PASTEL.blue],
-  pink:    [PASTEL_TINT.pink,   "#9c4a5f", PASTEL.pink],
-  purple:  [PASTEL_TINT.purple, "#5f4a86", PASTEL.purple],
-  neutral: ["#EFE8DC",          "#685D54", "#A39382"],
+  green:   [PASTEL_TINT.green,  "#41604F", PASTEL.green],
+  gold:    [PASTEL_TINT.gold,   "#6B6142", PASTEL.gold],
+  blue:    [PASTEL_TINT.blue,   "#455968", PASTEL.blue],
+  pink:    [PASTEL_TINT.pink,   "#6E5257", PASTEL.pink],
+  purple:  [PASTEL_TINT.purple, "#554E68", PASTEL.purple],
+  neutral: ["#E1DED6",          "#5B5750", "#B7B0A6"],
 };
