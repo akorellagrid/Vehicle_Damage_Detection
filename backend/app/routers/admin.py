@@ -37,8 +37,8 @@ from ..auth import hash_password, new_token, verify_password
 from ..auth_admin import current_admin
 from ..db import get_db
 from ..models import (
-    AdminCorrection, AdminReasoningComment, AdminSession, AdminUsers,
-    AssessmentJob, Claim, ClaimImage, User, Vehicle,
+    AdminCorrection, AdminDismissedNotification, AdminReasoningComment,
+    AdminSession, AdminUsers, AssessmentJob, Claim, ClaimImage, User, Vehicle,
 )
 
 logger = logging.getLogger(__name__)
@@ -1607,6 +1607,46 @@ def get_admin_user(
             for j in jobs
         ],
     }
+
+
+# ── Dismissed notifications (persist "clear all" across logins/devices) ─────────
+
+class DismissNotifsIn(BaseModel):
+    ids: list[str]
+
+
+@router.get("/notifications/dismissed")
+def list_dismissed_notifications(
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """Notification IDs this admin has dismissed / cleared."""
+    rows = db.query(AdminDismissedNotification).filter(
+        AdminDismissedNotification.admin_id == admin.id
+    ).all()
+    return {"ids": [r.notif_id for r in rows]}
+
+
+@router.post("/notifications/dismiss")
+def dismiss_notifications(
+    body: DismissNotifsIn,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """Persist dismissed notification IDs for this admin (idempotent upsert)."""
+    existing = {
+        r.notif_id for r in db.query(AdminDismissedNotification).filter(
+            AdminDismissedNotification.admin_id == admin.id
+        ).all()
+    }
+    added = 0
+    for nid in body.ids:
+        if nid and nid not in existing:
+            db.add(AdminDismissedNotification(admin_id=admin.id, notif_id=nid))
+            existing.add(nid)
+            added += 1
+    db.commit()
+    return {"status": "ok", "added": added, "total": len(existing)}
 
 
 # ── Helper ─────────────────────────────────────────────────────────────────────

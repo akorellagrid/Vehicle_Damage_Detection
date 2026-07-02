@@ -167,6 +167,24 @@ class AdminCorrection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class AdminDismissedNotification(Base):
+    """
+    Notification IDs an admin has dismissed / cleared. Persisted server-side so
+    dismissals survive logout/login and are shared across browsers/devices
+    (previously localStorage-only, which reappeared on re-login).
+    notif_id matches the derived id used in the notifications UI, e.g.
+    "esc-<job_id>", "fail-<job_id>", "fraud-<flag_id>".
+    """
+    __tablename__ = "admin_dismissed_notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("adminusers.id", ondelete="CASCADE"), index=True)
+    notif_id: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    __table_args__ = (UniqueConstraint("admin_id", "notif_id", name="uq_admin_dismissed_notif"),)
+
+
 class AdminReasoningComment(Base):
     """
     Stores admin comments on VLM reasoning for a specific detection within a job.
