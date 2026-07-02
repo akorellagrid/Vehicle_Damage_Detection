@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Bell, ShieldAlert, Clock, XCircle, X } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
-import { getAdminStats, AdminStats, listFraudFlags, FraudFlag } from "./adminApi";
+import { getAdminStats, AdminStats, listFraudFlags, FraudFlag, getDismissedNotifs, dismissNotifs } from "./adminApi";
 
 const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 const RED = "#dc2626", AMBER = "#ea8a16", GREEN = "#16a34a";
@@ -42,6 +42,17 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
   useEffect(() => {
     getAdminStats().then(setStats).catch(() => {});
     listFraudFlags().then((r) => setFraud(r.flags)).catch(() => {});
+    // Server is the source of truth for dismissals so "clear all" survives
+    // logout/login and works across browsers/devices. Merge with local cache.
+    getDismissedNotifs()
+      .then((ids) => {
+        setDismissed((prev) => {
+          const merged = new Set([...prev, ...ids]);
+          localStorage.setItem(DISMISSED_KEY, JSON.stringify([...merged]));
+          return merged;
+        });
+      })
+      .catch(() => {});
   }, []);
 
   const all: Notif[] = [];
@@ -58,12 +69,17 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
   all.sort((a, b) => (b.ts ?? "").localeCompare(a.ts ?? ""));
   const notifs = all.filter((n) => !dismissed.has(n.id));
 
-  function persist(next: Set<string>) {
+  function persist(next: Set<string>, newIds: string[]) {
     setDismissed(new Set(next));
     localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]));
+    if (newIds.length) dismissNotifs(newIds).catch(() => {});  // persist server-side
   }
-  const dismissOne = (id: string) => { const n = new Set(dismissed); n.add(id); persist(n); };
-  const clearAll = () => { const n = new Set(dismissed); all.forEach((x) => n.add(x.id)); persist(n); };
+  const dismissOne = (id: string) => { const n = new Set(dismissed); n.add(id); persist(n, [id]); };
+  const clearAll = () => {
+    const ids = all.map((x) => x.id);
+    const n = new Set(dismissed); ids.forEach((id) => n.add(id));
+    persist(n, ids);
+  };
 
   const icon = (k: string) => k === "fraud" ? <ShieldAlert size={16} /> : k === "failed" ? <XCircle size={16} /> : <Clock size={16} />;
 

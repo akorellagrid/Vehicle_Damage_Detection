@@ -406,6 +406,21 @@ export async function getAdminStats(): Promise<AdminStats> {
   return handleResponse(res);
 }
 
+// ── Dismissed notifications (server-persisted "clear all") ─────────────────────
+export async function getDismissedNotifs(): Promise<string[]> {
+  const res = await fetch(`${API_BASE}/admin/notifications/dismissed`, { headers: authHeaders() });
+  const data = await handleResponse<{ ids: string[] }>(res);
+  return data.ids ?? [];
+}
+
+export async function dismissNotifs(ids: string[]): Promise<void> {
+  await fetch(`${API_BASE}/admin/notifications/dismiss`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ ids }),
+  });
+}
+
 // ── Fraud flags (RC / plate mismatch) ─────────────────────────────────────────
 export interface FraudFlag {
   id: number;

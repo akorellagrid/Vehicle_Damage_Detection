@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { Car, Eye, EyeOff, AlertCircle, Shield } from "lucide-react";
 import { adminLogin, AdminAuthOut } from "./adminApi";
+import { ADMIN_BG, ADMIN_ACCENT, ADMIN_ACCENT_DEEP } from "./adminTheme";
 
 interface Props {
   onAuth: (auth: AdminAuthOut) => void;
 }
+
+// Light pastel palette (matches the admin dashboard)
+const SLATE = "#2F4F4F", SUB = "#6E6459", MUTED = "#9A917F", BORDER = "#EAE0D2", INPUT_BG = "#FBF8F3";
 
 export function AdminLoginPage({ onAuth }: Props) {
   const [phone, setPhone] = useState("");
@@ -32,68 +36,75 @@ export function AdminLoginPage({ onAuth }: Props) {
   const inputStyle: React.CSSProperties = {
     width: "100%",
     padding: "13px 16px",
-    border: "1px solid #2a2a2a",
+    border: `1px solid ${BORDER}`,
     borderRadius: "10px",
     fontSize: "14px",
-    color: "#ffffff",
-    background: "#111111",
+    color: SLATE,
+    background: INPUT_BG,
     outline: "none",
     boxSizing: "border-box",
-    transition: "border-color 0.15s",
+    transition: "border-color 0.15s, box-shadow 0.15s",
     fontFamily: "'Inter', system-ui, sans-serif",
   };
 
   const labelStyle: React.CSSProperties = {
     fontSize: "11px",
     fontWeight: 700,
-    color: "#4F6B6B",
+    color: SUB,
     letterSpacing: "0.07em",
     marginBottom: "8px",
     display: "block",
   };
 
-  return (
-    <div style={{ minHeight: "100vh", background: "#2F4F4F", fontFamily: "'Inter', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column" }}>
+  const onFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.style.borderColor = ADMIN_ACCENT_DEEP;
+    e.currentTarget.style.boxShadow = `0 0 0 3px ${ADMIN_ACCENT}55`;
+  };
+  const onBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.style.borderColor = BORDER;
+    e.currentTarget.style.boxShadow = "none";
+  };
 
-        {/* Nav — login only, no public signup */}
-      <nav style={{ background: "rgba(10,10,10,0.88)", backdropFilter: "blur(16px)", borderBottom: "1px solid #1e1e1e", padding: "0 48px", height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
+  return (
+    <div style={{ minHeight: "100vh", background: `linear-gradient(160deg, #F7F1E9 0%, ${ADMIN_BG} 55%, #ECE7DE 100%)`, fontFamily: "'Inter', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column" }}>
+
+      {/* Nav */}
+      <nav style={{ background: "rgba(255,255,255,0.7)", backdropFilter: "blur(16px)", borderBottom: `1px solid ${BORDER}`, padding: "0 48px", height: "64px", display: "flex", alignItems: "center", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ width: "36px", height: "36px", background: "#2F4F4F", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ width: "36px", height: "36px", background: SLATE, borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Car size={18} color="#ffffff" />
           </div>
           <div>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>AutoReg <span style={{ color: "#2F4F4F" }}>AI</span></span>
-            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
+            <span style={{ fontSize: "15px", fontWeight: 700, color: SLATE }}>AutoReg <span style={{ color: ADMIN_ACCENT_DEEP }}>AI</span></span>
+            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: MUTED, letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
           </div>
         </div>
       </nav>
 
-      {/* Background grid */}
-      <div style={{ position: "fixed", inset: 0, backgroundImage: `linear-gradient(rgba(20,20,20,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(20,20,20,0.03) 1px, transparent 1px)`, backgroundSize: "60px 60px", pointerEvents: "none", zIndex: 0 }} />
-      {/* Radial glow */}
-      <div style={{ position: "fixed", top: "30%", left: "50%", transform: "translate(-50%, -50%)", width: "600px", height: "600px", background: "radial-gradient(ellipse, rgba(20,20,20,0.06) 0%, transparent 70%)", pointerEvents: "none", zIndex: 0 }} />
+      {/* Soft dusty-blue glow */}
+      <div style={{ position: "fixed", top: "32%", left: "50%", transform: "translate(-50%, -50%)", width: "680px", height: "680px", background: `radial-gradient(ellipse, ${ADMIN_ACCENT}55 0%, transparent 70%)`, pointerEvents: "none", zIndex: 0 }} />
 
       {/* Content */}
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "48px 24px", position: "relative", zIndex: 1 }}>
-        <div style={{ background: "#111111", borderRadius: "20px", padding: "44px 48px", width: "100%", maxWidth: "460px", border: "1px solid #1e1e1e", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }}>
+        <div style={{ background: "#ffffff", borderRadius: "20px", padding: "44px 48px", width: "100%", maxWidth: "440px", border: `1px solid ${BORDER}`, boxShadow: "0 24px 60px rgba(130,110,88,0.16)" }}>
 
           {/* Header */}
-          <div style={{ marginBottom: "32px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
-              <div style={{ width: "36px", height: "36px", background: "rgba(20,20,20,0.12)", border: "1px solid rgba(20,20,20,0.25)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Shield size={18} color="#2F4F4F" />
+          <div style={{ marginBottom: "30px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "18px" }}>
+              <div style={{ width: "36px", height: "36px", background: `${ADMIN_ACCENT}44`, border: `1px solid ${ADMIN_ACCENT}`, borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Shield size={18} color={ADMIN_ACCENT_DEEP} />
               </div>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>AUTHORISED PERSONNEL ONLY</span>
+              <span style={{ fontSize: "11px", fontWeight: 700, color: MUTED, letterSpacing: "0.08em" }}>AUTHORISED PERSONNEL ONLY</span>
             </div>
-            <h1 style={{ fontSize: "26px", fontWeight: 800, color: "#ffffff", marginBottom: "6px", letterSpacing: "-0.02em" }}>Welcome back!</h1>
-            <p style={{ fontSize: "13px", color: "#4F6B6B" }}>Sign in to the admin console</p>
+            <h1 style={{ fontSize: "26px", fontWeight: 800, color: SLATE, marginBottom: "6px", letterSpacing: "-0.02em" }}>Welcome back!</h1>
+            <p style={{ fontSize: "13px", color: SUB }}>Sign in to the admin console</p>
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             {error && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "11px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.4)", borderRadius: "10px" }}>
-                <AlertCircle size={15} color="#f87171" />
-                <span style={{ fontSize: "12px", color: "#fca5a5" }}>{error}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "11px 14px", background: "#FDECEC", border: "1px solid #F5B5B5", borderRadius: "10px" }}>
+                <AlertCircle size={15} color="#b91c1c" />
+                <span style={{ fontSize: "12px", color: "#b91c1c" }}>{error}</span>
               </div>
             )}
 
@@ -101,7 +112,7 @@ export function AdminLoginPage({ onAuth }: Props) {
             <div>
               <label style={labelStyle}>PHONE NUMBER</label>
               <div style={{ display: "flex", gap: "8px" }}>
-                <div style={{ padding: "13px 16px", border: "1px solid #2a2a2a", borderRadius: "10px", fontSize: "14px", color: "#2F4F4F", background: "#1a1a1a", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, letterSpacing: "0.02em" }}>+91</div>
+                <div style={{ padding: "13px 16px", border: `1px solid ${BORDER}`, borderRadius: "10px", fontSize: "14px", color: SUB, background: INPUT_BG, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0, letterSpacing: "0.02em" }}>+91</div>
                 <input
                   type="tel"
                   placeholder="98765 43210"
@@ -109,8 +120,8 @@ export function AdminLoginPage({ onAuth }: Props) {
                   onChange={(e) => setPhone(e.target.value)}
                   required
                   style={{ ...inputStyle, flex: 1 }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "#2F4F4F")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
+                  onFocus={onFocus}
+                  onBlur={onBlur}
                 />
               </div>
             </div>
@@ -126,13 +137,13 @@ export function AdminLoginPage({ onAuth }: Props) {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   style={{ ...inputStyle, paddingRight: "44px" }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "#2F4F4F")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "#2a2a2a")}
+                  onFocus={onFocus}
+                  onBlur={onBlur}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: "#4F6B6B", display: "flex", alignItems: "center" }}
+                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", cursor: "pointer", color: SUB, display: "flex", alignItems: "center" }}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -143,9 +154,9 @@ export function AdminLoginPage({ onAuth }: Props) {
             <button
               type="submit"
               disabled={loading}
-              style={{ width: "100%", padding: "14px", background: "#2F4F4F", color: "#ffffff", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px" }}
-              onMouseEnter={(e) => !loading && (e.currentTarget.style.background = "#000000")}
-              onMouseLeave={(e) => !loading && (e.currentTarget.style.background = "#2F4F4F")}
+              style={{ width: "100%", padding: "14px", background: ADMIN_ACCENT_DEEP, color: "#ffffff", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px", transition: "background 0.15s" }}
+              onMouseEnter={(e) => !loading && (e.currentTarget.style.background = SLATE)}
+              onMouseLeave={(e) => !loading && (e.currentTarget.style.background = ADMIN_ACCENT_DEEP)}
             >
               {loading ? "Signing in…" : "Login"}
             </button>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   FileText, Image as ImageIcon, BarChart3, DollarSign, Gauge, ShieldAlert, MessageSquare,
-  FileDown, FileType, Code, Eye, CheckCircle, ChevronDown, X,
+  FileDown, FileType, Code, Eye, CheckCircle, ChevronDown, X, Search,
 } from "lucide-react";
 import type { VehicleRegistration } from "../../types/vehicle";
 import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
@@ -63,6 +63,8 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
   const [template, setTemplate] = useState<string>("Standard Claim Report");
   const [showPreview, setShowPreview] = useState(false);
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportQuery, setReportQuery] = useState("");
 
   useEffect(() => {
     const load = () => setClaims(getClaims());
@@ -80,6 +82,10 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
     [claims, activeVehicle?.id],
   );
   const selected = useMemo(() => scoped.find((c) => c.id === selectedId) ?? scoped[0] ?? null, [scoped, selectedId]);
+  const filteredReports = useMemo(() => {
+    const q = reportQuery.trim().toLowerCase();
+    return q ? scoped.filter((c) => c.id.toLowerCase().includes(q)) : scoped;
+  }, [scoped, reportQuery]);
 
   const sections = TEMPLATES[template];
   const curSection: Section = sections.includes(section) ? section : sections[0];
@@ -119,10 +125,45 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
           <div style={{ marginBottom: "16px" }}>
             <div style={labelStyle}>Report</div>
             <div style={{ position: "relative" }}>
-              <select value={selected.id} onChange={(e) => setSelectedId(e.target.value)} style={selectStyle}>
-                {scoped.map((c) => <option key={c.id} value={c.id}>{c.id} · {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</option>)}
-              </select>
-              <ChevronDown size={14} color={SUB} style={{ position: "absolute", right: "12px", top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+              <button type="button" onClick={() => setReportOpen((o) => !o)} style={{ ...selectStyle, textAlign: "left", display: "flex", alignItems: "center" }}>
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {selected.id} · {new Date(selected.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                </span>
+              </button>
+              <ChevronDown size={14} color={SUB} style={{ position: "absolute", right: "12px", top: "50%", transform: `translateY(-50%) rotate(${reportOpen ? 180 : 0}deg)`, transition: "transform 0.15s", pointerEvents: "none" }} />
+
+              {reportOpen && (
+                <>
+                  {/* click-away backdrop */}
+                  <div onClick={() => { setReportOpen(false); setReportQuery(""); }} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+                  <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 41, background: "#ffffff", border: `1px solid ${LINE}`, borderRadius: "12px", boxShadow: "0 12px 32px rgba(0,0,0,0.14)", overflow: "hidden" }}>
+                    {/* search */}
+                    <div style={{ position: "relative", padding: "8px" }}>
+                      <Search size={13} color={FAINT} style={{ position: "absolute", left: "19px", top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                      <input autoFocus value={reportQuery} onChange={(e) => setReportQuery(e.target.value)} placeholder="Search claim ID…"
+                        style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px 8px 30px", border: `1px solid ${LINE}`, borderRadius: "8px", fontSize: "13px", color: INK, background: SOFT, outline: "none", fontFamily: "inherit" }} />
+                    </div>
+                    {/* list */}
+                    <div style={{ maxHeight: "260px", overflowY: "auto", padding: "0 6px 6px" }}>
+                      {filteredReports.length === 0 ? (
+                        <div style={{ padding: "16px", textAlign: "center", fontSize: "12px", color: FAINT }}>No claims match “{reportQuery}”.</div>
+                      ) : filteredReports.map((c) => {
+                        const on = c.id === selected.id;
+                        return (
+                          <button key={c.id} type="button"
+                            onClick={() => { setSelectedId(c.id); setReportOpen(false); setReportQuery(""); }}
+                            style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%", textAlign: "left", padding: "9px 12px", borderRadius: "8px", border: "none", cursor: "pointer", background: on ? SOFT : "transparent", color: on ? INK : SUB, fontSize: "13px", fontWeight: on ? 600 : 500 }}
+                            onMouseEnter={(e) => { if (!on) e.currentTarget.style.background = "#FBF7F4"; }}
+                            onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = "transparent"; }}>
+                            {on ? <CheckCircle size={13} color={GREEN} style={{ flexShrink: 0 }} /> : <span style={{ width: "13px", flexShrink: 0 }} />}
+                            <span style={{ flex: 1 }}>{c.id} · {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
