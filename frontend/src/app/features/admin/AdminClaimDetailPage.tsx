@@ -855,7 +855,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Loading / error guards ────────────────────────────────────────────────
 
   if (loading) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EFE8DC", flexDirection: "column", gap: "12px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EBEFF0", flexDirection: "column", gap: "12px" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
       <div style={{ width: "36px", height: "36px", border: "3px solid rgba(0,0,0,0.1)", borderTop: "3px solid #232323", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
       <p style={{ fontSize: "13px", color: "#685D54" }}>Loading claim…</p>
@@ -863,7 +863,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   );
 
   if (loadError || !job) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EFE8DC", flexDirection: "column", gap: "10px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#EBEFF0", flexDirection: "column", gap: "10px" }}>
       <AlertTriangle size={34} color="#ef4444" />
       <p style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Could not load job</p>
       <p style={{ fontSize: "13px", color: "#685D54" }}>{loadError}</p>
@@ -881,7 +881,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#EFE8DC", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#EBEFF0", overflow: "hidden" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
 
       {/* ── TOP BAR (single tier) ────────────────────────────────────────── */}

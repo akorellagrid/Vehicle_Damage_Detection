@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
 import { adminSignup, listAdminUsers, getAdminUser, UserSummary, UserDetail } from "./adminApi";
+import { PASTEL, PASTEL_TINT, PASTEL_BADGE, ADMIN_BG } from "./adminTheme";
 
 
 interface Props {
@@ -49,23 +50,23 @@ function fmtRelative(iso: string | null | undefined): string {
 function StatusBadge({ status }: { status: string | null }) {
   if (!status) return <span style={{ color: T.muted, fontSize: "11px" }}>—</span>;
   const MAP: Record<string, { bg: string; text: string; label: string }> = {
-    "auto-approved":  { bg: "#d1fae5", text: "#065f46", label: "Auto-Approved" },
-    "pending-review": { bg: "#fef9c3", text: "#854d0e", label: "Pending Review" },
-    "no-damage":      { bg: "#E5DED2", text: "#685D54", label: "No Damage" },
+    "auto-approved":  { bg: PASTEL_BADGE.green[0], text: PASTEL_BADGE.green[1], label: "Auto-Approved" },
+    "pending-review": { bg: PASTEL_BADGE.gold[0],  text: PASTEL_BADGE.gold[1],  label: "Pending Review" },
+    "no-damage":      { bg: PASTEL_BADGE.neutral[0], text: PASTEL_BADGE.neutral[1], label: "No Damage" },
   };
-  const s = MAP[status] ?? { bg: "#E5DED2", text: "#685D54", label: status };
+  const s = MAP[status] ?? { bg: PASTEL_BADGE.neutral[0], text: PASTEL_BADGE.neutral[1], label: status };
   return <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: s.bg, color: s.text }}>{s.label}</span>;
 }
 
 function JobStatusBadge({ status }: { status: string }) {
   const MAP: Record<string, { bg: string; text: string }> = {
-    complete:       { bg: "#d1fae5", text: "#065f46" },
-    processing:     { bg: "#dbeafe", text: "#1e40af" },
-    pending_review: { bg: "#fef9c3", text: "#854d0e" },
-    review_expired: { bg: "#fee2e2", text: "#991b1b" },
-    failed:         { bg: "#fee2e2", text: "#991b1b" },
+    complete:       { bg: PASTEL_BADGE.green[0], text: PASTEL_BADGE.green[1] },
+    processing:     { bg: PASTEL_BADGE.blue[0],  text: PASTEL_BADGE.blue[1] },
+    pending_review: { bg: PASTEL_BADGE.gold[0],  text: PASTEL_BADGE.gold[1] },
+    review_expired: { bg: PASTEL_BADGE.pink[0],  text: PASTEL_BADGE.pink[1] },
+    failed:         { bg: PASTEL_BADGE.pink[0],  text: PASTEL_BADGE.pink[1] },
   };
-  const s = MAP[status] ?? { bg: "#E5DED2", text: "#685D54" };
+  const s = MAP[status] ?? { bg: PASTEL_BADGE.neutral[0], text: PASTEL_BADGE.neutral[1] };
   return <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: s.bg, color: s.text }}>{status}</span>;
 }
 
@@ -160,8 +161,8 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
           ))}
         </div>
         {totalMax > 0 && (
-          <div style={{ background: "#fefce8", border: "1px solid #fde68a", borderRadius: "10px", padding: "10px 16px", textAlign: "right" }}>
-            <div style={{ fontSize: "10px", fontWeight: 700, color: "#854d0e", letterSpacing: "0.05em" }}>TOTAL EXPOSURE</div>
+          <div style={{ background: PASTEL_TINT.gold, border: `1px solid ${PASTEL.gold}`, borderRadius: "10px", padding: "10px 16px", textAlign: "right" }}>
+            <div style={{ fontSize: "10px", fontWeight: 700, color: PASTEL_BADGE.gold[1], letterSpacing: "0.05em" }}>TOTAL EXPOSURE</div>
             <div style={{ fontSize: "16px", fontWeight: 800, color: T.text, marginTop: "2px" }}>{fmt(totalMin)} – {fmt(totalMax)}</div>
           </div>
         )}
@@ -259,7 +260,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
                       <td style={{ padding: "10px 14px" }}><JobStatusBadge status={j.status} /></td>
                       <td style={{ padding: "10px 14px" }}>
                         {j.approval_decision
-                          ? <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: j.approval_decision === "AUTO_APPROVED" ? "#d1fae5" : "#fef9c3", color: j.approval_decision === "AUTO_APPROVED" ? "#065f46" : "#854d0e" }}>
+                          ? <span style={{ padding: "2px 8px", borderRadius: "20px", fontSize: "11px", fontWeight: 700, background: j.approval_decision === "AUTO_APPROVED" ? PASTEL_BADGE.green[0] : PASTEL_BADGE.gold[0], color: j.approval_decision === "AUTO_APPROVED" ? PASTEL_BADGE.green[1] : PASTEL_BADGE.gold[1] }}>
                               {j.approval_decision === "AUTO_APPROVED" ? "Auto-Approved" : "Escalated"}
                             </span>
                           : <span style={{ color: T.muted, fontSize: "11px" }}>—</span>}
@@ -269,7 +270,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
                       </td>
                       <td style={{ padding: "10px 14px" }}>
                         {j.corrected
-                          ? <span style={{ color: "#10b981", fontSize: "11px", fontWeight: 700 }}>✓ Yes</span>
+                          ? <span style={{ color: PASTEL_BADGE.green[1], fontSize: "11px", fontWeight: 700 }}>✓ Yes</span>
                           : <span style={{ color: T.muted, fontSize: "11px" }}>No</span>}
                       </td>
                       <td style={{ padding: "10px 14px", color: T.sub, whiteSpace: "nowrap" }}>{fmtRelative(j.created_at)}</td>
@@ -355,7 +356,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
   }
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: T.bg }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: ADMIN_BG }}>
       <AdminSidebar adminName={adminName} activePage="users" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -482,7 +483,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
 
               {/* Success */}
               {adminSuccess && (
-                <div style={{ padding: "10px 12px", background: "#d1fae5", border: "1px solid #6ee7b7", borderRadius: "8px", fontSize: "11px", color: "#065f46", display: "flex", gap: "6px", alignItems: "flex-start" }}>
+                <div style={{ padding: "10px 12px", background: PASTEL_BADGE.green[0], border: `1px solid ${PASTEL.green}`, borderRadius: "8px", fontSize: "11px", color: PASTEL_BADGE.green[1], display: "flex", gap: "6px", alignItems: "flex-start" }}>
                   <Shield size={13} style={{ flexShrink: 0, marginTop: "1px" }} />
                   {adminSuccess}
                 </div>
@@ -510,7 +511,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                       onChange={(e) => { setAdminPhone(e.target.value); setAdminErr(""); setAdminSuccess(""); setShowSuggestions(true); }}
                       onFocus={() => setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                      style={{ ...inputStyle, flex: 1, borderColor: matchedUser ? "#10b981" : T.borderM }}
+                      style={{ ...inputStyle, flex: 1, borderColor: matchedUser ? PASTEL.green : T.borderM }}
                     />
                   </div>
 
@@ -552,8 +553,8 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                   {matchedUser && (
                     <div style={{
                       display: "flex", alignItems: "center", gap: "6px",
-                      padding: "6px 10px", background: "#d1fae5", border: "1px solid #6ee7b7",
-                      borderRadius: "7px", fontSize: "11px", color: "#065f46",
+                      padding: "6px 10px", background: PASTEL_BADGE.green[0], border: `1px solid ${PASTEL.green}`,
+                      borderRadius: "7px", fontSize: "11px", color: PASTEL_BADGE.green[1],
                     }}>
                       <User size={12} />
                       Registered user found — <strong>ID: {matchedUser.id.slice(0, 10)}…</strong>

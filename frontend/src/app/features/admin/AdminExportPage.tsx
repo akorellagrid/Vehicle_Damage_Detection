@@ -80,7 +80,7 @@ export function AdminExportPage({ adminName, onNavigate, onLogout }: Props) {
 }`;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EFE8DC", overflow: "hidden" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EBEFF0", overflow: "hidden" }}>
       <AdminSidebar adminName={adminName} activePage="export" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

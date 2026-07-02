@@ -1327,12 +1327,15 @@ def list_corrections(
     return {
         "corrections": [
             {
+                # Full saved record — includes the per-detection `corrections`
+                # list (with correction_type + original) that the admin analytics
+                # page needs. Fall back to row columns if the payload is sparse.
+                **(r.correction_data or {}),
                 "id": r.id,
                 "job_id": r.job_id,
                 "admin_id": r.admin_id,
                 "claim_id": r.claim_id,
                 "created_at": r.created_at.isoformat(),
-                "summary": r.correction_data.get("summary"),
             }
             for r in rows
         ],

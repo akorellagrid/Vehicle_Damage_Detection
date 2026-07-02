@@ -41,6 +41,7 @@ import {
   ReasoningLayer,
   ReasoningQuality,
 } from "./adminApi";
+import { PASTEL, PASTEL_BADGE, ADMIN_BG } from "./adminTheme";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -88,16 +89,16 @@ const SEVERITIES = ["minor", "moderate", "severe"];
 const MANUAL_COLOR = "#8b5cf6";
 
 const QUALITY_LABELS: Record<ReasoningQuality, { label: string; color: string }> = {
-  correct:    { label: "Correct",    color: "#10b981" },
-  misleading: { label: "Misleading", color: "#f59e0b" },
-  wrong:      { label: "Wrong",      color: "#ef4444" },
-  incomplete: { label: "Incomplete", color: "#6b7280" },
+  correct:    { label: "Correct",    color: PASTEL_BADGE.green[1] },
+  misleading: { label: "Misleading", color: PASTEL_BADGE.gold[1] },
+  wrong:      { label: "Wrong",      color: PASTEL_BADGE.pink[1] },
+  incomplete: { label: "Incomplete", color: PASTEL_BADGE.neutral[1] },
 };
 
 // ── Light-theme token helpers ─────────────────────────────────────────────────
 
 const T = {
-  bg:          "#EFE8DC",
+  bg:          ADMIN_BG,
   surface:     "#ffffff",
   border:      "rgba(0,0,0,0.06)",
   borderMed:   "rgba(0,0,0,0.1)",
@@ -113,11 +114,11 @@ const T = {
 // ── Correction type chips ─────────────────────────────────────────────────────
 
 const CT_STYLE: Record<CorrectionType, { bg: string; text: string; border: string }> = {
-  1: { bg: "#d1fae5", text: "#065f46", border: "#a7f3d0" },
-  2: { bg: "#fef9c3", text: "#854d0e", border: "#fde68a" },
-  3: { bg: "#dbeafe", text: "#1e40af", border: "#bfdbfe" },
-  4: { bg: "#fee2e2", text: "#991b1b", border: "#fca5a5" },
-  5: { bg: "#ede9fe", text: "#5b21b6", border: "#ddd6fe" },
+  1: { bg: PASTEL_BADGE.green[0],  text: PASTEL_BADGE.green[1],  border: PASTEL.green },
+  2: { bg: PASTEL_BADGE.gold[0],   text: PASTEL_BADGE.gold[1],   border: PASTEL.gold },
+  3: { bg: PASTEL_BADGE.blue[0],   text: PASTEL_BADGE.blue[1],   border: PASTEL.blue },
+  4: { bg: PASTEL_BADGE.pink[0],   text: PASTEL_BADGE.pink[1],   border: PASTEL.pink },
+  5: { bg: PASTEL_BADGE.purple[0], text: PASTEL_BADGE.purple[1], border: PASTEL.purple },
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -517,7 +518,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
           <div style={{ fontSize: "11px", color: "#685D54", letterSpacing: "0.06em", fontWeight: 700 }}>ADMIN</div>
         </div>
 
-        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#EFE8DC", border: `1px solid ${T.borderMed}`, borderRadius: "8px", padding: "6px 12px", fontSize: "13px", fontWeight: 600, color: T.text, cursor: "pointer" }}
+        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#E7E1F3", border: `1px solid ${T.borderMed}`, borderRadius: "8px", padding: "6px 12px", fontSize: "13px", fontWeight: 600, color: T.text, cursor: "pointer" }}
           onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#232323")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = T.borderMed)}>
           <ArrowLeft size={14} /> Back to Jobs
@@ -525,7 +526,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flex: 1 }}>
           <span style={{ fontSize: "15px", fontWeight: 700, color: T.text }}>Correction Workspace</span>
-          <code style={{ fontSize: "11px", color: "#685D54", background: "#EFE8DC", padding: "2px 8px", borderRadius: "5px" }}>{jobId.slice(0, 16)}…</code>
+          <code style={{ fontSize: "11px", color: "#685D54", background: "#E7E1F3", padding: "2px 8px", borderRadius: "5px" }}>{jobId.slice(0, 16)}…</code>
           {job?.claim_id && (
             <span style={{ fontSize: "11px", color: "#2563eb", background: "#eff6ff", padding: "2px 8px", borderRadius: "5px", fontWeight: 600 }}>
               {job.claim_id}
@@ -538,13 +539,13 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
             <>
               <span style={{ fontSize: "12px", color: "#685D54" }}>{labeledCount}/{totalCount} labeled</span>
               <button id="admin-save-correction-btn" onClick={handleSaveCorrections} disabled={saving}
-                style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: saved ? "#10b981" : "#232323", color: saved ? "#ffffff" : "#ffffff", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.7 : 1, transition: "background 0.2s" }}>
+                style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: saved ? PASTEL_BADGE.green[1] : "#232323", color: saved ? "#ffffff" : "#ffffff", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.7 : 1, transition: "background 0.2s" }}>
                 {saved ? <><CheckCircle size={14} /> Saved!</> : saving ? "Saving…" : <><Save size={14} /> Save Corrections</>}
               </button>
               <button id="admin-rerun-btn" onClick={handleRerun}
                 disabled={rerunning || !(saved || job?.existing_correction)}
                 title={!(saved || job?.existing_correction) ? "Save corrections first" : "Re-run the pipeline with these corrections"}
-                style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: "#EFE8DC", color: (rerunning || !(saved || job?.existing_correction)) ? "#aaaaaa" : T.text, border: `1px solid ${T.borderMed}`, borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: (rerunning || !(saved || job?.existing_correction)) ? "not-allowed" : "pointer" }}
+                style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: "#E7E1F3", color: (rerunning || !(saved || job?.existing_correction)) ? "#aaaaaa" : T.text, border: `1px solid ${T.borderMed}`, borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: (rerunning || !(saved || job?.existing_correction)) ? "not-allowed" : "pointer" }}
                 onMouseEnter={(e) => { if (saved || job?.existing_correction) e.currentTarget.style.borderColor = "#232323"; }}
                 onMouseLeave={(e) => { e.currentTarget.style.borderColor = T.borderMed; }}>
                 <RefreshCw size={14} style={{ animation: rerunning ? "spin 1s linear infinite" : "none" }} />
@@ -553,7 +554,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
             </>
           ) : (
             <button id="admin-save-reasoning-btn" onClick={handleSaveReasoningComments} disabled={savingComments}
-              style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: savedComments ? "#10b981" : "#232323", color: savedComments ? "#ffffff" : "#ffffff", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: savingComments ? "wait" : "pointer", opacity: savingComments ? 0.7 : 1 }}>
+              style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 16px", background: savedComments ? PASTEL_BADGE.green[1] : "#232323", color: savedComments ? "#ffffff" : "#ffffff", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: savingComments ? "wait" : "pointer", opacity: savingComments ? 0.7 : 1 }}>
               {savedComments ? <><CheckCircle size={14} /> Saved!</> : savingComments ? "Saving…" : <><Save size={14} /> Save Comments</>}
             </button>
           )}
@@ -568,15 +569,15 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
 
       {/* ── Re-run result banner ──────────────────────────────────────────── */}
       {(rerunJobId || rerunError) && (
-        <div style={{ padding: "10px 20px", background: rerunError ? "#fee2e2" : "#d1fae5", borderBottom: `1px solid ${rerunError ? "#fca5a5" : "#a7f3d0"}`, display: "flex", alignItems: "center", gap: "12px", fontSize: "13px", color: rerunError ? "#991b1b" : "#065f46" }}>
+        <div style={{ padding: "10px 20px", background: rerunError ? "#fee2e2" : PASTEL_BADGE.green[0], borderBottom: `1px solid ${rerunError ? "#fca5a5" : "#a7f3d0"}`, display: "flex", alignItems: "center", gap: "12px", fontSize: "13px", color: rerunError ? "#991b1b" : PASTEL_BADGE.green[1] }}>
           {rerunError ? (
             <><AlertTriangle size={16} /><span>{rerunError}</span></>
           ) : (
             <>
               <CheckCircle size={16} />
               <span>Re-run started — new job <code style={{ fontSize: "11px", background: "rgba(0,0,0,0.06)", padding: "1px 6px", borderRadius: "4px" }}>{rerunJobId!.slice(0, 16)}…</code></span>
-              <span style={{ color: "#065f46", opacity: 0.7, fontSize: "12px" }}>The user's claim will reflect the corrected detections once this job completes.</span>
-              <button onClick={onBack} style={{ marginLeft: "auto", padding: "5px 12px", background: "#065f46", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
+              <span style={{ color: PASTEL_BADGE.green[1], opacity: 0.7, fontSize: "12px" }}>The user's claim will reflect the corrected detections once this job completes.</span>
+              <button onClick={onBack} style={{ marginLeft: "auto", padding: "5px 12px", background: PASTEL_BADGE.green[1], color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
                 View Jobs
               </button>
             </>
@@ -704,14 +705,14 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                     style={{ background: T.surface, border: `1px solid ${isSelVLM ? "#232323" : T.border}`, borderLeft: `3px solid ${cType ? CORRECTION_COLORS[cType] : (isSelVLM ? "#232323" : T.border)}`, borderRadius: "10px", padding: "11px 12px", cursor: "pointer", boxShadow: isSelVLM ? "0 0 0 2px rgba(20,20,20,0.15)" : "none", transition: "border-color 0.15s" }}>
 
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "5px" }}>
-                      <div style={{ width: "22px", height: "22px", background: "#EFE8DC", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 700, color: "#685D54", flexShrink: 0 }}>#{i + 1}</div>
+                      <div style={{ width: "22px", height: "22px", background: "#E7E1F3", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 700, color: "#685D54", flexShrink: 0 }}>#{i + 1}</div>
                       <div style={{ flex: 1, display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                         <span style={{ fontSize: "13px", fontWeight: 600, color: T.text }}>{det.part}</span>
-                        <span style={{ fontSize: "10px", color: "#685D54", background: "#EFE8DC", padding: "1px 6px", borderRadius: "4px" }}>{det.damage}</span>
+                        <span style={{ fontSize: "10px", color: "#685D54", background: "#E7E1F3", padding: "1px 6px", borderRadius: "4px" }}>{det.damage}</span>
                         <span style={{ fontSize: "10px", color: "#685D54" }}>{det.severity}</span>
                       </div>
                       <div style={{ display: "flex", gap: "5px", alignItems: "center" }}>
-                        <span style={{ fontSize: "10px", color: "#10b981", background: "#d1fae5", padding: "1px 6px", borderRadius: "4px", fontWeight: 600 }}>{Math.round(det.confidence * 100)}%</span>
+                        <span style={{ fontSize: "10px", color: PASTEL_BADGE.green[1], background: PASTEL_BADGE.green[0], padding: "1px 6px", borderRadius: "4px", fontWeight: 600 }}>{Math.round(det.confidence * 100)}%</span>
                         {det.needs_review && <span style={{ fontSize: "10px", color: "#d97706", background: "#fef9c3", padding: "1px 6px", borderRadius: "4px" }}>Review</span>}
                       </div>
                     </div>
@@ -750,7 +751,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                               return (
                                 <button key={t} id={`correction-type-${i}-${t}`}
                                   onClick={() => updateCorrection(i, { correction_type: t })}
-                                  style={{ display: "flex", alignItems: "center", gap: "8px", padding: "7px 10px", background: active ? cs.bg : "#EFE8DC", border: `1px solid ${active ? cs.border : T.border}`, borderRadius: "7px", cursor: "pointer", color: active ? cs.text : "#685D54", textAlign: "left", fontWeight: active ? 700 : 400, fontSize: "12px" }}>
+                                  style={{ display: "flex", alignItems: "center", gap: "8px", padding: "7px 10px", background: active ? cs.bg : "#E7E1F3", border: `1px solid ${active ? cs.border : T.border}`, borderRadius: "7px", cursor: "pointer", color: active ? cs.text : "#685D54", textAlign: "left", fontWeight: active ? 700 : 400, fontSize: "12px" }}>
                                   <span style={{ fontWeight: 800, fontSize: "10px", minWidth: "20px" }}>T{t}</span>
                                   <span>{CORRECTION_LABELS[t]}</span>
                                 </button>
@@ -767,7 +768,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                                 <input key={axis} type="number" placeholder={axis}
                                   value={corr?.corrected_bbox?.[ai] ?? Math.round(det.bbox[ai])}
                                   onChange={(e) => { const cur = corr?.corrected_bbox ?? [...det.bbox]; const upd = [...cur]; upd[ai] = Number(e.target.value); updateCorrection(i, { corrected_bbox: upd }); }}
-                                  style={{ flex: 1, background: "#EFE8DC", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "6px 7px", fontSize: "12px", color: T.text, outline: "none", minWidth: 0, fontFamily: "inherit" }} />
+                                  style={{ flex: 1, background: "#E7E1F3", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "6px 7px", fontSize: "12px", color: T.text, outline: "none", minWidth: 0, fontFamily: "inherit" }} />
                               ))}
                             </div>
                           </div>
@@ -785,7 +786,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                                 <div key={sel.label} style={{ flex: 1, display: "flex", flexDirection: "column", gap: "3px", minWidth: 0 }}>
                                   <label style={{ fontSize: "10px", color: "#685D54", fontWeight: 600 }}>{sel.label}</label>
                                   <select value={sel.val} onChange={(e) => updateCorrection(i, { [sel.key]: e.target.value })}
-                                    style={{ background: "#EFE8DC", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "5px 7px", fontSize: "11px", color: T.text, cursor: "pointer", outline: "none", fontFamily: "inherit" }}>
+                                    style={{ background: "#E7E1F3", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "5px 7px", fontSize: "11px", color: T.text, cursor: "pointer", outline: "none", fontFamily: "inherit" }}>
                                     {sel.opts.map((o) => <option key={o} value={o}>{o}</option>)}
                                   </select>
                                 </div>
@@ -841,7 +842,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                             <div key={sel.label} style={{ flex: 1, display: "flex", flexDirection: "column", gap: "3px", minWidth: 0 }}>
                               <label style={{ fontSize: "10px", color: "#685D54", fontWeight: 600 }}>{sel.label}</label>
                               <select value={sel.val} onChange={(e) => updateManual(mi, { [sel.key]: e.target.value })}
-                                style={{ background: "#EFE8DC", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "5px 7px", fontSize: "11px", color: T.text, cursor: "pointer", outline: "none", fontFamily: "inherit" }}>
+                                style={{ background: "#E7E1F3", border: `1px solid ${T.borderMed}`, borderRadius: "6px", padding: "5px 7px", fontSize: "11px", color: T.text, cursor: "pointer", outline: "none", fontFamily: "inherit" }}>
                                 {sel.opts.map((o) => <option key={o} value={o}>{o}</option>)}
                               </select>
                             </div>
@@ -874,9 +875,9 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                   {damageMap.map((d, i) => (
                     <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", borderBottom: i < damageMap.length - 1 ? `1px solid ${T.border}` : "none", fontSize: "12px" }}>
                       <span style={{ flex: 1, fontWeight: 500, color: T.text }}>{d.part}</span>
-                      <span style={{ color: "#685D54", background: "#EFE8DC", padding: "1px 6px", borderRadius: "4px", fontSize: "11px" }}>{d.damage}</span>
+                      <span style={{ color: "#685D54", background: "#E7E1F3", padding: "1px 6px", borderRadius: "4px", fontSize: "11px" }}>{d.damage}</span>
                       <span style={{ color: "#685D54", fontSize: "11px" }}>{d.severity}</span>
-                      <span style={{ color: "#10b981", fontWeight: 700, whiteSpace: "nowrap" }}>₹{d.cost_min.toLocaleString()}–{d.cost_max.toLocaleString()}</span>
+                      <span style={{ color: PASTEL_BADGE.green[1], fontWeight: 700, whiteSpace: "nowrap" }}>₹{d.cost_min.toLocaleString()}–{d.cost_max.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
@@ -898,7 +899,7 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                         <span style={{ fontSize: "13px", fontWeight: 700, color: T.text }}>VLM Final Thought</span>
                         <span style={{ marginLeft: "auto", fontSize: "10px", color: "#6366f1", background: "#eef2ff", padding: "2px 7px", borderRadius: "20px", fontWeight: 700 }}>vlm_thought</span>
                       </div>
-                      <div style={{ fontSize: "12px", color: "#463d34", lineHeight: 1.65, background: "#EFE8DC", borderRadius: "8px", padding: "10px 12px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{reasoning.final_thought}</div>
+                      <div style={{ fontSize: "12px", color: "#463d34", lineHeight: 1.65, background: "#E7E1F3", borderRadius: "8px", padding: "10px 12px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{reasoning.final_thought}</div>
                       {reasoning.final_uncertainty.length > 0 && (
                         <div style={{ marginTop: "8px", background: "#fef9c3", border: "1px solid #fde68a", borderRadius: "7px", padding: "8px 10px" }}>
                           <div style={{ fontSize: "10px", fontWeight: 700, color: "#854d0e", marginBottom: "3px" }}>Uncertainties</div>
@@ -931,9 +932,9 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                         {reasoning.tool_call_iterations.map((iter, i) => (
-                          <div key={i} style={{ background: "#EFE8DC", border: `1px solid ${T.border}`, borderRadius: "8px", padding: "9px 11px" }}>
+                          <div key={i} style={{ background: "#E7E1F3", border: `1px solid ${T.border}`, borderRadius: "8px", padding: "9px 11px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "3px" }}>
-                              <span style={{ fontSize: "12px", fontWeight: 700, color: iter.ok ? "#065f46" : "#991b1b", flex: 1 }}>{iter.ok ? "✓" : "✗"} {iter.tool}</span>
+                              <span style={{ fontSize: "12px", fontWeight: 700, color: iter.ok ? PASTEL_BADGE.green[1] : "#991b1b", flex: 1 }}>{iter.ok ? "✓" : "✗"} {iter.tool}</span>
                               <span style={{ fontSize: "10px", color: "#685D54", background: "#E5DED2", padding: "1px 5px", borderRadius: "4px" }}>Turn {iter.turn}</span>
                               <span style={{ fontSize: "10px", color: "#685D54", background: "#E5DED2", padding: "1px 5px", borderRadius: "4px" }}>{iter.elapsed_s.toFixed(2)}s</span>
                             </div>
@@ -957,13 +958,13 @@ export function AdminCorrectionPage({ jobId, adminName, onBack }: Props) {
                           const isSel = selectedDet?.kind === "vlm" && selectedDet.idx === i;
                           return (
                             <div key={i} onClick={() => setSelectedDet(isSel ? null : { kind: "vlm", idx: i })}
-                              style={{ background: isSel ? "#fefce8" : "#EFE8DC", border: `1px solid ${isSel ? "#232323" : T.border}`, borderLeft: `3px solid ${isSel ? "#232323" : T.border}`, borderRadius: "8px", padding: "9px 11px", cursor: "pointer" }}>
+                              style={{ background: isSel ? "#fefce8" : "#E7E1F3", border: `1px solid ${isSel ? "#232323" : T.border}`, borderLeft: `3px solid ${isSel ? "#232323" : T.border}`, borderRadius: "8px", padding: "9px 11px", cursor: "pointer" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "4px" }}>
                                 <div style={{ width: "20px", height: "20px", background: "#E5DED2", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "9px", fontWeight: 700, color: "#685D54" }}>#{i+1}</div>
                                 <span style={{ fontSize: "12px", fontWeight: 600, color: T.text }}>{det.part}</span>
                                 <span style={{ fontSize: "10px", color: "#685D54", background: "#E5DED2", padding: "1px 5px", borderRadius: "4px" }}>{det.damage}</span>
                                 <span style={{ fontSize: "10px", color: "#685D54" }}>{det.severity}</span>
-                                <span style={{ marginLeft: "auto", fontSize: "10px", color: "#10b981", background: "#d1fae5", padding: "1px 5px", borderRadius: "4px", fontWeight: 600 }}>{Math.round(det.confidence * 100)}%</span>
+                                <span style={{ marginLeft: "auto", fontSize: "10px", color: PASTEL_BADGE.green[1], background: PASTEL_BADGE.green[0], padding: "1px 5px", borderRadius: "4px", fontWeight: 600 }}>{Math.round(det.confidence * 100)}%</span>
                               </div>
                               {det.description
                                 ? <div style={{ fontSize: "11px", color: "#463d34", background: T.surface, borderRadius: "6px", padding: "6px 8px", lineHeight: 1.6 }}><span style={{ fontWeight: 700, color: "#6366f1" }}>VLM: </span>{det.description}</div>
@@ -1025,7 +1026,7 @@ function AdminCommentInput({ value, onChange, placeholder, id, compact = false }
       </div>
       <textarea id={id} value={value.admin_comment} onChange={(e) => onChange({ ...value, admin_comment: e.target.value })}
         placeholder={placeholder} rows={compact ? 2 : 3}
-        style={{ background: "#EFE8DC", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 8, padding: "8px 10px", fontSize: 12, color: "#232323", resize: "vertical", outline: "none", fontFamily: "inherit", lineHeight: 1.5 }} />
+        style={{ background: "#E7E1F3", border: "1px solid rgba(0,0,0,0.08)", borderRadius: 8, padding: "8px 10px", fontSize: 12, color: "#232323", resize: "vertical", outline: "none", fontFamily: "inherit", lineHeight: 1.5 }} />
     </div>
   );
 }
@@ -1034,7 +1035,7 @@ function AdminCommentInput({ value, onChange, placeholder, id, compact = false }
 
 function FullscreenMsg({ icon, msg, onBack }: { icon: React.ReactNode; msg: string; onBack?: () => void }) {
   return (
-    <div style={{ minHeight: "100vh", background: "#EFE8DC", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, sans-serif", color: "#685D54" }}>
+    <div style={{ minHeight: "100vh", background: ADMIN_BG, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, sans-serif", color: "#685D54" }}>
       <div style={{ textAlign: "center" }}>
         <div style={{ marginBottom: 12, color: "#aaaaaa" }}>{icon}</div>
         <div style={{ fontSize: 14, color: "#685D54" }}>{msg}</div>

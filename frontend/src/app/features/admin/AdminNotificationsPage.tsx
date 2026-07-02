@@ -68,7 +68,7 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
   const icon = (k: string) => k === "fraud" ? <ShieldAlert size={16} /> : k === "failed" ? <XCircle size={16} /> : <Clock size={16} />;
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: SOFT }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#EBEFF0" }}>
       <AdminSidebar adminName={adminName} activePage="notifications" onNavigate={onNavigate} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

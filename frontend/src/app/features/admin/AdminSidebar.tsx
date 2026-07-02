@@ -1,4 +1,8 @@
 import { Car, ClipboardList, Home, LogOut, Users, BarChart2, Bell, Settings } from "lucide-react";
+import { ADMIN_SIDEBAR } from "./adminTheme";
+
+// Selected/hover surface that reads clearly against the Stone sidebar.
+const SIDEBAR_ACTIVE = "#EBEFF0";
 
 export interface AdminSidebarProps {
   adminName: string;
@@ -22,9 +26,9 @@ const SYSTEM_NAV = [
 function NavButton({ item, active, onNavigate }: { item: { page: string; icon: React.ReactNode; label: string }; active: boolean; onNavigate: (p: string) => void }) {
   return (
     <button onClick={() => onNavigate(item.page)}
-      style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", background: active ? "#EFE8DC" : "transparent", border: "none", cursor: "pointer", color: active ? "#232323" : "#685D54", borderLeft: active ? "2px solid #232323" : "2px solid transparent", fontSize: "13.5px", fontWeight: active ? 600 : 400, textAlign: "left", transition: "all 0.12s" }}
-      onMouseEnter={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#232323"; (e.currentTarget as HTMLElement).style.background = "#EFE8DC"; } }}
-      onMouseLeave={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#685D54"; (e.currentTarget as HTMLElement).style.background = "transparent"; } }}>
+      style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", background: active ? SIDEBAR_ACTIVE : "transparent", border: "none", cursor: "pointer", color: active ? "#232323" : "#4a463f", borderLeft: active ? "2px solid #232323" : "2px solid transparent", fontSize: "13.5px", fontWeight: active ? 600 : 400, textAlign: "left", transition: "all 0.12s" }}
+      onMouseEnter={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#232323"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.45)"; } }}
+      onMouseLeave={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#4a463f"; (e.currentTarget as HTMLElement).style.background = "transparent"; } }}>
       <span style={{ flexShrink: 0 }}>{item.icon}</span>
       <span>{item.label}</span>
     </button>
