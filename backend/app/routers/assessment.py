@@ -175,7 +175,7 @@ async def get_job_status(job_id: str):
             started = datetime.fromisoformat(job["started_at"])
             elapsed = (datetime.now(timezone.utc) - started).total_seconds()
             job["elapsed_s"] = round(elapsed)
-        return job
+        return {**job, "log_lines": state.job_log_lines.get(job_id, [])}
 
     # Temporal path. Both ClaimAssessmentWorkflow (single-image) and
     # MultiViewAssessmentWorkflow (2-4 photos) register a "get_result" query of
@@ -214,7 +214,11 @@ async def get_job_status(job_id: str):
     status = wf_state.status
 
     if status == "processing":
-        return {"status": "processing", "job_id": job_id}
+        return {
+            "status": "processing",
+            "job_id": job_id,
+            "log_lines": state.job_log_lines.get(job_id, []),
+        }
 
     if status == "pending_review":
         # Single-image jobs create a state.sessions HITL entry (session_id ==

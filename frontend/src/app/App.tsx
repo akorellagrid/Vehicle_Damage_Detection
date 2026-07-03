@@ -54,9 +54,20 @@ function PlaceholderPage({ title }: { title: string }) {
   );
 }
 
+/** Determine which page to show based on the URL path at mount time.
+ *  / → always landing (even if logged in — the root is public)
+ *  /users → dashboard if logged in, login form if not
+ */
+function _initPage(): Page {
+  if (window.location.pathname.startsWith("/users")) {
+    return getCurrentUser() ? "dashboard" : "login";
+  }
+  return "landing";
+}
+
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(getCurrentUser());
-  const [currentPage, setCurrentPage] = useState<Page>(getCurrentUser() ? "dashboard" : "landing");
+  const [currentPage, setCurrentPage] = useState<Page>(_initPage);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | undefined>();
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [activeVehicle, setActiveVehicle] = useState<VehicleRegistration | null>(getVehicles()[0] ?? null);
@@ -106,17 +117,25 @@ export default function App() {
   function handleNavigate(page: string, vehicleId?: string) {
     setCurrentPage(page);
     if (vehicleId) setSelectedVehicleId(vehicleId);
+    // Keep browser URL in sync: auth/landing pages sit at /, app pages at /users.
+    if (page === "landing") {
+      history.pushState({}, "", "/");
+    } else if (!AUTH_PAGES.has(page)) {
+      history.pushState({}, "", "/users");
+    }
   }
 
   function handleAuth(u: AuthUser) {
     setUser(u);
     setCurrentPage("dashboard");
+    history.pushState({}, "", "/users");
   }
 
   function handleLogout() {
     logout();
     setUser(null);
     setCurrentPage("landing");
+    history.pushState({}, "", "/");
   }
 
   // ── Not authenticated → auth pages only ────────────────────────────────────
@@ -127,7 +146,12 @@ export default function App() {
     return <LandingPage onNavigate={handleNavigate} />;
   }
 
-  // Authenticated: never show an auth page.
+  // Authenticated but explicitly on the landing page (URL = /) — show it as-is.
+  if (currentPage === "landing") {
+    return <LandingPage onNavigate={handleNavigate} />;
+  }
+
+  // Authenticated: never show other auth pages (login/signup/forgot-password).
   const page = AUTH_PAGES.has(currentPage) ? "dashboard" : currentPage;
   const meta = pageMeta[page] ?? { title: page, breadcrumb: ["Home"] };
 

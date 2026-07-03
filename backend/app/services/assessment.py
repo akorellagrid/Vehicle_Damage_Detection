@@ -45,6 +45,9 @@ async def run_assessment_job(
         if vehicle_id:
             claim_metadata["vehicle_id"] = vehicle_id
 
+        def _log_cb(msg: str) -> None:
+            state.push_log(job_id, msg)
+
         report = await asyncio.wait_for(
             run_in_threadpool(
                 orchestrator_run,
@@ -53,6 +56,8 @@ async def run_assessment_job(
                 claim_metadata or None,
                 None,                      # progress_callback
                 incident_description,      # incident_description
+                False,                     # skip_view_reconcile
+                _log_cb,                   # log_cb → live log lines for the UI
             ),
             timeout=JOB_TIMEOUT_S,
         )

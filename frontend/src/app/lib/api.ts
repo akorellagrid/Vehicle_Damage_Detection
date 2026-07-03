@@ -216,6 +216,7 @@ interface JobStatus {
   elapsed_s?: number;
   result?: AssessResult;
   error?: string;
+  log_lines?: string[];
 }
 
 export interface HealthStatus {
@@ -253,7 +254,7 @@ async function parseError(res: Response, fallback: string): Promise<string> {
  */
 export async function assessDamage(
   image: File,
-  opts: { claimId?: string; vehicleId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void } = {},
+  opts: { claimId?: string; vehicleId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void; onLogUpdate?: (lines: string[]) => void } = {},
   onProgress?: (elapsedS: number) => void,
   signal?: AbortSignal,
 ): Promise<AssessResult> {
@@ -288,6 +289,7 @@ export async function assessDamage(
     if (!poll.ok) throw new Error(await parseError(poll, "Job lookup failed"));
     const job: JobStatus = await poll.json();
 
+    if (job.log_lines?.length) opts.onLogUpdate?.(job.log_lines);
     if (job.status === "complete" && job.result) return job.result;
     if (job.status === "failed") throw new Error(job.error || "Assessment failed.");
     if (onProgress && typeof job.elapsed_s === "number") onProgress(job.elapsed_s);
@@ -344,7 +346,7 @@ export interface MultiViewDamageReport {
  */
 export async function assessDamageMulti(
   views: { front?: File; left?: File; right?: File; rear?: File },
-  opts: { claimId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void } = {},
+  opts: { claimId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void; onLogUpdate?: (lines: string[]) => void } = {},
   onProgress?: (elapsedS: number) => void,
   signal?: AbortSignal,
 ): Promise<MultiViewDamageReport> {
@@ -378,6 +380,7 @@ export async function assessDamageMulti(
     if (!poll.ok) throw new Error(await parseError(poll, "Job lookup failed"));
     const job: JobStatus = await poll.json();
 
+    if (job.log_lines?.length) opts.onLogUpdate?.(job.log_lines);
     if (job.status === "complete" && job.result)
       return job.result as unknown as MultiViewDamageReport;
     if (job.status === "failed") throw new Error(job.error || "Multi-view assessment failed.");

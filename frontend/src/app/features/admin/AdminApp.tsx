@@ -78,8 +78,7 @@ export function AdminApp() {
     try { await adminLogout(); } catch { /* expired token — ignore */ }
     localStorage.removeItem("admin_token");
     localStorage.removeItem("admin_name");
-    setPage("login");
-    setSelectedJobId(null);
+    window.location.href = "/";
   }
 
   function handleNavigate(dest: string) {

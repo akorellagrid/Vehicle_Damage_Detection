@@ -991,11 +991,14 @@ class PiAgent:
     no SAM2 in the reasoning path (SAM2 is optionally used for segment_damage).
     """
 
-    def __init__(self, config: dict, progress_callback=None, few_shot_examples: str = "") -> None:
+    def __init__(self, config: dict, progress_callback=None, few_shot_examples: str = "",
+                 log_cb=None) -> None:
         self.config      = config
         # Optional callable(tool, iteration, elapsed_s, summary, ok) — used by
         # Temporal heartbeat to surface per-tool progress in the UI.
         self._progress_cb = progress_callback
+        # Optional callable(str) — pushes simplified user-facing log lines to the UI.
+        self._log_cb = log_cb
         self.vlm_cfg     = config.get("vlm", {})
         self.model       = self.vlm_cfg.get("model_id", "qwen3.5:9b")
         self.base_url    = self.vlm_cfg.get("ollama_base_url", "http://localhost:11434")
@@ -1056,6 +1059,13 @@ class PiAgent:
         self._vlm_detections = []
         self._internal_inferences = []
 
+        def _log(msg: str) -> None:
+            if self._log_cb:
+                try:
+                    self._log_cb(msg)
+                except Exception:
+                    pass
+
         # Resize for VLM; tool helpers use the ORIGINAL full-res image path
         vlm_img_path = _resize_for_vlm(image_path, self.max_dim)
         initial_b64  = encode_image(vlm_img_path)
@@ -1064,6 +1074,7 @@ class PiAgent:
             f"PiAgent START | model={self.model} | max_iter={self.max_iter} "
             f"| image={Path(image_path).name} | vlm_img={Path(vlm_img_path).name}"
         )
+        _log(f"🤖 AI brain ready — model: {self.model}")
 
         # Initial conversation: system prompt + raw vehicle image
         messages: List[dict] = [
@@ -1093,6 +1104,8 @@ class PiAgent:
                 f"| tool_calls={tool_calls} "
                 f"| elapsed={time.time() - t_loop:.1f}s ---"
             )
+            if iteration > 0:
+                _log(f"🔄 Iteration {iteration + 1}: continuing analysis…")
 
             turn: Optional[CodeActTurn] = None
 
@@ -1195,6 +1208,7 @@ class PiAgent:
             logger.info(f"[iter {iteration}] thought: {turn.thought[:150]}")
             if turn.uncertainty:
                 logger.info(f"[iter {iteration}] uncertainty: {turn.uncertainty}")
+            _log(f"💭 {turn.thought[:120]}")
 
             # Append assistant reasoning to conversation history.
             # Qwen3.5 best practice: history must NOT contain thinking content, and
@@ -1221,6 +1235,12 @@ class PiAgent:
                     logger.info(
                         f"PiAgent: Terminate called — {len(damage_items)} damage item(s)"
                     )
+                    classes = ", ".join(
+                        d.get("damage_type", d.get("damage", "?"))
+                        for d in damage_items[:5]
+                    )
+                    _log(f"✓ Analysis complete — {len(damage_items)} damage item(s)"
+                         + (f": {classes}" if classes else ""))
                     return {
                         "damage_items":         damage_items,
                         "vlm_detections":       self._vlm_detections,
@@ -1235,6 +1255,18 @@ class PiAgent:
                     f"[iter {iteration}] tool={action.name} "
                     f"args={str(action.arguments)[:150]}"
                 )
+                # Emit user-friendly log for each tool call
+                _tool_reason = (action.arguments.get("reason") or "")[:80]
+                if action.name == "run_damage_detection":
+                    _log("🔍 Running damage detection scan…")
+                elif action.name == "zoom_region":
+                    _bbox = action.arguments.get("bbox", [])
+                    _log(f"🔬 Zooming into region {[round(v) for v in _bbox[:4]]}…")
+                elif action.name == "detect_part":
+                    _log(f"🔎 Detecting part: {action.arguments.get('part_query', '')} — {_tool_reason}")
+                else:
+                    _log(f"⚙️  Tool: {action.name}" + (f" — {_tool_reason}" if _tool_reason else ""))
+
                 result  = self._dispatch_action(action, image_path)
                 tool_calls += 1
                 elapsed = round(time.time() - t_action, 3)
@@ -1243,6 +1275,16 @@ class PiAgent:
                     f"[iter {iteration}] {action.name} → type={result.get('type')} "
                     f"in {elapsed}s | {result.get('summary', '')[:120]}"
                 )
+                # After run_damage_detection: surface the detection count
+                if action.name == "run_damage_detection" and result.get("type") == "image":
+                    _n = len(self._vlm_detections)
+                    if _n:
+                        _classes = ", ".join(
+                            sorted({d.get("class", "?") for d in self._vlm_detections[:8]})
+                        )
+                        _log(f"🎯 Found {_n} region(s): {_classes}")
+                    else:
+                        _log("🎯 No damage regions detected in this scan")
 
                 if self._progress_cb:
                     self._progress_cb(

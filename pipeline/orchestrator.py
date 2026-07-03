@@ -799,6 +799,7 @@ def run(
     progress_callback=None,
     incident_description: Optional[str] = None,
     skip_view_reconcile: bool = False,
+    log_cb=None,
 ) -> dict:
     """
     Main pipeline entry point. Called by the FastAPI backend.
@@ -819,9 +820,17 @@ def run(
 
     image_path = _preprocess_image(image_path)
 
+    def _log(msg: str) -> None:
+        if log_cb:
+            try:
+                log_cb(msg)
+            except Exception:
+                pass
+
     try:
         with Image.open(image_path) as img:
             img_w, img_h = img.size
+        _log(f"📐 Image loaded: {img_w}×{img_h}px")
     except Exception:
         img_w, img_h = 1920, 1080
         warnings_list.append("Could not read image dimensions — using fallback 1920x1080")
@@ -836,6 +845,7 @@ def run(
     view_label   = "ambiguous"
     view_conf    = 0.0
     if not skip_view_reconcile:
+        _log("🧭 Classifying vehicle angle…")
         from models.vlm_reasoning.pi_agent import classify_view
         view_info  = classify_view(image_path, config)
         view_label = view_info.get("view", "ambiguous")
@@ -847,8 +857,11 @@ def run(
             f"Stage 0: view={view_label} (end_conf={view_info.get('end_confidence')}, "
             f"side_conf={view_info.get('side_confidence')}, landmarks={view_info.get('landmarks')})"
         )
+        if view_label != "ambiguous":
+            _log(f"📸 View detected: {view_label.replace('_', ' ')}")
 
     logger.info("Stage 1: PiAgent brain loop (Qwen via Ollama, free-form tools)")
+    _log("🤖 Starting AI damage assessment…")
     from models.vlm_reasoning.pi_agent import PiAgent
     from pipeline.feedback_reader import get_few_shot_examples
     few_shot = get_few_shot_examples(
@@ -859,7 +872,8 @@ def run(
     )
     if few_shot:
         logger.info("Temporal prompt: injecting few-shot corrections into system prompt")
-    agent    = PiAgent(config, progress_callback=progress_callback, few_shot_examples=few_shot)
+    agent    = PiAgent(config, progress_callback=progress_callback, few_shot_examples=few_shot,
+                       log_cb=log_cb)
     loop_out = agent.run(image_path=image_path, trajectory_steps=trajectory_steps)
     warnings_list.extend(loop_out["warnings"])
 
@@ -1022,6 +1036,7 @@ def run(
     # ── Stage 4: SAM2 (backend, prompted by VLM boxes) + merged union ──────────
     # SAM2 is prompted by the VLM damage boxes, so it segments ONLY real damage
     # regions — never the background (no "segment-everything" hallucination).
+    _log(f"🎭 SAM2 refining {len(detections_with_bbox)} damage mask(s)…")
     sam2_boxes, vlm_masked_path = _sam2_damage(image_path, detections_with_bbox, config)
     merged = _merge_union(detections_with_bbox, sam2_boxes)
     # SAM2 mask overlay is prompted by the MERGED (VLM ∪ SAM2) boxes so the masks
@@ -1170,6 +1185,10 @@ def run(
         elapsed                 = elapsed,
         log_dir                 = config.get("trajectory", {}).get("reasoning_log_dir", "data/reasoning_logs"),
     )
+
+    _verdict = "✅ AUTO_APPROVED" if approval == "AUTO_APPROVED" else "⚠️  ESCALATE TO HUMAN"
+    _inr = f"₹{total_min:,} – ₹{total_max:,}" if total_min or total_max else "₹0"
+    _log(f"{_verdict} — {_inr} | {len(costed)} part(s) assessed")
 
     return FinalDamageReport(
         image_path                  = image_path,

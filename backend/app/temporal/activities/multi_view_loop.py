@@ -119,11 +119,16 @@ def run_view_activity(
         except Exception:
             pass
 
+    def _log_cb(msg: str) -> None:
+        from backend.app import state
+        state.push_log(job_id, f"[{view_name}] {msg}")
+
     report = orchestrator_run(
         image_path,
         cfg,
         {"claim_id": claim_id} if claim_id else None,
         progress_callback=_on_tool_call,
+        log_cb=_log_cb,
     )
     logger.info(
         f"Job {job_id}: view '{view_name}' done — "

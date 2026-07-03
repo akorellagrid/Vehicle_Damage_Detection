@@ -86,6 +86,8 @@ export interface InspectionState {
   // TEMP human-review (GEPA ground-truth collection): set when a job escalates.
   reviewSessionId: string | null;
   reviewFindings: DamagePartEntry[];
+  // Live log lines streamed from the backend while the pipeline is running.
+  logLines: string[];
 }
 
 const DEFAULT: InspectionState = {
@@ -123,6 +125,7 @@ const DEFAULT: InspectionState = {
   viewConfidence: 0,
   reviewSessionId: null,
   reviewFindings: [],
+  logLines: [],
 };
 
 let _state: InspectionState = { ...DEFAULT };
@@ -304,6 +307,7 @@ export async function runAnalysis(
     incidentAssessment: null,
     reviewSessionId: null,
     reviewFindings: [],
+    logLines: [],
   });
 
   // Smooth indeterminate progress bar while the VLM job is polling.
@@ -326,6 +330,7 @@ export async function runAnalysis(
         capturedMergedUrl = jobMergedImageUrl(jobId);
         setInspectionState({ maskUrl: capturedMaskUrl, mergedUrl: capturedMergedUrl, jobId });
       },
+      onLogUpdate: (lines) => setInspectionState({ logLines: lines }),
     });
     const report = unwrapReport(raw);
     const findings = mapReport(report);

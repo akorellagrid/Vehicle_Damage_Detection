@@ -95,6 +95,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const pendingSide = useRef<string>("Front");
+  const logScrollRef = useRef<HTMLDivElement>(null);
 
   // ── Read current state from the module-level store ───────────────────────────
   const {
@@ -106,7 +107,15 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
     reviewSessionId, reviewFindings,
     incidentDescription, incidentAssessment, view, viewConfidence,
+    logLines,
   } = getInspectionState();
+
+  // Auto-scroll the log panel to the newest line whenever lines arrive.
+  // Must be AFTER logLines is declared above.
+  useEffect(() => {
+    const el = logScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [logLines]);
 
   // ── Multi-photo handlers ──────────────────────────────────────────────────────
   function openPicker(side: string) {
@@ -171,7 +180,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       const report = await assessDamageMulti(
         provided,
         { claimId: thisClaimId, incidentDescription: getInspectionState().incidentDescription,
-          onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); } },
+          onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); },
+          onLogUpdate: (lines) => setInspectionState({ logLines: lines }) },
         (elapsed) => setInspectionState({ progress: Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90) }),
       );
       setInspectionState({ multiReport: report });
@@ -364,6 +374,117 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     { key: "heatmap3d" as const, label: "3D", show: detections.length > 0 },
   ].filter((v) => v.show);
   const activeView = views.some((v) => v.key === imageView) ? imageView : "boxes";
+
+  // ── Live log panel (shown while AI is analysing) ─────────────────────────────
+  // Only show milestone lines — filter out verbose internals (thoughts, zooms,
+  // iteration counters, AI-ready messages) so the panel stays clean.
+  const MILESTONE_EMOJIS = ["📐", "📸", "🔍", "🎯", "✓", "⚠", "✅", "🔗"];
+  const isMilestone = (line: string) =>
+    MILESTONE_EMOJIS.some((e) => line.includes(e));
+
+  function LiveLogPanel({ lines, photos: thumbPhotos, preview: singlePreview }: {
+    lines: string[];
+    photos: typeof namedPhotos;
+    preview: string | null;
+  }) {
+    const milestones = lines.filter(isMilestone);
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <style>{`
+          @keyframes logFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to   { opacity: 1; transform: none; }
+          }
+        `}</style>
+
+        {/* Photo strip — full visibility, rounded grid */}
+        {thumbPhotos.length > 0 ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px" }}>
+            {thumbPhotos.map((p) => (
+              <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden", aspectRatio: "4/3" }}>
+                <img src={p.preview} alt={p.side}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                <span style={{ position: "absolute", bottom: "8px", left: "10px", fontSize: "10px", fontWeight: 700, background: "rgba(35,35,35,0.65)", color: "#fff", padding: "2px 8px", borderRadius: "20px" }}>
+                  {p.side}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : singlePreview ? (
+          <img src={singlePreview} alt="Analysing"
+            style={{ width: "100%", maxHeight: "260px", objectFit: "contain", background: "#f5f4f0", borderRadius: "14px", display: "block" }} />
+        ) : null}
+
+        {/* Log panel — white card, gradient fade at top */}
+        <div style={{ position: "relative" }}>
+          <div style={{
+            position: "absolute", top: 0, left: 0, right: 0, height: "48px",
+            background: `linear-gradient(to bottom, ${CARD} 0%, transparent 100%)`,
+            borderRadius: "16px 16px 0 0",
+            pointerEvents: "none", zIndex: 1,
+          }} />
+
+          <div
+            ref={logScrollRef}
+            style={{
+              background: CARD,
+              border: `1px solid ${LINE}`,
+              borderRadius: "16px",
+              padding: "20px 20px 16px",
+              minHeight: "160px",
+              maxHeight: "260px",
+              overflowY: "auto",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+              scrollBehavior: "smooth",
+            }}
+          >
+            {milestones.length === 0 ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingTop: "8px" }}>
+                <div style={{ width: "7px", height: "7px", borderRadius: "50%", background: INK, flexShrink: 0 }} />
+                <span style={{ fontSize: "13px", color: SUB }}>Starting pipeline…</span>
+              </div>
+            ) : (
+              milestones.map((line, i) => {
+                const isLast  = i === milestones.length - 1;
+                const dist    = milestones.length - 1 - i;
+                const opacity = isLast ? 1 : Math.max(0.3, 1 - dist * 0.14);
+                const isDone  = line.includes("✓") || line.includes("✅") || line.includes("⚠");
+
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      display: "flex", alignItems: "flex-start", gap: "10px",
+                      opacity,
+                      transition: "opacity 0.5s ease",
+                      animation: isLast ? "logFadeIn 0.3s ease both" : undefined,
+                    }}
+                  >
+                    {/* Static status dot — no blinking */}
+                    <div style={{
+                      width: "7px", height: "7px", borderRadius: "50%", flexShrink: 0, marginTop: "6px",
+                      background: isDone ? (line.includes("⚠") ? AMBER : GREEN) : (isLast ? INK : "#c4c1ba"),
+                    }} />
+                    <span style={{
+                      fontSize: "13px",
+                      color: isLast ? INK : SUB,
+                      lineHeight: 1.5,
+                      transition: "color 0.4s ease",
+                    }}>
+                      {line}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function StageImage() {
     if (!preview) return null;
@@ -631,25 +752,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       );
     }
 
-    // Analyze — running
+    // Analyze — running: show live log panel
     if (step === "analyze" && (analyzing)) {
-      return (
-        <div style={{ position: "relative" }}>
-          {viewMode === "multi" ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px", opacity: 0.55 }}>
-              {namedPhotos.map((p) => (
-                <img key={p.id} src={p.preview} alt={p.side} style={{ width: "100%", height: "150px", objectFit: "cover", background: "#0a0f14", borderRadius: "14px", display: "block" }} />
-              ))}
-            </div>
-          ) : (
-            <img src={preview} alt="Analysing" style={{ width: "100%", maxHeight: "440px", objectFit: "contain", background: "#0a0f14", borderRadius: "18px", display: "block", opacity: 0.55 }} />
-          )}
-          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px" }}>
-            <div style={{ width: "64px", height: "64px", background: "var(--accent, #232323)", borderRadius: "20px", display: "flex", alignItems: "center", justifyContent: "center", animation: "pulse 1s infinite" }}><Zap size={28} color="var(--accent-foreground, #ffffff)" /></div>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: "#fff", textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>Analysing damage…</span>
-          </div>
-        </div>
-      );
+      return <LiveLogPanel lines={logLines} photos={viewMode === "multi" ? namedPhotos : []} preview={preview} />;
     }
 
     // Analyze done / Report — annotated stage with view chips

@@ -20,6 +20,20 @@ logger = logging.getLogger(__name__)
 # job_id → {status, result?, error?, started_at?, ...}  (transient — fine to lose on restart)
 jobs: dict[str, dict] = {}
 
+# job_id → [simplified log line, ...]  (transient, live-streamed to the UI while processing)
+job_log_lines: dict[str, list[str]] = {}
+
+
+def push_log(job_id: str, message: str) -> None:
+    """Append a user-facing log line for the given job. Thread-safe for our single-process MVP."""
+    if job_id not in job_log_lines:
+        job_log_lines[job_id] = []
+    job_log_lines[job_id].append(message)
+
+
+def clear_log(job_id: str) -> None:
+    job_log_lines.pop(job_id, None)
+
 _SESSIONS_DIR = Path("data/sessions")
 
 

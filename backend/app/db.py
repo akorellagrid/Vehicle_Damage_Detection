@@ -45,8 +45,48 @@ def get_db():
 
 
 def init_db() -> None:
-    """Create all tables if they don't yet exist. Called on app startup."""
+    """Create all tables if they don't yet exist, then seed default data."""
     # Import models so they register on Base.metadata before create_all.
     from . import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _seed_default_admin()
+
+
+_DEFAULT_ADMIN_PHONE    = "123456789"
+_DEFAULT_ADMIN_PASSWORD = "admin"
+_DEFAULT_ADMIN_NAME     = "Admin"
+
+
+def _seed_default_admin() -> None:
+    """
+    Ensure the shared team admin account exists. Idempotent — safe to run on
+    every startup. If the phone already has an account the row is left unchanged,
+    so manually changed passwords are never overwritten.
+    """
+    import logging
+    from .models import AdminUsers
+    from .auth import hash_password
+
+    log = logging.getLogger(__name__)
+    db = SessionLocal()
+    try:
+        exists = db.query(AdminUsers).filter(
+            AdminUsers.phone == _DEFAULT_ADMIN_PHONE
+        ).first()
+        if not exists:
+            db.add(AdminUsers(
+                name=_DEFAULT_ADMIN_NAME,
+                phone=_DEFAULT_ADMIN_PHONE,
+                password_hash=hash_password(_DEFAULT_ADMIN_PASSWORD),
+            ))
+            db.commit()
+            log.info(
+                f"Seeded default admin — phone: {_DEFAULT_ADMIN_PHONE} "
+                f"/ password: {_DEFAULT_ADMIN_PASSWORD}"
+            )
+    except Exception as e:
+        db.rollback()
+        log.error(f"Failed to seed default admin: {e}")
+    finally:
+        db.close()
