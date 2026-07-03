@@ -7,6 +7,7 @@ import {
   apiSignup,
   apiLogin,
   apiLogout,
+  apiMe,
   apiUpdateProfile,
   apiChangePassword,
   setToken,
@@ -23,7 +24,9 @@ const CURRENT_KEY = "vda_current_user";
 const EXPIRY_KEY = "vda_session_expiry";
 
 // How long a signed-in session stays valid without re-authenticating.
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Mirrors the server-side TTL (backend/app/auth.py USER_SESSION_TTL) — the
+// server is the enforcer; this local copy just avoids a doomed API call.
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface AuthResult {
   ok: boolean;
@@ -33,6 +36,18 @@ export interface AuthResult {
 
 function cacheUser(user: AuthUser): void {
   localStorage.setItem(CURRENT_KEY, JSON.stringify(user));
+}
+
+// The /users and /admin portals must never hold two live identities in the
+// same browser at once — otherwise editing the URL silently rides on
+// whichever token happens to still be cached, instead of forcing a fresh
+// login for the portal you're switching to. Every time the server confirms
+// THIS session is genuinely valid (fresh login/signup, or a re-verify), wipe
+// any leftover admin session so /admin always shows its login form until the
+// user deliberately signs in there again.
+function purgeAdminSession(): void {
+  localStorage.removeItem("admin_token");
+  localStorage.removeItem("admin_name");
 }
 
 // Start (or restart) the 30-day clock — called on a fresh sign in / sign up.
@@ -52,6 +67,7 @@ export async function signup(name: string, phone: string, password: string): Pro
     setToken(token);
     cacheUser(user);
     startSession();
+    purgeAdminSession();
     return { ok: true, user };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sign up failed." };
@@ -64,6 +80,7 @@ export async function login(phone: string, password: string): Promise<AuthResult
     setToken(token);
     cacheUser(user);
     startSession();
+    purgeAdminSession();
     return { ok: true, user };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Login failed." };
@@ -95,6 +112,28 @@ export function getCurrentUser(): AuthUser | null {
     return raw ? (JSON.parse(raw) as AuthUser) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Check the cached token against the server. "invalid" means the server
+ * rejected it (session revoked/expired) — local state is cleared and the
+ * caller should force re-login. "unreachable" means the check itself failed
+ * (backend down); the session is left alone.
+ */
+export async function verifySession(): Promise<"valid" | "invalid" | "unreachable"> {
+  if (!getToken()) return "invalid";
+  try {
+    const user = await apiMe();
+    if (!user) {
+      clearSession();
+      return "invalid";
+    }
+    cacheUser(user);
+    purgeAdminSession();
+    return "valid";
+  } catch {
+    return "unreachable";
   }
 }
 

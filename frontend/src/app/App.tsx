@@ -19,7 +19,8 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { getVehicles, subscribeVehicles, hydrateVehicles, resetVehicles } from "./lib/vehiclesStore";
 import { hydrateClaims, resetClaims } from "./lib/claimsStore";
 import { hydrateInsurance, resetInsurance } from "./lib/insuranceStore";
-import { getCurrentUser, logout, type AuthUser } from "./lib/authStore";
+import { getCurrentUser, logout, verifySession, type AuthUser } from "./lib/authStore";
+import { watchIdle } from "./lib/idleLogout";
 import { getSettings, subscribeSettings, hydrateSettings, resetSettings, type AppSettings } from "./lib/settingsStore";
 import type { VehicleRegistration } from "./types/vehicle";
 
@@ -104,6 +105,18 @@ export default function App() {
       resetSettings();
     }
     return unsub;
+  }, [user?.phone]);
+
+  // Security: the cached localStorage user alone must not unlock the app —
+  // re-verify the token with the server whenever a session starts (a revoked,
+  // expired, or hand-crafted token gets kicked to the login page). While
+  // signed in, auto-logout after 30 minutes of inactivity.
+  useEffect(() => {
+    if (!user) return;
+    void verifySession().then((state) => {
+      if (state === "invalid") handleLogout();
+    });
+    return watchIdle(30 * 60 * 1000, handleLogout);
   }, [user?.phone]);
 
   // Per-section document title. MUST run on every render (before the auth early

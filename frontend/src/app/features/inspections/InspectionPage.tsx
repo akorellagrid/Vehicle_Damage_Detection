@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   CheckCircle, Camera, X, Zap, FileText,
   ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft, MapPin, Plus,
+  Loader2, Circle,
 } from "lucide-react";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import type { VehicleRegistration } from "../../types/vehicle";
@@ -95,7 +96,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const pendingSide = useRef<string>("Front");
-  const logScrollRef = useRef<HTMLDivElement>(null);
 
   // ── Read current state from the module-level store ───────────────────────────
   const {
@@ -109,13 +109,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     incidentDescription, incidentAssessment, view, viewConfidence,
     logLines,
   } = getInspectionState();
-
-  // Auto-scroll the log panel to the newest line whenever lines arrive.
-  // Must be AFTER logLines is declared above.
-  useEffect(() => {
-    const el = logScrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [logLines]);
 
   // ── Multi-photo handlers ──────────────────────────────────────────────────────
   function openPicker(side: string) {
@@ -136,6 +129,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // backend's /assess/multi-view endpoint expects. ────────────────────────────
   const namedPhotos = photos.filter((p) => SIDES.includes(p.side));
   const viewMode: "single" | "multi" = namedPhotos.length >= 2 ? "multi" : "single";
+  // Photos to show in the analysing-state timeline — the named sides normally,
+  // falling back to whatever single photo is driving the pipeline (e.g. an
+  // "Extra" slot) so the panel never renders empty.
+  const logViewPhotos = namedPhotos.length > 0 ? namedPhotos : (photos[0] ? [photos[0]] : []);
 
   // Incident assessment shown for both modes (single from store; multi from report).
   const activeIncident = viewMode === "multi"
@@ -375,112 +372,170 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   ].filter((v) => v.show);
   const activeView = views.some((v) => v.key === imageView) ? imageView : "boxes";
 
-  // ── Live log panel (shown while AI is analysing) ─────────────────────────────
-  // Only show milestone lines — filter out verbose internals (thoughts, zooms,
-  // iteration counters, AI-ready messages) so the panel stays clean.
-  const MILESTONE_EMOJIS = ["📐", "📸", "🔍", "🎯", "✓", "⚠", "✅", "🔗"];
-  const isMilestone = (line: string) =>
-    MILESTONE_EMOJIS.some((e) => line.includes(e));
+  // ── Live progress panel (shown while AI is analysing) ────────────────────────
+  // Never surfaces raw backend/VLM log text (tool calls, thoughts, iteration
+  // counters, the AUTO_APPROVED/ESCALATE verdict). Instead each photo's real
+  // pipeline milestones — image read, view classified, VLM+SAM2 analysis,
+  // final verdict — are parsed off the backend's log lines into a fixed,
+  // user-facing 4-step checklist. Anything else the backend logs is ignored.
+  const STAGE_LABELS = ["Uploaded", "View identified", "Analyzing damage", "Complete"];
+  type RowStatus = "done" | "active" | "pending";
+  // Row status (Uploaded / View identified / Analyzing damage / Complete) for
+  // each cumulative stage 0–4 reached so far. Stages 2 and 3 both keep
+  // "Analyzing damage" active — reaching stage 3 (the VLM loop starting)
+  // doesn't finish that row, it's still the same in-flight step.
+  const ROW_STATUS_BY_STAGE: RowStatus[][] = [
+    ["active", "pending", "pending", "pending"],  // 0: nothing seen yet
+    ["done", "active", "pending", "pending"],      // 1: image read
+    ["done", "done", "active", "pending"],         // 2: view classified
+    ["done", "done", "active", "pending"],         // 3: VLM analysis started
+    ["done", "done", "done", "done"],              // 4: final verdict logged
+  ];
 
-  function LiveLogPanel({ lines, photos: thumbPhotos, preview: singlePreview }: {
+  interface ViewTimeline { stage: number; viewLabel: string | null; subtask: string | null; }
+  const SINGLE_VIEW_KEY = "__single__";
+
+  // Friendly sub-task labels shown under "Analyzing damage" while it's active —
+  // the VLM's tool calls (run_damage_detection / zoom_region / detect_part /
+  // next-iteration) translated to plain language, never the raw tool name or
+  // its internal reasoning text.
+  function subtaskFor(msg: string): string | null {
+    if (msg.includes("Running damage detection scan")) return "Detecting damaged parts";
+    if (msg.includes("Zooming into region")) return "Inspecting region closely";
+    if (msg.includes("Detecting part:")) return "Identifying vehicle part";
+    if (msg.includes("continuing analysis")) return "Reviewing findings";
+    return null;
+  }
+
+  function parseTimelines(lines: string[], multiView: boolean): Record<string, ViewTimeline> {
+    const out: Record<string, ViewTimeline> = {};
+    for (const raw of lines) {
+      let key = SINGLE_VIEW_KEY;
+      let msg = raw;
+      if (multiView) {
+        const m = /^\[([^\]]+)]\s*(.*)$/.exec(raw);
+        if (!m) continue;
+        [, key, msg] = m;
+      }
+      const t = out[key] ?? (out[key] = { stage: 0, viewLabel: null, subtask: null });
+      if (msg.includes("View detected")) {
+        const label = msg.split(":").slice(1).join(":").trim();
+        if (label) t.viewLabel = label.replace(/\b\w/g, (c) => c.toUpperCase());
+        t.stage = Math.max(t.stage, 2);
+      } else if (msg.includes("Image loaded")) {
+        t.stage = Math.max(t.stage, 1);
+      } else if (msg.includes("Starting AI damage assessment")) {
+        t.stage = Math.max(t.stage, 3);
+      } else if (msg.includes("AUTO_APPROVED") || msg.includes("ESCALATE TO HUMAN")) {
+        t.stage = 4;
+      } else {
+        const sub = subtaskFor(msg);
+        if (sub) t.subtask = sub;
+      }
+    }
+    return out;
+  }
+
+  function LiveLogPanel({ lines, photos: viewPhotos, multiView }: {
     lines: string[];
     photos: typeof namedPhotos;
-    preview: string | null;
+    multiView: boolean;
   }) {
-    const milestones = lines.filter(isMilestone);
+    const timelines = useMemo(() => parseTimelines(lines, multiView), [lines, multiView]);
+    const allComplete = multiView && viewPhotos.length > 0 &&
+      viewPhotos.every((p) => (timelines[p.side.toLowerCase()]?.stage ?? 0) >= 4);
 
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <style>{`
-          @keyframes logFadeIn {
-            from { opacity: 0; transform: translateY(6px); }
-            to   { opacity: 1; transform: none; }
-          }
+          @keyframes spin { to { transform: rotate(360deg); } }
         `}</style>
 
         {/* Photo strip — full visibility, rounded grid */}
-        {thumbPhotos.length > 0 ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "10px" }}>
-            {thumbPhotos.map((p) => (
-              <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden", aspectRatio: "4/3" }}>
+        {viewPhotos.length > 0 && (
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: multiView ? "repeat(auto-fit, minmax(140px, 1fr))" : "1fr",
+            gap: "10px",
+          }}>
+            {viewPhotos.map((p) => (
+              <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden" }}>
                 <img src={p.preview} alt={p.side}
-                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                  style={{
+                    width: "100%", height: multiView ? "100%" : "260px",
+                    aspectRatio: multiView ? "4/3" : undefined,
+                    objectFit: multiView ? "cover" : "contain",
+                    background: "#f5f4f0", display: "block",
+                  }} />
                 <span style={{ position: "absolute", bottom: "8px", left: "10px", fontSize: "10px", fontWeight: 700, background: "rgba(35,35,35,0.65)", color: "#fff", padding: "2px 8px", borderRadius: "20px" }}>
                   {p.side}
                 </span>
               </div>
             ))}
           </div>
-        ) : singlePreview ? (
-          <img src={singlePreview} alt="Analysing"
-            style={{ width: "100%", maxHeight: "260px", objectFit: "contain", background: "#f5f4f0", borderRadius: "14px", display: "block" }} />
-        ) : null}
+        )}
 
-        {/* Log panel — white card, gradient fade at top */}
-        <div style={{ position: "relative" }}>
-          <div style={{
-            position: "absolute", top: 0, left: 0, right: 0, height: "48px",
-            background: `linear-gradient(to bottom, ${CARD} 0%, transparent 100%)`,
-            borderRadius: "16px 16px 0 0",
-            pointerEvents: "none", zIndex: 1,
-          }} />
-
-          <div
-            ref={logScrollRef}
-            style={{
-              background: CARD,
-              border: `1px solid ${LINE}`,
-              borderRadius: "16px",
-              padding: "20px 20px 16px",
-              minHeight: "160px",
-              maxHeight: "260px",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: "12px",
-              scrollBehavior: "smooth",
-            }}
-          >
-            {milestones.length === 0 ? (
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingTop: "8px" }}>
-                <div style={{ width: "7px", height: "7px", borderRadius: "50%", background: INK, flexShrink: 0 }} />
-                <span style={{ fontSize: "13px", color: SUB }}>Starting pipeline…</span>
+        {/* Timeline panel — one checklist per uploaded photo. No internal scroll:
+            it grows with the page so every photo's progress stays visible at once. */}
+        <div
+          style={{
+            background: CARD,
+            border: `1px solid ${LINE}`,
+            borderRadius: "16px",
+            padding: "18px 20px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "18px",
+          }}
+        >
+          {viewPhotos.map((p) => {
+            const key = multiView ? p.side.toLowerCase() : SINGLE_VIEW_KEY;
+            const t = timelines[key] ?? { stage: 0, viewLabel: null, subtask: null };
+            const rowStatuses = ROW_STATUS_BY_STAGE[t.stage] ?? ROW_STATUS_BY_STAGE[0];
+            return (
+              <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
+                {multiView && (
+                  <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: SUB }}>
+                    {p.side}
+                  </span>
+                )}
+                {STAGE_LABELS.map((label, i) => {
+                  const status = rowStatuses[i];
+                  const text = i === 1 && t.viewLabel ? `View identified (${t.viewLabel})` : label;
+                  const showSubtask = i === 2 && status === "active" && t.subtask;
+                  return (
+                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
+                        {status === "done" && <CheckCircle size={15} color={GREEN} />}
+                        {status === "active" && <Loader2 size={15} color={INK} style={{ animation: "spin 0.9s linear infinite" }} />}
+                        {status === "pending" && <Circle size={15} color="#c4c1ba" />}
+                        <span style={{
+                          fontSize: "13px",
+                          color: status === "pending" ? SUB : INK,
+                          fontWeight: status === "active" ? 600 : 400,
+                        }}>
+                          {text}
+                        </span>
+                      </div>
+                      {showSubtask && (
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", paddingLeft: "24px" }}>
+                          <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#c4c1ba", flexShrink: 0 }} />
+                          <span style={{ fontSize: "12px", color: SUB }}>{t.subtask}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            ) : (
-              milestones.map((line, i) => {
-                const isLast  = i === milestones.length - 1;
-                const dist    = milestones.length - 1 - i;
-                const opacity = isLast ? 1 : Math.max(0.3, 1 - dist * 0.14);
-                const isDone  = line.includes("✓") || line.includes("✅") || line.includes("⚠");
+            );
+          })}
 
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      display: "flex", alignItems: "flex-start", gap: "10px",
-                      opacity,
-                      transition: "opacity 0.5s ease",
-                      animation: isLast ? "logFadeIn 0.3s ease both" : undefined,
-                    }}
-                  >
-                    {/* Static status dot — no blinking */}
-                    <div style={{
-                      width: "7px", height: "7px", borderRadius: "50%", flexShrink: 0, marginTop: "6px",
-                      background: isDone ? (line.includes("⚠") ? AMBER : GREEN) : (isLast ? INK : "#c4c1ba"),
-                    }} />
-                    <span style={{
-                      fontSize: "13px",
-                      color: isLast ? INK : SUB,
-                      lineHeight: 1.5,
-                      transition: "color 0.4s ease",
-                    }}>
-                      {line}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
+          {allComplete && (
+            <div style={{ display: "flex", alignItems: "center", gap: "9px", paddingTop: "6px", borderTop: `1px solid ${LINE}` }}>
+              <Loader2 size={15} color={INK} style={{ animation: "spin 0.9s linear infinite" }} />
+              <span style={{ fontSize: "13px", color: INK, fontWeight: 600 }}>Generating final estimate…</span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -754,7 +809,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
     // Analyze — running: show live log panel
     if (step === "analyze" && (analyzing)) {
-      return <LiveLogPanel lines={logLines} photos={viewMode === "multi" ? namedPhotos : []} preview={preview} />;
+      return <LiveLogPanel lines={logLines} photos={logViewPhotos} multiView={viewMode === "multi"} />;
     }
 
     // Analyze done / Report — annotated stage with view chips

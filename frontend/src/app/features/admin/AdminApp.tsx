@@ -16,6 +16,7 @@
  */
 
 import { useState, useEffect } from "react";
+import { watchIdle } from "../../lib/idleLogout";
 import { AdminAuthOut, adminLogout, adminMe } from "./adminApi";
 import { AdminLoginPage }         from "./AdminLoginPage";
 import { AdminOverviewPage }      from "./AdminOverviewPage";
@@ -29,6 +30,18 @@ import { AdminNotificationsPage } from "./AdminNotificationsPage";
 import { AdminSettingsPage }      from "./AdminSettingsPage";
 
 type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export" | "notifications" | "settings";
+
+// The /admin and /users portals must never hold two live identities in the
+// same browser at once — otherwise editing the URL silently rides on
+// whichever token happens to still be cached. Every time the server confirms
+// an admin session is genuinely valid (fresh login, or a re-verify), wipe any
+// leftover user session so /users always shows its login form until someone
+// deliberately signs in there again.
+function purgeUserSession(): void {
+  localStorage.removeItem("vda_token");
+  localStorage.removeItem("vda_current_user");
+  localStorage.removeItem("vda_session_expiry");
+}
 
 export function AdminApp() {
   // "verifying" = token check in-flight; prevents flash of admin content
@@ -57,6 +70,7 @@ export function AdminApp() {
         // Token is valid — restore name in case it changed
         setAdminName(me.name ?? localStorage.getItem("admin_name") ?? "Admin");
         setPage("overview");
+        purgeUserSession();
       })
       .catch(() => {
         // Token is invalid / expired / not an admin — boot them out
@@ -69,9 +83,18 @@ export function AdminApp() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Auto-logout after 15 minutes of inactivity — admin sessions are sensitive,
+  // so the idle window is tighter than the user app's 30 minutes.
+  useEffect(() => {
+    if (verifying || page === "login") return;
+    return watchIdle(15 * 60 * 1000, () => { void handleLogout(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verifying, page === "login"]);
+
   function handleAuth(auth: AdminAuthOut) {
     setAdminName(auth.name);
     setPage("overview");
+    purgeUserSession();
   }
 
   async function handleLogout() {

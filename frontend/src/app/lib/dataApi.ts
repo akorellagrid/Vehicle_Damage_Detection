@@ -65,6 +65,19 @@ export async function apiLogin(phone: string, password: string): Promise<AuthRes
   return res.json();
 }
 
+/**
+ * Verify the stored token against the server. Returns the user if the token
+ * is valid, null if the server rejected it (401/403 — stale, revoked, or
+ * forged). Throws on network/server errors so callers don't log someone out
+ * just because the backend is briefly unreachable.
+ */
+export async function apiMe(): Promise<PublicUser | null> {
+  const res = await fetch(`${API_BASE_URL}/auth/me`, { headers: authHeaders(false) });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error(await detail(res, "Session check failed"));
+  return res.json();
+}
+
 export async function apiLogout(): Promise<void> {
   try {
     await fetch(`${API_BASE_URL}/auth/logout`, { method: "POST", headers: authHeaders() });

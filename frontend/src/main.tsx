@@ -2,9 +2,39 @@
 import { createRoot } from "react-dom/client";
 import App from "./app/App.tsx";
 import { AdminApp } from "./app/features/admin/AdminApp.tsx";
+import { getCurrentUser } from "./app/lib/authStore";
 import "./styles/index.css";
 
-const isAdmin = window.location.pathname.startsWith("/admin");
+// ── Portal guard ──────────────────────────────────────────────────────────────
+// /users and /admin are separate portals with separate sessions. Someone signed
+// in to one must not reach the other by editing the URL — bounce them back to
+// their own portal for the common case where only one session is cached. This
+// redirect is UX only; the real enforcement is layered:
+//   1. Server-side: user tokens are rejected on /admin/* endpoints and admin
+//      tokens on user endpoints (see backend/app/auth.py, auth_admin.py).
+//   2. Each app re-verifies its token with the server on mount, so a hand-
+//      crafted or forged localStorage entry gets kicked out.
+//   3. Mutual exclusivity: the moment either portal's session is confirmed
+//      valid by the server, it purges the OTHER portal's cached token (see
+//      purgeAdminSession in authStore.ts / purgeUserSession in AdminApp.tsx).
+//      So even if a browser once held two legitimately-issued tokens (e.g.
+//      from testing both logins), the first successful visit to either portal
+//      collapses it back to one live session — switching back requires a
+//      fresh login, it never silently rides on a leftover token.
+const path = window.location.pathname;
+const hasAdminSession = !!localStorage.getItem("admin_token");
+const hasUserSession = !!getCurrentUser();
+
+let isAdmin = path.startsWith("/admin");
+if (isAdmin && !hasAdminSession && hasUserSession) {
+  // Signed-in regular user typed /admin — back to the user portal.
+  window.history.replaceState({}, "", "/users");
+  isAdmin = false;
+} else if (path.startsWith("/users") && !hasUserSession && hasAdminSession) {
+  // Signed-in admin typed /users — back to the admin portal.
+  window.history.replaceState({}, "", "/admin");
+  isAdmin = true;
+}
 
 createRoot(document.getElementById("root")!).render(
   isAdmin ? <AdminApp /> : <App />
