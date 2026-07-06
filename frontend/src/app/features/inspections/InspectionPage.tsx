@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   CheckCircle, Camera, X, Zap, FileText,
-  ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft, MapPin, Plus,
+  ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft, MapPin,
   Loader2, Circle,
 } from "lucide-react";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
@@ -121,7 +121,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     if (fileRef.current) fileRef.current.value = "";
   }
   const photoFor = (side: string) => photos.find((p) => p.side === side);
-  const extraPhotos = photos.filter((p) => p.side === "Extra");
 
   // ── Multi-view assessment — 2+ named-side photos route through the backend's
   // multi-view pipeline instead of the single-image one. Derived from `photos`
@@ -130,8 +129,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   const namedPhotos = photos.filter((p) => SIDES.includes(p.side));
   const viewMode: "single" | "multi" = namedPhotos.length >= 2 ? "multi" : "single";
   // Photos to show in the analysing-state timeline — the named sides normally,
-  // falling back to whatever single photo is driving the pipeline (e.g. an
-  // "Extra" slot) so the panel never renders empty.
+  // falling back to the primary photo so the panel never renders empty.
   const logViewPhotos = namedPhotos.length > 0 ? namedPhotos : (photos[0] ? [photos[0]] : []);
 
   // Incident assessment shown for both modes (single from store; multi from report).
@@ -407,6 +405,17 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return null;
   }
 
+  // The single current-step caption shown fading in/out over each photo while
+  // it's processing — mirrors whichever row is "active" in that photo's
+  // checklist (falling back to the sub-task text for "Analyzing damage").
+  function activeStepLabel(t: ViewTimeline): string {
+    const rowStatuses = ROW_STATUS_BY_STAGE[t.stage] ?? ROW_STATUS_BY_STAGE[0];
+    const activeIdx = rowStatuses.indexOf("active");
+    if (activeIdx === -1) return "Complete";
+    if (activeIdx === 2 && t.subtask) return t.subtask;
+    return STAGE_LABELS[activeIdx];
+  }
+
   function parseTimelines(lines: string[], multiView: boolean): Record<string, ViewTimeline> {
     const out: Record<string, ViewTimeline> = {};
     for (const raw of lines) {
@@ -449,94 +458,111 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <style>{`
           @keyframes spin { to { transform: rotate(360deg); } }
+          @keyframes stepCaptionIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to   { opacity: 1; transform: none; }
+          }
+          @keyframes stepCaptionPulse {
+            0%, 100% { opacity: 1; }
+            50%      { opacity: 0.45; }
+          }
+          @keyframes processingVeil {
+            0%, 100% { opacity: 0.12; }
+            50%      { opacity: 0.4; }
+          }
+          @keyframes textCrossfade {
+            from { opacity: 0; }
+            to   { opacity: 1; }
+          }
         `}</style>
 
-        {/* Photo strip — full visibility, rounded grid */}
+        {/* Photo grid — 2 columns; each tile carries its own live, fading step
+            caption, so there's no separate checklist repeating the same info below. */}
         {viewPhotos.length > 0 && (
           <div style={{
             display: "grid",
-            gridTemplateColumns: multiView ? "repeat(auto-fit, minmax(140px, 1fr))" : "1fr",
+            gridTemplateColumns: multiView ? "repeat(2, 1fr)" : "1fr",
             gap: "10px",
           }}>
-            {viewPhotos.map((p) => (
-              <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden" }}>
-                <img src={p.preview} alt={p.side}
-                  style={{
-                    width: "100%", height: multiView ? "100%" : "260px",
-                    aspectRatio: multiView ? "4/3" : undefined,
-                    objectFit: multiView ? "cover" : "contain",
-                    background: "#f5f4f0", display: "block",
+            {viewPhotos.map((p) => {
+              const key = multiView ? p.side.toLowerCase() : SINGLE_VIEW_KEY;
+              // The backend processes views ONE AT A TIME (Ollama is single-threaded,
+              // so running them in parallel would just queue behind each other with
+              // no speed benefit — see multi_view_assessment.py). A view with no log
+              // lines yet hasn't been picked up at all, so it's shown as "Waiting…"
+              // (static, dim) rather than falsely animating as if it were active —
+              // that's what made every tile look like it was "reloading" together.
+              const started = key in timelines;
+              const t = timelines[key] ?? { stage: 0, viewLabel: null, subtask: null };
+              const label = started ? activeStepLabel(t) : "Waiting…";
+              const done = t.stage >= 4;
+              // The outer caption container only remounts on a PHASE change
+              // (waiting → active → done), so its entrance/pulse animation runs
+              // once per phase. The text inside gets its own quick, independent
+              // crossfade whenever the specific label changes (e.g. between tool
+              // calls) — that no longer restarts the icon or the whole caption.
+              const phaseKey = done ? "done" : started ? "active" : "waiting";
+              return (
+                <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden" }}>
+                  <img src={p.preview} alt={p.side}
+                    style={{
+                      width: "100%", height: multiView ? "100%" : "260px",
+                      aspectRatio: multiView ? "4/3" : undefined,
+                      objectFit: multiView ? "cover" : "contain",
+                      background: "#f5f4f0", display: "block",
+                    }} />
+                  {/* Fades in/out over the whole photo while it's actively processing;
+                      a static dim veil while queued; gone entirely once Complete. */}
+                  {!done && (
+                    <div style={started
+                      ? { position: "absolute", inset: 0, background: "#000", animation: "processingVeil 2.2s ease-in-out infinite", pointerEvents: "none" }
+                      : { position: "absolute", inset: 0, background: "#000", opacity: 0.22, pointerEvents: "none" }}
+                    />
+                  )}
+                  <div style={{
+                    position: "absolute", inset: 0,
+                    background: "linear-gradient(to top, rgba(10,15,20,0.68), transparent 45%)",
+                    pointerEvents: "none",
                   }} />
-                <span style={{ position: "absolute", bottom: "8px", left: "10px", fontSize: "10px", fontWeight: 700, background: "rgba(35,35,35,0.65)", color: "#fff", padding: "2px 8px", borderRadius: "20px" }}>
-                  {p.side}
-                </span>
-              </div>
-            ))}
+                  <span style={{ position: "absolute", top: "8px", left: "10px", fontSize: "10px", fontWeight: 700, background: "rgba(35,35,35,0.65)", color: "#fff", padding: "2px 8px", borderRadius: "20px" }}>
+                    {p.side}
+                  </span>
+                  <div
+                    key={phaseKey}
+                    style={{
+                      position: "absolute", left: "10px", right: "10px", bottom: "9px",
+                      display: "flex", alignItems: "center", gap: "6px",
+                      ...(phaseKey === "active" && {
+                        animation: "stepCaptionIn 0.4s ease both, stepCaptionPulse 1.8s ease-in-out 0.4s infinite",
+                      }),
+                    }}
+                  >
+                    {done
+                      ? <CheckCircle size={12} color="#4ade80" style={{ flexShrink: 0 }} />
+                      : started
+                        ? <Loader2 size={12} color="#fff" style={{ flexShrink: 0, animation: "spin 0.9s linear infinite" }} />
+                        : <Circle size={12} color="rgba(255,255,255,0.55)" style={{ flexShrink: 0 }} />}
+                    <span key={label} style={{
+                      fontSize: "11.5px", fontWeight: 600, lineHeight: 1.3,
+                      color: started || done ? "#fff" : "rgba(255,255,255,0.55)",
+                      display: "inline-block",
+                      animation: "textCrossfade 0.3s ease",
+                    }}>
+                      {label}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Timeline panel — one checklist per uploaded photo. No internal scroll:
-            it grows with the page so every photo's progress stays visible at once. */}
-        <div
-          style={{
-            background: CARD,
-            border: `1px solid ${LINE}`,
-            borderRadius: "16px",
-            padding: "18px 20px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "18px",
-          }}
-        >
-          {viewPhotos.map((p) => {
-            const key = multiView ? p.side.toLowerCase() : SINGLE_VIEW_KEY;
-            const t = timelines[key] ?? { stage: 0, viewLabel: null, subtask: null };
-            const rowStatuses = ROW_STATUS_BY_STAGE[t.stage] ?? ROW_STATUS_BY_STAGE[0];
-            return (
-              <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: "9px" }}>
-                {multiView && (
-                  <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: SUB }}>
-                    {p.side}
-                  </span>
-                )}
-                {STAGE_LABELS.map((label, i) => {
-                  const status = rowStatuses[i];
-                  const text = i === 1 && t.viewLabel ? `View identified (${t.viewLabel})` : label;
-                  const showSubtask = i === 2 && status === "active" && t.subtask;
-                  return (
-                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                        {status === "done" && <CheckCircle size={15} color={GREEN} />}
-                        {status === "active" && <Loader2 size={15} color={INK} style={{ animation: "spin 0.9s linear infinite" }} />}
-                        {status === "pending" && <Circle size={15} color="#c4c1ba" />}
-                        <span style={{
-                          fontSize: "13px",
-                          color: status === "pending" ? SUB : INK,
-                          fontWeight: status === "active" ? 600 : 400,
-                        }}>
-                          {text}
-                        </span>
-                      </div>
-                      {showSubtask && (
-                        <div style={{ display: "flex", alignItems: "center", gap: "7px", paddingLeft: "24px" }}>
-                          <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#c4c1ba", flexShrink: 0 }} />
-                          <span style={{ fontSize: "12px", color: SUB }}>{t.subtask}</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-
-          {allComplete && (
-            <div style={{ display: "flex", alignItems: "center", gap: "9px", paddingTop: "6px", borderTop: `1px solid ${LINE}` }}>
-              <Loader2 size={15} color={INK} style={{ animation: "spin 0.9s linear infinite" }} />
-              <span style={{ fontSize: "13px", color: INK, fontWeight: 600 }}>Generating final estimate…</span>
-            </div>
-          )}
-        </div>
+        {allComplete && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "9px", padding: "14px", background: CARD, border: `1px solid ${LINE}`, borderRadius: "14px" }}>
+            <Loader2 size={15} color={INK} style={{ animation: "spin 0.9s linear infinite" }} />
+            <span style={{ fontSize: "13px", color: INK, fontWeight: 600 }}>Generating final estimate…</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -670,7 +696,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return null;
   }
 
-  // ── Multi-photo upload grid (4 sides + add more, max 6) ──────────────────────
+  // ── Multi-photo upload grid — front/rear/left/right, 2×2 ─────────────────────
   function PhotoGrid() {
     const primaryId = photos[0]?.id;
     const anim = (i: number): React.CSSProperties => ({ animation: "tileIn 0.55s cubic-bezier(0.16,1,0.3,1) both", animationDelay: `${i * 0.07}s` });
@@ -710,16 +736,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           <span style={{ fontSize: "12px", fontWeight: 700, color: INK, background: SOFT, borderRadius: "999px", padding: "7px 14px", whiteSpace: "nowrap" }}>{photos.length}/{MAX_PHOTOS}</span>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(248px, 1fr))", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
           {SIDES.map((s) => { const p = photoFor(s); const i = idx++; return p ? filledTile(p, i) : emptyTile(s, i); })}
-          {extraPhotos.map((p) => filledTile(p, idx++))}
-          {photos.length < MAX_PHOTOS && (
-            <button className="ptile-add" onClick={() => openPicker("Extra")}
-              style={{ aspectRatio: "4 / 3", borderRadius: "20px", border: `1px solid ${LINE}`, background: CARD, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "11px", color: SUB, ...anim(idx++) }}>
-              <span style={{ width: "52px", height: "52px", borderRadius: "999px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={24} color="var(--accent-foreground, #ffffff)" /></span>
-              <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>Add more</span>
-            </button>
-          )}
         </div>
       </div>
     );

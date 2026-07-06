@@ -39,11 +39,11 @@ export type ImageView = "boxes" | "mask" | "merged" | "heatmap" | "heatmap3d";
 
 export interface UploadPhoto {
   id: string;
-  side: string;       // "Front" | "Rear" | "Left" | "Right" | "Extra"
+  side: string;       // "Front" | "Rear" | "Left" | "Right"
   file: File;
   preview: string;
 }
-export const MAX_PHOTOS = 6;
+export const MAX_PHOTOS = 4;
 
 export interface InspectionState {
   step: InspectionStep;
@@ -145,12 +145,12 @@ export function subscribeInspection(cb: () => void): () => void {
   return () => _listeners.delete(cb);
 }
 
-/** Add or replace a photo (named sides replace; "Extra" appends). Keeps file/preview synced to the primary. */
+/** Add or replace a photo for a named side. Keeps file/preview synced to the primary. */
 export function addPhoto(side: string, file: File): void {
   const photos = _state.photos.slice();
   const preview = URL.createObjectURL(file);
   const id = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
-  const idx = side !== "Extra" ? photos.findIndex((p) => p.side === side) : -1;
+  const idx = photos.findIndex((p) => p.side === side);
   if (idx >= 0) {
     URL.revokeObjectURL(photos[idx].preview);
     photos[idx] = { id, side, file, preview };
