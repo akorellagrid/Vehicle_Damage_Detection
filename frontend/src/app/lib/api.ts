@@ -3,6 +3,7 @@
 // The backend enables permissive CORS, so the browser can call it directly.
 
 import { formatMoney } from "./currency";
+import { getToken } from "./dataApi";
 
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
@@ -265,9 +266,11 @@ export async function assessDamage(
   if (opts.incidentDescription?.trim())
     form.append("incident_description", opts.incidentDescription.trim());
 
-  // 1. Kick off the job.
+  // 1. Kick off the job — include the auth token so the backend records user_id.
+  const token = getToken();
   const start = await fetch(`${API_BASE_URL}/assess`, {
     method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
     signal,
   });
@@ -359,8 +362,10 @@ export async function assessDamageMulti(
   if (opts.incidentDescription?.trim())
     form.append("incident_description", opts.incidentDescription.trim());
 
+  const token2 = getToken();
   const start = await fetch(`${API_BASE_URL}/assess/multi-view`, {
     method: "POST",
+    headers: token2 ? { Authorization: `Bearer ${token2}` } : {},
     body: form,
     signal,
   });

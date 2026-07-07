@@ -27,9 +27,10 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session as DBSession
 
 from .. import state
+from ..auth import optional_user
 from ..core import config
 from ..db import get_db
-from ..models import ClaimImage, AssessmentJob
+from ..models import ClaimImage, AssessmentJob, User
 from ..services.assessment import run_assessment_job
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ async def assess_damage(
     vehicle_id: str = Form(default=None),
     incident_description: str = Form(default=None),
     db: DBSession = Depends(get_db),
+    user: User | None = Depends(optional_user),
 ):
     if image.content_type not in config.ALLOWED_IMAGE_TYPES:
         raise HTTPException(
@@ -78,6 +80,7 @@ async def assess_damage(
         # as the run progresses (finalize, HITL resolve/expire, or failure).
         db.add(AssessmentJob(
             job_id=job_id,
+            user_id=user.id if user else None,
             claim_id=claim_id,
             vehicle_id=vehicle_id,
             status="processing",
@@ -112,7 +115,8 @@ async def assess_damage(
         }
         asyncio.create_task(
             run_assessment_job(job_id, save_path, cfg, claim_id, vehicle_id,
-                               incident_description=incident_description)
+                               incident_description=incident_description,
+                               user_id=user.id if user else None)
         )
         logger.info(
             f"Job queued: {job_id} | original image saved to DB ({len(image_bytes):,} bytes)"

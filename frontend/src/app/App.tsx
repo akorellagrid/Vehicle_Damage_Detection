@@ -3,6 +3,7 @@ import { LandingPage } from "./features/auth/LandingPage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { SignupPage } from "./features/auth/SignupPage";
 import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage";
+import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
 import { Sidebar } from "./layouts/Sidebar";
 import { TopBar } from "./layouts/TopBar";
 import { ToastHost } from "./layouts/ToastHost";
@@ -26,7 +27,7 @@ import type { VehicleRegistration } from "./types/vehicle";
 
 type Page = string;
 
-const AUTH_PAGES = new Set(["landing", "login", "signup", "forgot-password"]);
+const AUTH_PAGES = new Set(["landing", "login", "signup", "forgot-password", "reset-password"]);
 
 const pageMeta: Record<string, { title: string; breadcrumb: string[] }> = {
   dashboard: { title: "Dashboard", breadcrumb: ["Home"] },
@@ -56,10 +57,14 @@ function PlaceholderPage({ title }: { title: string }) {
 }
 
 /** Determine which page to show based on the URL path at mount time.
- *  / → always landing (even if logged in — the root is public)
- *  /users → dashboard if logged in, login form if not
+ *  /reset-password?token=… → reset-password page (must come from email link)
+ *  /users                  → dashboard if logged in, login form if not
+ *  /                       → landing page
  */
 function _initPage(): Page {
+  if (window.location.pathname === "/reset-password") {
+    return "reset-password";
+  }
   if (window.location.pathname.startsWith("/users")) {
     return getCurrentUser() ? "dashboard" : "login";
   }
@@ -153,11 +158,15 @@ export default function App() {
 
   // ── Not authenticated → auth pages only ────────────────────────────────────
   if (!user) {
-    if (currentPage === "login") return <LoginPage onNavigate={handleNavigate} onAuth={handleAuth} />;
-    if (currentPage === "signup") return <SignupPage onNavigate={handleNavigate} onAuth={handleAuth} />;
+    if (currentPage === "login")           return <LoginPage onNavigate={handleNavigate} onAuth={handleAuth} />;
+    if (currentPage === "signup")          return <SignupPage onNavigate={handleNavigate} onAuth={handleAuth} />;
     if (currentPage === "forgot-password") return <ForgotPasswordPage onNavigate={handleNavigate} />;
+    if (currentPage === "reset-password")  return <ResetPasswordPage onNavigate={handleNavigate} />;
     return <LandingPage onNavigate={handleNavigate} />;
   }
+
+  // Reset-password page is accessible even when logged in (e.g. clicked link while already signed in)
+  if (currentPage === "reset-password") return <ResetPasswordPage onNavigate={handleNavigate} />;
 
   // Authenticated but explicitly on the landing page (URL = /) — show it as-is.
   if (currentPage === "landing") {

@@ -4,13 +4,16 @@ Vehicle / claim / settings payloads are passed through as raw JSON objects whose
 shape is owned by the frontend TypeScript types, so they are not duplicated here.
 """
 
-from pydantic import BaseModel #type: ignore
+from typing import Optional
+
+from pydantic import BaseModel, EmailStr  # type: ignore
 
 
 class SignupIn(BaseModel):
     name: str
     phone: str
     password: str
+    email: Optional[str] = None
 
 
 class LoginIn(BaseModel):
@@ -21,8 +24,18 @@ class LoginIn(BaseModel):
 class PublicUser(BaseModel):
     name: str
     phone: str
+    email: Optional[str] = None
 
 
 class AuthOut(BaseModel):
     token: str
     user: PublicUser
+
+
+class ForgotPasswordIn(BaseModel):
+    phone: str   # The user's registered phone number; backend looks up their email
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str

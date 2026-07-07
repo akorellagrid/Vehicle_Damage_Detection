@@ -12,19 +12,34 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 -- =====================================================
 -- USERS
--- PK is a UUID hex string generated in Python (_uuid()).
--- Phone is the login credential (no email in the current auth flow).
+-- Phone is the login credential; email is used for password reset
+-- and analysis-complete notifications.
 -- =====================================================
 CREATE TABLE IF NOT EXISTS users (
     id          VARCHAR PRIMARY KEY,
     name        VARCHAR NOT NULL,
     phone       VARCHAR NOT NULL,
+    email       VARCHAR,
     password_hash VARCHAR NOT NULL,
     created_at  TIMESTAMPTZ DEFAULT NOW(),
-    CONSTRAINT uq_users_phone UNIQUE (phone)
+    CONSTRAINT uq_users_phone UNIQUE (phone),
+    CONSTRAINT uq_users_email UNIQUE (email)
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+
+-- Migration: add email column to existing tables (safe to run repeatedly)
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='users' AND column_name='email'
+    ) THEN
+        ALTER TABLE users ADD COLUMN email VARCHAR;
+        ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE (email);
+        CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+    END IF;
+END $$;
 
 -- =====================================================
 -- SESSIONS
@@ -37,6 +52,20 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions (user_id);
+
+-- =====================================================
+-- PASSWORD RESET TOKENS
+-- Single-use, expires in 1 hour. used_at is set when consumed.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    token       VARCHAR PRIMARY KEY,
+    user_id     VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ DEFAULT NOW(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_prt_user_id ON password_reset_tokens (user_id);
 
 -- =====================================================
 -- VEHICLES
@@ -124,6 +153,7 @@ CREATE INDEX IF NOT EXISTS idx_claim_images_job_type ON claim_images (job_id, im
 -- =====================================================
 CREATE TABLE IF NOT EXISTS assessment_jobs (
     job_id              VARCHAR PRIMARY KEY,
+    user_id             VARCHAR REFERENCES users(id) ON DELETE SET NULL,
     claim_id            VARCHAR,
     vehicle_id          VARCHAR,
     parent_job_id       VARCHAR,
@@ -141,6 +171,18 @@ CREATE TABLE IF NOT EXISTS assessment_jobs (
 CREATE INDEX IF NOT EXISTS idx_assessment_jobs_claim_id ON assessment_jobs (claim_id);
 CREATE INDEX IF NOT EXISTS idx_assessment_jobs_created_at ON assessment_jobs (created_at);
 CREATE INDEX IF NOT EXISTS idx_assessment_jobs_parent_job_id ON assessment_jobs (parent_job_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_jobs_user_id ON assessment_jobs (user_id);
+
+-- Migration: add user_id to existing assessment_jobs table
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='assessment_jobs' AND column_name='user_id'
+    ) THEN
+        ALTER TABLE assessment_jobs ADD COLUMN user_id VARCHAR REFERENCES users(id) ON DELETE SET NULL;
+        CREATE INDEX IF NOT EXISTS idx_assessment_jobs_user_id ON assessment_jobs (user_id);
+    END IF;
+END $$;
 
 -- =====================================================
 -- ADMIN USERS

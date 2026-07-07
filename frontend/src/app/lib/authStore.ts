@@ -10,6 +10,8 @@ import {
   apiMe,
   apiUpdateProfile,
   apiChangePassword,
+  apiForgotPassword,
+  apiResetPassword,
   setToken,
   clearToken,
   getToken,
@@ -18,6 +20,7 @@ import {
 export interface AuthUser {
   name: string;
   phone: string;
+  email?: string | null;
 }
 
 const CURRENT_KEY = "vda_current_user";
@@ -61,9 +64,14 @@ function clearSession(): void {
   localStorage.removeItem(EXPIRY_KEY);
 }
 
-export async function signup(name: string, phone: string, password: string): Promise<AuthResult> {
+export async function signup(
+  name: string,
+  phone: string,
+  password: string,
+  email?: string,
+): Promise<AuthResult> {
   try {
-    const { token, user } = await apiSignup(name, phone, password);
+    const { token, user } = await apiSignup(name, phone, password, email);
     setToken(token);
     cacheUser(user);
     startSession();
@@ -153,6 +161,26 @@ export async function changePassword(currentPassword: string, newPassword: strin
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not change password." };
+  }
+}
+
+/** Send a password-reset link to the email address associated with this phone number. */
+export async function forgotPassword(phone: string): Promise<AuthResult> {
+  try {
+    await apiForgotPassword(phone);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Request failed. Please try again." };
+  }
+}
+
+/** Consume a reset token and set a new password. */
+export async function resetPassword(token: string, newPassword: string): Promise<AuthResult> {
+  try {
+    await apiResetPassword(token, newPassword);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Password reset failed." };
   }
 }
 

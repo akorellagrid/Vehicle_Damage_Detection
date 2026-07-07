@@ -39,20 +39,47 @@ async function detail(res: Response, fallback: string): Promise<string> {
 export interface PublicUser {
   name: string;
   phone: string;
+  email?: string | null;
 }
 export interface AuthResponse {
   token: string;
   user: PublicUser;
 }
 
-export async function apiSignup(name: string, phone: string, password: string): Promise<AuthResponse> {
+export async function apiSignup(
+  name: string,
+  phone: string,
+  password: string,
+  email?: string,
+): Promise<AuthResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, phone, password }),
+    body: JSON.stringify({ name, phone, password, email: email || null }),
   });
   if (!res.ok) throw new Error(await detail(res, "Sign up failed"));
   return res.json();
+}
+
+/** Request a password-reset link via phone number.
+ *  The backend looks up the email linked to that phone and sends the link there. */
+export async function apiForgotPassword(phone: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone }),
+  });
+  if (!res.ok) throw new Error(await detail(res, "Request failed"));
+}
+
+/** Consume a reset token and set a new password. */
+export async function apiResetPassword(token: string, newPassword: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  if (!res.ok) throw new Error(await detail(res, "Password reset failed"));
 }
 
 export async function apiLogin(phone: string, password: string): Promise<AuthResponse> {

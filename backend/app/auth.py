@@ -73,3 +73,17 @@ def current_user(
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired — please sign in again")
     return session.user
+
+
+def optional_user(
+    authorization: str | None = Header(default=None),
+    db: DBSession = Depends(get_db),
+) -> User | None:
+    """Like current_user but returns None instead of raising 401 when no token is provided."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    session = db.get(Session, token)
+    if session:
+        return session.user
+    return None

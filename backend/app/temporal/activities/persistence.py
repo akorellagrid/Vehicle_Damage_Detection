@@ -109,12 +109,18 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
     the admin dashboard. status is "pending_review" when escalated (updated
     again by update_job_status_activity once HITL resolves/expires), else
     "complete".
+
+    When the job reaches "complete" and the submitting user has an email
+    address on file, a notification email is sent via SendGrid.
     """
     from backend.app.db import SessionLocal
-    from backend.app.models import AssessmentJob
+    from backend.app.models import AssessmentJob, User
 
     report = result.report
     status = "pending_review" if result.approval_decision == "ESCALATE_TO_HUMAN" else "complete"
+
+    user_email: str | None = None
+    user_name: str | None  = None
 
     db = SessionLocal()
     try:
@@ -129,6 +135,20 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
         row.report = report
         row.session_id = session_id
         row.completed_at = datetime.now(timezone.utc)
+
+        # Capture user contact details before closing the session
+        if status == "complete" and row.user_id:
+            user = db.get(User, row.user_id)
+            if user and user.email:
+                user_email = user.email
+                user_name  = user.name
+            elif user:
+                logger.warning(
+                    f"Job {job_id}: user {row.user_id[:8]}... has no email on file — "
+                    "analysis-complete email will not be sent. "
+                    "Ask the user to add an email in their profile settings."
+                )
+
         db.commit()
     except Exception:
         db.rollback()
@@ -142,6 +162,29 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
         f"total_min={report.get('total_min')} "
         f"total_max={report.get('total_max')} INR"
     )
+
+    # Send analysis-complete notification (non-fatal if SendGrid not configured)
+    if status == "complete" and user_email:
+        import os
+        from backend.app.services.email_service import send_analysis_complete_email
+
+        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        total_min = report.get("total_min")
+        total_max = report.get("total_max")
+        summary = (
+            f"Estimated repair cost: ₹{total_min:,} – ₹{total_max:,}"
+            if total_min is not None and total_max is not None
+            else "Analysis complete — open the app to view results."
+        )
+        result_url = f"{frontend_url}/inspections"
+
+        send_analysis_complete_email(
+            to_email=user_email,
+            to_name=user_name or "User",
+            job_id=job_id[:8],
+            result_url=result_url,
+            damage_summary=summary,
+        )
 
 
 @activity.defn(name="update_job_status")

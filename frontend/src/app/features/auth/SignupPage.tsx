@@ -13,7 +13,7 @@ const SUB = "#685D54";
 const FIELD = "#d9d6cf";
 
 export function SignupPage({ onNavigate, onAuth }: SignupPageProps) {
-  const [form, setForm] = useState({ fullName: "", phone: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -30,7 +30,7 @@ export function SignupPage({ onNavigate, onAuth }: SignupPageProps) {
     if (!agreed) { setError("Please accept the terms to continue."); return; }
     setError(null);
     setBusy(true);
-    const res = await signup(form.fullName, form.phone, form.password);
+    const res = await signup(form.fullName, form.phone, form.password, form.email || undefined);
     setBusy(false);
     if (res.ok && res.user) onAuth(res.user);
     else setError(res.error ?? "Sign up failed.");
@@ -67,6 +67,24 @@ export function SignupPage({ onNavigate, onAuth }: SignupPageProps) {
         <div>
           <label style={labelStyle}>Full name</label>
           <input type="text" placeholder="Enter your full name" value={form.fullName} onChange={(e) => setField("fullName", e.target.value)} style={inputStyle} onFocus={focus} onBlur={blur} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>
+            Email address{" "}
+            <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: "10px", color: "#aaa9a0" }}>
+              — for password reset &amp; notifications
+            </span>
+          </label>
+          <input
+            type="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={(e) => setField("email", e.target.value)}
+            style={inputStyle}
+            onFocus={focus}
+            onBlur={blur}
+          />
         </div>
 
         <div>
