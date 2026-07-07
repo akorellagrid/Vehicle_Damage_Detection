@@ -42,10 +42,8 @@ export function AuthLayout({ children, onNavigate, navAction, visualSide = "left
 
         {/* brand */}
         <button onClick={() => onNavigate("landing")} style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", gap: "10px", background: "none", border: "none", cursor: "pointer", padding: 0, alignSelf: "flex-start" }}>
-          <span style={{ width: "30px", height: "30px", background: "var(--accent, #232323)", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Car size={17} color="var(--accent-foreground, #ffffff)" />
-          </span>
-          <span style={{ fontSize: "15px", fontWeight: 700, letterSpacing: "-0.02em" }}>VehicleDamage&thinsp;AI</span>
+          <img src="/logo.png" alt="CrashLens" style={{ width: "48px", height: "48px", objectFit: "contain", flexShrink: 0 }} />
+          <span style={{ fontSize: "15px", fontWeight: 700, letterSpacing: "-0.02em" }}>CrashLens</span>
         </button>
 
         {/* halo + car */}

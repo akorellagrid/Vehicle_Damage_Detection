@@ -44,11 +44,9 @@ export function AdminSidebar({ adminName, activePage, onNavigate, onLogout }: Ad
     }}>
       {/* Logo */}
       <div style={{ padding: "18px 20px", borderBottom: "1px solid rgba(0,0,0,0.1)", display: "flex", alignItems: "center", gap: "12px", minHeight: "64px" }}>
-        <div style={{ width: "34px", height: "34px", background: "var(--admin-accent, #232323)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Car size={20} color="var(--admin-accent-fg, #ffffff)" />
-        </div>
+        <img src="/logo.png" alt="CrashLens" style={{ width: "52px", height: "52px", objectFit: "contain", flexShrink: 0 }} />
         <div>
-          <div style={{ color: "#232323", fontSize: "14px", fontWeight: 700, lineHeight: 1.2 }}>VehicleDamageAI</div>
+          <div style={{ color: "#232323", fontSize: "14px", fontWeight: 700, lineHeight: 1.2 }}>CrashLens</div>
           <div style={{ color: "#57534b", fontSize: "10px", letterSpacing: "0.06em" }}>ADMIN PANEL</div>
         </div>
       </div>

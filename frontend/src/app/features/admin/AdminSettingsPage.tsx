@@ -119,7 +119,7 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
           <div style={{ ...card, display: "flex", gap: "14px", alignItems: "flex-start" }}>
             <span style={{ width: "36px", height: "36px", borderRadius: "10px", background: SOFT, color: INK, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Info size={16} /></span>
             <div>
-              <div style={{ fontSize: "14px", fontWeight: 600, color: INK }}>VehicleDamage AI · Admin</div>
+              <div style={{ fontSize: "14px", fontWeight: 600, color: INK }}>CrashLens · Admin</div>
               <div style={{ fontSize: "12px", color: SUB, marginTop: "3px", lineHeight: 1.6 }}>
                 Operations console for the AI vehicle-damage assessment pipeline — review escalations, correct detections, monitor jobs and fraud signals.
               </div>

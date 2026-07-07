@@ -124,7 +124,7 @@ export default function App() {
   // a hook after a conditional return crashes the render on the first sign-in.
   useEffect(() => {
     const m = pageMeta[currentPage];
-    document.title = m ? `${m.title} · VehicleDamage AI` : "VehicleDamage AI";
+    document.title = m ? `${m.title} · CrashLens` : "CrashLens";
   }, [currentPage]);
 
   function handleNavigate(page: string, vehicleId?: string) {

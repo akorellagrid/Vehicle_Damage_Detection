@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Car, Eye, EyeOff, Shield } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Shield } from "lucide-react";
 import { adminSignup, AdminAuthOut } from "./adminApi";
 
 interface Props {
@@ -66,12 +66,12 @@ export function AdminSignupPage({ onAuth, onBackToLogin }: Props) {
       {/* Nav */}
       <nav style={{ background: "rgba(10,10,10,0.88)", backdropFilter: "blur(16px)", borderBottom: "1px solid #1e1e1e", padding: "0 48px", height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ width: "36px", height: "36px", background: "#232323", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Car size={18} color="#ffffff" />
+          <div style={{ width: "44px", height: "44px", background: "#ffffff", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            <img src="/logo.png" alt="CrashLens" style={{ width: "88%", height: "88%", objectFit: "contain" }} />
           </div>
           <div>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>AutoReg <span style={{ color: "#232323" }}>AI</span></span>
-            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#463d34", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
+            <span style={{ fontSize: "15px", fontWeight: 700, color: "#ffffff" }}>Crash<span style={{ color: "#5FA8E3" }}>Lens</span></span>
+            <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: "#8a7f70", letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>

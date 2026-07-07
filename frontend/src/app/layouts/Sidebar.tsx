@@ -102,23 +102,10 @@ export function Sidebar({ currentPage, onNavigate, userVehicles, activeVehicle, 
           minHeight: "64px",
         }}
       >
-        <div
-          style={{
-            width: "34px",
-            height: "34px",
-            background: "var(--accent, #232323)",
-            borderRadius: "8px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <Car size={20} color="var(--accent-foreground, #ffffff)" />
-        </div>
+        <img src="/logo.png" alt="CrashLens" style={{ width: "52px", height: "52px", objectFit: "contain", flexShrink: 0 }} />
         {!collapsed && (
           <div>
-            <div style={{ color: "#232323", fontSize: "15px", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2 }}>VehicleDamage&thinsp;AI</div>
+            <div style={{ color: "#232323", fontSize: "15px", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2 }}>CrashLens</div>
             <div style={{ color: "#A39382", fontSize: "10px", letterSpacing: "0.14em", fontWeight: 600 }}>VEHICLE REGISTRY</div>
           </div>
         )}

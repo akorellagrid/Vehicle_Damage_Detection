@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Car, Eye, EyeOff, AlertCircle, Shield } from "lucide-react";
+import { Eye, EyeOff, AlertCircle, Shield } from "lucide-react";
 import { adminLogin, AdminAuthOut } from "./adminApi";
 import { ADMIN_BG, ADMIN_ACCENT, ADMIN_ACCENT_DEEP } from "./adminTheme";
 
@@ -71,11 +71,9 @@ export function AdminLoginPage({ onAuth }: Props) {
       {/* Nav */}
       <nav style={{ background: "rgba(255,255,255,0.7)", backdropFilter: "blur(16px)", borderBottom: `1px solid ${BORDER}`, padding: "0 48px", height: "64px", display: "flex", alignItems: "center", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ width: "36px", height: "36px", background: SLATE, borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Car size={18} color="#ffffff" />
-          </div>
+          <img src="/logo.png" alt="CrashLens" style={{ width: "52px", height: "52px", objectFit: "contain", flexShrink: 0 }} />
           <div>
-            <span style={{ fontSize: "15px", fontWeight: 700, color: SLATE }}>AutoReg <span style={{ color: ADMIN_ACCENT_DEEP }}>AI</span></span>
+            <span style={{ fontSize: "15px", fontWeight: 700, color: SLATE }}>Crash<span style={{ color: ADMIN_ACCENT_DEEP }}>Lens</span></span>
             <span style={{ marginLeft: "10px", fontSize: "10px", fontWeight: 700, color: MUTED, letterSpacing: "0.08em" }}>ADMIN PORTAL</span>
           </div>
         </div>

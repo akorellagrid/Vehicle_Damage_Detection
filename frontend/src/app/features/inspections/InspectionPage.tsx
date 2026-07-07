@@ -724,8 +724,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       <div>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", marginBottom: "16px" }}>
           <div>
-            <h3 style={{ fontSize: "15px", fontWeight: 600, color: INK, margin: 0 }}>Vehicle photos</h3>
-            <p style={{ fontSize: "12.5px", color: SUB, margin: "4px 0 0" }}>Add the four sides — front, rear, left &amp; right. The front photo is analysed as primary.</p>
+            <h3 style={{ fontSize: "15px", fontWeight: 600, color: INK, margin: 0 }}>Add Vehicle photos</h3>
           </div>
           <span style={{ fontSize: "12px", fontWeight: 700, color: INK, background: SOFT, borderRadius: "999px", padding: "7px 14px", whiteSpace: "nowrap" }}>{photos.length}/{MAX_PHOTOS}</span>
         </div>
@@ -779,7 +778,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           {PhotoGrid()}
           <div style={{ marginTop: "16px" }}>
             <label htmlFor="incident-desc" style={{ display: "block", fontSize: "13px", fontWeight: 600, color: INK, marginBottom: "6px" }}>
-              Incident description <span style={{ color: SUB, fontWeight: 400 }}>(optional)</span>
+              Incident description
             </label>
             <p style={{ fontSize: "11px", color: SUB, margin: "0 0 8px" }}>
               Describe what happened (e.g. “rear-ended at a stoplight, low speed”). We cross-check it against the detected damage.

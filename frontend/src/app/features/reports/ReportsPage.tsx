@@ -211,7 +211,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
         {/* Document */}
         <div style={{ background: "#ffffff", border: `1px solid ${LINE}`, borderRadius: "16px", padding: "clamp(28px, 4vw, 56px)", maxWidth: "880px", margin: "0 auto" }}>
           <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.14em", color: INK, textTransform: "uppercase" }}>Vehicle Damage Assessment Report</div>
+            <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.14em", color: INK, textTransform: "uppercase" }}>CrashLens · Damage Assessment Report</div>
             <h1 style={{ fontFamily: serif, fontSize: "clamp(24px, 3.2vw, 34px)", fontWeight: 700, color: INK, margin: "16px 0 12px", letterSpacing: "-0.01em" }}>
               {selected.id} <span style={{ color: FAINT, fontWeight: 400 }}>|</span> {selected.vehicle}
             </h1>
@@ -240,7 +240,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
 
             {/* document header */}
             <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.14em", color: INK, textTransform: "uppercase" }}>Vehicle Damage Assessment Report</div>
+              <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.14em", color: INK, textTransform: "uppercase" }}>CrashLens · Damage Assessment Report</div>
               <h1 style={{ fontFamily: serif, fontSize: "clamp(24px, 3.2vw, 34px)", fontWeight: 700, color: INK, margin: "16px 0 12px", letterSpacing: "-0.01em" }}>
                 {selected.id} <span style={{ color: FAINT, fontWeight: 400 }}>|</span> {selected.vehicle}
               </h1>

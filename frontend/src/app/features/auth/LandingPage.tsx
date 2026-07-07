@@ -127,10 +127,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         }}>
           {/* brand */}
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} style={{ display: "flex", alignItems: "center", gap: "9px", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
-            <span style={{ width: "26px", height: "26px", background: "var(--accent, #232323)", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Car size={15} color="#ffffff" />
-            </span>
-            <span style={{ fontSize: "14px", fontWeight: 700, letterSpacing: "-0.02em", color: INK, whiteSpace: "nowrap" }}>VehicleDamage&thinsp;AI</span>
+            <img src="/logo.png" alt="CrashLens" style={{ width: "46px", height: "46px", objectFit: "contain", flexShrink: 0 }} />
+            <span style={{ fontFamily: "'Space Grotesk', system-ui, sans-serif", fontSize: "23px", fontWeight: 600, letterSpacing: "-0.015em", color: INK, whiteSpace: "nowrap", lineHeight: 1 }}>Crash<span style={{ fontWeight: 700, color: "#C99A3E" }}>Lens</span></span>
           </button>
 
           <span style={{ width: "1px", height: "20px", background: "rgba(20,20,20,0.1)" }} />
@@ -185,7 +183,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           maxWidth: "min(86vw, 430px)", textAlign: "left", opacity: heroFade,
         }}>
           <div style={{ display: "inline-flex", alignItems: "center", gap: "7px", padding: "5px 12px", border: "1px solid rgba(20,20,20,0.22)", borderRadius: "999px", fontSize: "10.5px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: "24px", animation: `lpIn 0.9s ${EASE} both` }}>
-            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "var(--accent, #232323)" }} /> VehicleDamage · AI
+            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "var(--accent, #232323)" }} /> CrashLens
           </div>
           <h1 style={{
             fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 500,
@@ -333,17 +331,15 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       <footer style={{ borderTop: `1px solid ${LINE}`, background: "#ffffff", position: "relative", zIndex: 3 }}>
         <div style={{ maxWidth: maxW, margin: "0 auto", padding: "40px max(24px, 4vw)", display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ width: "26px", height: "26px", background: "var(--accent, #232323)", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Car size={15} color="#ffffff" />
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 600 }}>VehicleDamage AI</span>
+            <img src="/logo.png" alt="CrashLens" style={{ width: "38px", height: "38px", objectFit: "contain", flexShrink: 0 }} />
+            <span style={{ fontSize: "13px", fontWeight: 600 }}>CrashLens</span>
           </div>
           <div style={{ display: "flex", gap: "26px" }}>
             {["Privacy", "Terms", "Security", "Contact"].map((l) => (
               <button key={l} style={{ ...navLink, fontSize: "12px" }} onMouseEnter={(e) => (e.currentTarget.style.color = INK)} onMouseLeave={(e) => (e.currentTarget.style.color = SUB)}>{l}</button>
             ))}
           </div>
-          <span style={{ fontSize: "12px", color: SUB }}>© {new Date().getFullYear()} VehicleDamage AI</span>
+          <span style={{ fontSize: "12px", color: SUB }}>© {new Date().getFullYear()} CrashLens</span>
         </div>
       </footer>
     </div>
