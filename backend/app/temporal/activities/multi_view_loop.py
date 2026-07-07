@@ -79,6 +79,41 @@ def get_view_images_activity(job_id: str) -> dict[str, str]:
     return view_paths
 
 
+def _refetch_view_image(job_id: str, view_name: str, fallback_path: str) -> str:
+    """
+    Re-read this view's original bytes from claim_images and rewrite the temp
+    file — used when run_view_activity finds get_view_images_activity's temp
+    file already gone. Mirrors get_view_images_activity's own row lookup
+    (namespaced "original__{view}", falling back to the bare legacy "original"
+    row for view "front").
+    """
+    from backend.app.db import SessionLocal
+    from backend.app.models import ClaimImage
+
+    db = SessionLocal()
+    try:
+        row = (
+            db.query(ClaimImage)
+            .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == f"original__{view_name}")
+            .first()
+        )
+        if not row and view_name == "front":
+            row = (
+                db.query(ClaimImage)
+                .filter(ClaimImage.job_id == job_id, ClaimImage.image_type == "original")
+                .first()
+            )
+        if not row:
+            raise FileNotFoundError(
+                f"Job {job_id}: view '{view_name}' has no temp file and no claim_images row to recover it from."
+            )
+        path = Path(fallback_path)
+        path.write_bytes(bytes(row.data))
+        return str(path)
+    finally:
+        db.close()
+
+
 # ── Activity 2: full orchestrator pass for one view ───────────────────────────
 
 @activity.defn(name="run_view")
@@ -122,6 +157,19 @@ def run_view_activity(
     def _log_cb(msg: str) -> None:
         from backend.app import state
         state.push_log(job_id, f"[{view_name}] {msg}")
+
+    # get_view_images_activity and this activity can, in principle, land on
+    # different worker processes (or the same process's temp dir can get swept
+    # between the two) — the temp file is a local-disk handoff, not a durable
+    # one. The original bytes are always safely in claim_images (persisted
+    # before the workflow even started), so self-heal from there rather than
+    # letting one missing file kill the whole view.
+    if not Path(image_path).exists():
+        logger.warning(
+            f"Job {job_id}: view '{view_name}' temp file missing at {image_path} — "
+            "re-fetching original bytes from claim_images."
+        )
+        image_path = _refetch_view_image(job_id, view_name, image_path)
 
     report = orchestrator_run(
         image_path,
