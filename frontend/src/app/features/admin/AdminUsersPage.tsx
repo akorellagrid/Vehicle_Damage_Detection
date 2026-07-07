@@ -20,8 +20,8 @@ const T = {
   surface: "#ffffff",
   border:  "rgba(0,0,0,0.06)",
   borderM: "rgba(0,0,0,0.1)",
-  text:    "#2F4F4F",
-  sub:     "#4F6B6B",
+  text:    "#232323",
+  sub:     "#685D54",
   muted:   "#aaaaaa",
 };
 
@@ -75,7 +75,7 @@ function JobStatusBadge({ status }: { status: string }) {
 function Avatar({ id, size = 36 }: { id: string; size?: number }) {
   const initials = (id ?? "?").slice(0, 2).toUpperCase();
   return (
-    <div style={{ width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: "#2F4F4F", display: "flex", alignItems: "center", justifyContent: "center", color: "#ffffff", fontSize: `${Math.round(size * 0.33)}px`, fontWeight: 800, flexShrink: 0 }}>
+    <div style={{ width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: "#232323", display: "flex", alignItems: "center", justifyContent: "center", color: "#ffffff", fontSize: `${Math.round(size * 0.33)}px`, fontWeight: 800, flexShrink: 0 }}>
       {initials}
     </div>
   );
@@ -134,7 +134,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
       <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
         <button onClick={onBack}
           style={{ display: "flex", alignItems: "center", gap: "6px", background: "#EFE8DC", border: `1px solid ${T.borderM}`, borderRadius: "8px", padding: "7px 12px", fontSize: "12px", fontWeight: 600, color: T.text, cursor: "pointer" }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#2F4F4F")}
+          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#232323")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = T.borderM)}>
           <ArrowLeft size={13} /> All Users
         </button>
@@ -254,7 +254,7 @@ function UserDetailView({ userId, onBack, onSelectJob }: { userId: string; onBac
                       onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                       onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
                       <td style={{ padding: "10px 14px" }}>
-                        <code style={{ fontSize: "11px", color: "#4F6B6B", background: "#EFE8DC", padding: "2px 6px", borderRadius: "4px" }}>{j.job_id.slice(0, 12)}…</code>
+                        <code style={{ fontSize: "11px", color: "#685D54", background: "#EFE8DC", padding: "2px 6px", borderRadius: "4px" }}>{j.job_id.slice(0, 12)}…</code>
                       </td>
                       <td style={{ padding: "10px 14px", color: "#2563eb", fontWeight: 600 }}>{j.claim_id ?? "—"}</td>
                       <td style={{ padding: "10px 14px" }}><JobStatusBadge status={j.status} /></td>
@@ -308,11 +308,12 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
     return !q || u.id.toLowerCase().includes(q);
   });
 
+
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: ADMIN_BG }}>
       <AdminSidebar adminName={adminName} activePage="users" onNavigate={onNavigate} onLogout={onLogout} />
 
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="anim-page" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
         {/* Top bar */}
         <div style={{ height: "60px", background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", padding: "0 24px", gap: "14px", flexShrink: 0, boxShadow: "0 1px 3px rgba(130,110,88,0.07)" }}>
@@ -365,40 +366,45 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
               )}
 
               {!loading && filtered.length > 0 && (
-                <div style={{ background: T.surface, borderRadius: "12px", border: `1px solid ${T.border}` }}>
+                <div style={{ background: "#fff", borderRadius: "14px", border: "1px solid #EAE0D2", overflow: "hidden", boxShadow: "0 1px 3px rgba(130,110,88,0.07)" }}>
+                  {/* Card header */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "15px 20px", borderBottom: "1px solid #EAE0D2" }}>
+                    <span style={{ fontSize: "13px", fontWeight: 700, color: T.text }}>All Users</span>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: T.sub, background: "#F3EEE8", padding: "2px 9px", borderRadius: "999px" }}>{filtered.length}</span>
+                  </div>
                   <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                       <thead>
-                        <tr style={{ background: "#EFE8DC" }}>
-                          {["User ID", "Joined", "Claims", "Vehicles", "Cost Exposure", "Actions"].map((h) => (
-                            <th key={h} style={{ padding: "11px 16px", textAlign: "left", fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{h}</th>
+                        <tr style={{ background: "#FBF7F4" }}>
+                          {([["User", "left"], ["Joined", "left"], ["Claims", "center"], ["Vehicles", "center"], ["Cost Exposure", "right"], ["", "right"]] as const).map(([h, align]) => (
+                            <th key={h} style={{ padding: "11px 18px", textAlign: align, fontWeight: 700, fontSize: "10px", color: T.sub, letterSpacing: "0.07em", textTransform: "uppercase", whiteSpace: "nowrap", borderBottom: "1px solid #EAE0D2" }}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {filtered.map((u, i) => (
                           <tr key={u.id}
-                            style={{ borderTop: i === 0 ? "none" : `1px solid ${T.border}`, cursor: "pointer", transition: "background 0.1s" }}
+                            style={{ borderTop: i === 0 ? "none" : "1px solid #F1EBE3", cursor: "pointer", transition: "background 0.12s" }}
                             onMouseEnter={(e) => (e.currentTarget.style.background = "#EFE8DC")}
                             onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                             onClick={() => setSelectedUser(u.id)}>
-                            <td style={{ padding: "12px 16px" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                <Avatar id={u.id} size={32} />
-                                <code style={{ fontSize: "11px", color: "#2563eb", background: "#eff6ff", padding: "3px 8px", borderRadius: "5px", fontWeight: 600 }}>{u.id}</code>
+                            <td style={{ padding: "13px 18px" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
+                                <Avatar id={u.id} size={34} />
+                                <code style={{ fontSize: "11.5px", color: "#2563eb", background: "#eef4ff", padding: "3px 8px", borderRadius: "6px", fontWeight: 600 }}>{u.id}</code>
                               </div>
                             </td>
-                            <td style={{ padding: "12px 16px", color: T.sub }}>{fmtDate(u.created_at)}</td>
-                            <td style={{ padding: "12px 16px" }}><span style={{ fontWeight: 700, color: T.text }}>{u.claim_count}</span></td>
-                            <td style={{ padding: "12px 16px" }}><span style={{ fontWeight: 700, color: T.text }}>{u.vehicle_count}</span></td>
-                            <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                            <td style={{ padding: "13px 18px", color: T.sub, whiteSpace: "nowrap" }}>{fmtDate(u.created_at)}</td>
+                            <td style={{ padding: "13px 18px", textAlign: "center", fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums" }}>{u.claim_count}</td>
+                            <td style={{ padding: "13px 18px", textAlign: "center", fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums" }}>{u.vehicle_count}</td>
+                            <td style={{ padding: "13px 18px", textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                               {u.total_max > 0
                                 ? <span style={{ color: T.text, fontWeight: 600 }}>{fmt(u.total_min)} – {fmt(u.total_max)}</span>
                                 : <span style={{ color: T.muted }}>—</span>}
                             </td>
-                            <td style={{ padding: "12px 16px" }}>
+                            <td style={{ padding: "13px 18px", textAlign: "right" }}>
                               <button onClick={(e) => { e.stopPropagation(); setSelectedUser(u.id); }}
-                                style={{ display: "flex", alignItems: "center", gap: "5px", padding: "5px 10px", background: "#2F4F4F", color: "#ffffff", border: "none", borderRadius: "6px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                                style={{ display: "inline-flex", alignItems: "center", gap: "5px", padding: "6px 12px", background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", borderRadius: "7px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
                                 View <ChevronRight size={12} />
                               </button>
                             </td>
@@ -407,7 +413,7 @@ export function AdminUsersPage({ adminName, onNavigate, onLogout, onSelectJob }:
                       </tbody>
                     </table>
                   </div>
-                  <div style={{ padding: "10px 16px", borderTop: `1px solid ${T.border}`, fontSize: "11px", color: T.muted }}>
+                  <div style={{ padding: "11px 20px", borderTop: "1px solid #EAE0D2", fontSize: "11.5px", color: T.muted }}>
                     Showing {filtered.length} of {users.length} users
                   </div>
                 </div>

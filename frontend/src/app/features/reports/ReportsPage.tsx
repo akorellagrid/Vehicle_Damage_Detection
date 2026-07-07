@@ -117,9 +117,9 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
   const conf = avgConfidence(selected);
 
   return (
-    <div className="anim-page" style={{ display: "grid", gridTemplateColumns: "256px 1fr", minHeight: "calc(100vh - 64px)", background: PAGE }}>
+    <div className="anim-page" style={{ display: "grid", gridTemplateColumns: "256px 1fr", height: "100%", overflow: "hidden", background: PAGE }}>
       {/* ── LEFT: sections + template ── */}
-      <aside style={{ borderRight: `1px solid ${LINE}`, padding: "26px 18px", display: "flex", flexDirection: "column", gap: "8px", background: "#ffffff" }}>
+      <aside style={{ borderRight: `1px solid ${LINE}`, padding: "26px 18px", display: "flex", flexDirection: "column", gap: "8px", background: "#ffffff", overflowY: "auto", minHeight: 0 }}>
         {/* Report selector */}
         {scoped.length > 1 && (
           <div style={{ marginBottom: "16px" }}>
@@ -197,7 +197,7 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
       </aside>
 
       {/* ── RIGHT: toolbar + document ── */}
-      <main style={{ padding: "26px max(24px, 3vw)", overflowY: "auto" }}>
+      <main style={{ padding: "26px max(24px, 3vw)", overflowY: "auto", minHeight: 0 }}>
         {/* Toolbar */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "26px" }}>
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>

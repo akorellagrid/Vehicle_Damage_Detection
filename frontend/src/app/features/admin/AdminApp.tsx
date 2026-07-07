@@ -18,6 +18,7 @@
 import { useState, useEffect } from "react";
 import { watchIdle } from "../../lib/idleLogout";
 import { AdminAuthOut, adminLogout, adminMe } from "./adminApi";
+import { applyAdminAccent } from "./adminTheme";
 import { AdminLoginPage }         from "./AdminLoginPage";
 import { AdminOverviewPage }      from "./AdminOverviewPage";
 import { AdminJobsPage }          from "./AdminJobsPage";
@@ -52,6 +53,9 @@ export function AdminApp() {
   const [adminName,     setAdminName]     = useState(() => localStorage.getItem("admin_name") ?? "Admin");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [returnPage,    setReturnPage]    = useState<AdminPage>("jobs");
+
+  // Apply the admin's chosen accent colour (--admin-accent) on load.
+  useEffect(() => { applyAdminAccent(); }, []);
 
   // ── Server-side token verification on every mount ──────────────────────────
   // Prevents a regular user (or anyone who manually types /admin) from accessing

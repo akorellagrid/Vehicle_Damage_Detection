@@ -2,31 +2,31 @@
 // settings (SettingsPage → "Accent Colour"). Used for admin dashboard graphs
 // and card accents so the admin panel matches the app's editorial pastel look.
 // Admin dashboard theme: soft neutral light palette.
-export const ADMIN_BG = "#FBF8F3";          // soft off-white — airy page background
-export const ADMIN_SIDEBAR = "#F4EDE3";     // light nude — sidebar surface
-export const ADMIN_TINT = "#EDE3D6";         // soft nude — subtle chip/hover tint
-export const ADMIN_TEXT = "#2F4F4F";        // dark slate gray — readable body/heading text
-export const ADMIN_ACCENT = "#B6C0C1";      // dusty blue — accents, borders, active/success
-export const ADMIN_ACCENT_DEEP = "#6E7C7E"; // readable dusty blue for indicators/icons
+export const ADMIN_BG = "#FBF7F4";          // matches the user dashboard background
+export const ADMIN_SIDEBAR = "#FFFFFF";     // bright white sidebar — lifts the whole UI
+export const ADMIN_TINT = "#F3EEE8";         // soft warm tint — subtle chip/hover
+export const ADMIN_TEXT = "#232323";        // crisp near-black — readable body/heading text
+export const ADMIN_ACCENT = "#5FA8E3";      // bright blue — accents, borders, active/success
+export const ADMIN_ACCENT_DEEP = "#2C6FB0"; // readable deep blue for indicators/icons
 
-// Muted, cool-neutral pastels tuned to sit within the greige/slate/dusty-blue scheme.
+// Light, soft pastels — colourful but gentle on the light background.
 export const PASTEL = {
-  blue:   "#A7B8C4",
-  green:  "#A7C2B0",
-  purple: "#B7ADC2",
-  pink:   "#CBAFB4",
-  gold:   "#CFC3A0",
-  ink:    "#2F4F4F",
+  blue:   "#9BCBEE",
+  green:  "#AECBA0",
+  purple: "#C9B4F1",
+  pink:   "#F6B0C6",
+  gold:   "#F8D189",
+  ink:    "#232323",
 } as const;
 
-// Softer tint versions (for card icon chips / badge backgrounds) — muted pastels
-// lightened toward the neutral background so dark slate text stays readable on top.
+// Light tint versions (for card icon chips / badge backgrounds) — clearly coloured
+// but light enough that dark text stays readable on top.
 export const PASTEL_TINT = {
-  blue:   "#E6EBEF",
-  green:  "#E6EEE9",
-  purple: "#EBE7F0",
-  pink:   "#F0E7E9",
-  gold:   "#F0ECDF",
+  blue:   "#E3F0FB",
+  green:  "#ECF3E3",
+  purple: "#EFE7FB",
+  pink:   "#FCE6EC",
+  gold:   "#FCF1DA",
 } as const;
 
 // Ordered series for charts (bars, pie slices) that need N distinct colours.
@@ -37,10 +37,42 @@ export const PASTEL_SERIES = [PASTEL.green, PASTEL.gold, PASTEL.blue, PASTEL.pin
 // light background (never light pastel text on white). Use for status / decision
 // pills across the admin panel.
 export const PASTEL_BADGE: Record<string, [string, string, string]> = {
-  green:   [PASTEL_TINT.green,  "#41604F", PASTEL.green],
-  gold:    [PASTEL_TINT.gold,   "#6B6142", PASTEL.gold],
-  blue:    [PASTEL_TINT.blue,   "#455968", PASTEL.blue],
-  pink:    [PASTEL_TINT.pink,   "#6E5257", PASTEL.pink],
-  purple:  [PASTEL_TINT.purple, "#554E68", PASTEL.purple],
-  neutral: ["#E1DED6",          "#5B5750", "#B7B0A6"],
+  green:   [PASTEL_TINT.green,  "#1E7D48", PASTEL.green],
+  gold:    [PASTEL_TINT.gold,   "#8A6100", PASTEL.gold],
+  blue:    [PASTEL_TINT.blue,   "#1E5A96", PASTEL.blue],
+  pink:    [PASTEL_TINT.pink,   "#B23A5E", PASTEL.pink],
+  purple:  [PASTEL_TINT.purple, "#6A44B0", PASTEL.purple],
+  neutral: ["#EFEBE4",          "#5B5750", "#B7B0A6"],
 };
+
+// ── Admin accent (user-selectable in Settings) ──────────────────────────────────
+// The chosen colour is persisted per-browser and applied as the --admin-accent CSS
+// variable, which accent-driven UI (sidebar active indicator, etc.) reads.
+const ADMIN_ACCENT_KEY = "vda_admin_accent";
+export const ADMIN_ACCENT_SWATCHES = ["#232323", "#5FA8E3", "#8FBFB4", "#C9B4F1", "#F6B0C6", "#F8D189"];
+export const ADMIN_ACCENT_DEFAULT = "#5FA8E3";
+
+export function getAdminAccent(): string {
+  try { return localStorage.getItem(ADMIN_ACCENT_KEY) || ADMIN_ACCENT_DEFAULT; }
+  catch { return ADMIN_ACCENT_DEFAULT; }
+}
+
+export function applyAdminAccent(hex: string = getAdminAccent()): void {
+  const root = document.documentElement;
+  root.style.setProperty("--admin-accent", hex);
+  root.style.setProperty("--admin-accent-fg", textOnAccent(hex));   // readable text on the accent
+}
+
+export function setAdminAccent(hex: string): void {
+  try { localStorage.setItem(ADMIN_ACCENT_KEY, hex); } catch { /* ignore */ }
+  applyAdminAccent(hex);
+}
+
+// Readable text colour on an accent background (light swatches → dark ink).
+export function textOnAccent(hex: string): string {
+  const h = hex.replace("#", "");
+  if (h.length < 6) return "#ffffff";
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.62 ? "#232323" : "#ffffff";
+}

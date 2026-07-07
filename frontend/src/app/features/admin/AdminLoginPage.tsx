@@ -8,7 +8,7 @@ interface Props {
 }
 
 // Light pastel palette (matches the admin dashboard)
-const SLATE = "#2F4F4F", SUB = "#6E6459", MUTED = "#9A917F", BORDER = "#EAE0D2", INPUT_BG = "#FBF8F3";
+const SLATE = "#232323", SUB = "#6E6459", MUTED = "#9A917F", BORDER = "#EAE0D2", INPUT_BG = "#FBF7F4";
 
 export function AdminLoginPage({ onAuth }: Props) {
   const [phone, setPhone] = useState("");
@@ -154,7 +154,7 @@ export function AdminLoginPage({ onAuth }: Props) {
             <button
               type="submit"
               disabled={loading}
-              style={{ width: "100%", padding: "14px", background: ADMIN_ACCENT_DEEP, color: "#ffffff", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px", transition: "background 0.15s" }}
+              style={{ width: "100%", padding: "14px", background: "var(--admin-accent, #5FA8E3)", color: "var(--admin-accent-fg, #ffffff)", border: "none", borderRadius: "10px", fontSize: "15px", fontWeight: 800, cursor: loading ? "wait" : "pointer", letterSpacing: "0.01em", opacity: loading ? 0.7 : 1, marginTop: "4px", transition: "background 0.15s" }}
               onMouseEnter={(e) => !loading && (e.currentTarget.style.background = SLATE)}
               onMouseLeave={(e) => !loading && (e.currentTarget.style.background = ADMIN_ACCENT_DEEP)}
             >

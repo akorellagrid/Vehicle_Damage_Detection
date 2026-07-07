@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Settings, LogOut, Bell, Gauge, Info } from "lucide-react";
+import { Settings, LogOut, Bell, Gauge, Info, Palette } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
+import { ADMIN_ACCENT_SWATCHES, getAdminAccent, setAdminAccent, textOnAccent } from "./adminTheme";
 
-const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
+const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 
 interface Props {
   adminName: string;
@@ -40,6 +41,9 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
     localStorage.setItem(PREFS_KEY, JSON.stringify(next));
   }
 
+  const [accent, setAccentState] = useState<string>(getAdminAccent);
+  function pickAccent(col: string) { setAccentState(col); setAdminAccent(col); }
+
   const prefRows: { icon: React.ReactNode; label: string; desc: string; key: keyof Prefs }[] = [
     { icon: <Bell size={16} />, label: "Notify on escalations", desc: "Surface a notification when a claim is escalated for human review.", key: "emailOnEscalation" },
     { icon: <Bell size={16} />, label: "Notify on fraud flags", desc: "Surface a notification when an RC or plate mismatch is flagged.", key: "emailOnFraud" },
@@ -47,10 +51,10 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
   ];
 
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#FBF8F3" }}>
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#FBF7F4" }}>
       <AdminSidebar adminName={adminName} activePage="settings" onNavigate={onNavigate} onLogout={onLogout} />
 
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="anim-page" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <div style={{ height: "60px", background: "#fff", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", padding: "0 28px", gap: "12px", flexShrink: 0 }}>
           <Settings size={17} color={INK} />
           <span style={{ fontSize: "15px", fontWeight: 700, color: INK }}>Settings</span>
@@ -64,7 +68,7 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
 
           {/* Profile */}
           <div style={{ ...card, marginBottom: "16px", display: "flex", alignItems: "center", gap: "16px" }}>
-            <div style={{ width: "52px", height: "52px", borderRadius: "14px", background: INK, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px", fontWeight: 800, flexShrink: 0 }}>
+            <div style={{ width: "52px", height: "52px", borderRadius: "14px", background: accent, color: textOnAccent(accent), display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px", fontWeight: 800, flexShrink: 0, transition: "background 0.2s" }}>
               {adminName.slice(0, 2).toUpperCase()}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -75,6 +79,25 @@ export function AdminSettingsPage({ adminName, onNavigate, onLogout }: Props) {
               onMouseEnter={(e) => (e.currentTarget.style.background = "#fdecec")} onMouseLeave={(e) => (e.currentTarget.style.background = "#fff")}>
               <LogOut size={14} /> Sign out
             </button>
+          </div>
+
+          {/* Appearance */}
+          <div style={{ ...card, marginBottom: "16px" }}>
+            <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: FAINT, marginBottom: "16px" }}>Appearance</div>
+            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+              <span style={{ width: "36px", height: "36px", borderRadius: "10px", background: SOFT, color: INK, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Palette size={16} /></span>
+              <div style={{ flex: 1, minWidth: "160px" }}>
+                <div style={{ fontSize: "14px", fontWeight: 600, color: INK }}>Accent colour</div>
+                <div style={{ fontSize: "12px", color: SUB, marginTop: "2px", lineHeight: 1.5 }}>Highlights the active menu item and interactive elements.</div>
+              </div>
+              <div style={{ display: "flex", gap: "10px" }}>
+                {ADMIN_ACCENT_SWATCHES.map((col) => (
+                  <button key={col} onClick={() => pickAccent(col)} title={col} aria-label={`Accent ${col}`}
+                    style={{ width: "30px", height: "30px", borderRadius: "50%", background: col, cursor: "pointer", padding: 0,
+                      border: accent === col ? "3px solid #232323" : "2px solid #EAE0D2", transition: "border-color 0.15s" }} />
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Preferences */}

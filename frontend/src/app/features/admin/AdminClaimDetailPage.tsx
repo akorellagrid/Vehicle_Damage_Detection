@@ -465,7 +465,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       const ch = (y2 - y1) * scale;
 
       const selected = selectedUid === det.uid;
-      const color    = selected ? "#2F4F4F" : det.source === "human" ? "#a855f7" : (DMG_BOX_COLOR[det.damage] ?? "#2563eb");
+      const color    = selected ? "#232323" : det.source === "human" ? "#a855f7" : (DMG_BOX_COLOR[det.damage] ?? "#2563eb");
       const lw       = selected ? 3 : 1.5;
 
       ctx.save();
@@ -483,7 +483,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       ctx.fillStyle   = color;
       ctx.setLineDash([]);
       ctx.fillRect(bx, by, badgeSize + (badge.length > 1 ? 4 : 0), badgeSize);
-      ctx.fillStyle = selected ? "#2F4F4F" : "#ffffff";
+      ctx.fillStyle = selected ? "#232323" : "#ffffff";
       ctx.font = `bold ${selected ? 11 : 9}px ui-monospace,monospace`;
       ctx.textBaseline = "middle";
       ctx.fillText(badge, bx + 3, by + badgeSize / 2);
@@ -501,7 +501,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         for (const [hx, hy] of pts) {
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
-          ctx.strokeStyle = "#2F4F4F";
+          ctx.strokeStyle = "#232323";
           ctx.lineWidth = 1.5;
           ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
         }
@@ -855,18 +855,18 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Loading / error guards ────────────────────────────────────────────────
 
   if (loading) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#FBF8F3", flexDirection: "column", gap: "12px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#FBF7F4", flexDirection: "column", gap: "12px" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      <div style={{ width: "36px", height: "36px", border: "3px solid rgba(0,0,0,0.1)", borderTop: "3px solid #2F4F4F", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-      <p style={{ fontSize: "13px", color: "#4F6B6B" }}>Loading claim…</p>
+      <div style={{ width: "36px", height: "36px", border: "3px solid rgba(0,0,0,0.1)", borderTop: "3px solid #232323", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+      <p style={{ fontSize: "13px", color: "#685D54" }}>Loading claim…</p>
     </div>
   );
 
   if (loadError || !job) return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#FBF8F3", flexDirection: "column", gap: "10px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", background: "#FBF7F4", flexDirection: "column", gap: "10px" }}>
       <AlertTriangle size={34} color="#ef4444" />
-      <p style={{ fontSize: "15px", fontWeight: 700, color: "#2F4F4F" }}>Could not load job</p>
-      <p style={{ fontSize: "13px", color: "#4F6B6B" }}>{loadError}</p>
+      <p style={{ fontSize: "15px", fontWeight: 700, color: "#232323" }}>Could not load job</p>
+      <p style={{ fontSize: "13px", color: "#685D54" }}>{loadError}</p>
       <button onClick={onBack} style={btnStyle("dark")}>Go Back</button>
     </div>
   );
@@ -881,7 +881,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#FBF8F3", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "#FBF7F4", overflow: "hidden" }}>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
 
       {/* ── TOP BAR (single tier) ────────────────────────────────────────── */}
@@ -896,14 +896,14 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         flexShrink: 0,
       }}>
         {/* Back */}
-        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "5px", background: "transparent", border: "none", color: "#4F6B6B", fontSize: "13px", fontWeight: 600, cursor: "pointer", padding: "6px 8px", borderRadius: "6px" }}>
+        <button onClick={onBack} style={{ display: "flex", alignItems: "center", gap: "5px", background: "transparent", border: "none", color: "#685D54", fontSize: "13px", fontWeight: 600, cursor: "pointer", padding: "6px 8px", borderRadius: "6px" }}>
           <ArrowLeft size={14} /> Back
         </button>
 
         <div style={{ width: "1px", height: "20px", background: "#e5e5e0", flexShrink: 0 }} />
 
         {/* Claim ID + decision */}
-        <span style={{ fontSize: "14px", fontWeight: 800, color: "#2F4F4F", whiteSpace: "nowrap" }}>
+        <span style={{ fontSize: "14px", fontWeight: 800, color: "#232323", whiteSpace: "nowrap" }}>
           {job.claim_id ?? jobId.slice(0, 12)}
         </span>
         {currentDecision && <DecisionPill decision={currentDecision} />}
@@ -918,7 +918,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
             display: "flex", alignItems: "center", gap: "6px",
             padding: "7px 14px", borderRadius: "8px", border: "none",
             fontSize: "12px", fontWeight: 700, cursor: rerunPhase === "polling" ? "default" : "pointer",
-            background: rerunPhase === "polling" ? "#eaf1fd" : "#2F4F4F",
+            background: rerunPhase === "polling" ? "#eaf1fd" : "#232323",
             color: rerunPhase === "polling" ? "#1d4ed8" : "#ffffff",
             opacity: (rerunning) ? 0.7 : 1,
           }}
@@ -941,7 +941,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
             display: "flex", alignItems: "center", gap: "6px",
             padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700,
             cursor: (syncing || rerunPhase === "polling") ? "default" : "pointer",
-            background: rerunPhase === "done" ? "#2F4F4F" : "#EFE8DC",
+            background: rerunPhase === "done" ? "#232323" : "#EFE8DC",
             color: rerunPhase === "done" ? "#ffffff" : "#463d34",
             border: rerunPhase === "done" ? "none" : "1px solid rgba(0,0,0,0.1)",
             opacity: rerunPhase === "polling" ? 0.4 : syncing ? 0.7 : 1,
@@ -1009,17 +1009,17 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         {([["Claim", job.claim_id], ["Job", jobId.slice(0, 14) + "…"], ["Submitted", fmtDate(job.created_at)], ["Completed", fmtDate(job.completed_at)]] as [string, string | undefined][]).filter(([, v]) => v).map(([label, value]) => (
           <span key={label} style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
             <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: "#9a978f", fontWeight: 700 }}>{label}</span>
-            <span style={{ fontSize: "12px", fontWeight: 600, color: "#2F4F4F", wordBreak: "break-word" }}>{value}</span>
+            <span style={{ fontSize: "12px", fontWeight: 600, color: "#232323", wordBreak: "break-word" }}>{value}</span>
           </span>
         ))}
         <div style={{ marginLeft: "auto", display: "flex", gap: "20px" }}>
           <span style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
             <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: "#9a978f", fontWeight: 700 }}>AI Cost</span>
-            <span style={{ fontSize: "12px", fontWeight: 700, color: "#2F4F4F" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</span>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: "#232323" }}>{fmtCost(job.total_min ?? 0, job.total_max ?? 0)}</span>
           </span>
           <span style={{ display: "inline-flex", flexDirection: "column", gap: "1px" }}>
             <span style={{ fontSize: "9px", textTransform: "uppercase", letterSpacing: "0.06em", color: hasChanges ? "#b45309" : "#9a978f", fontWeight: 700 }}>Adjusted</span>
-            <span style={{ fontSize: "12px", fontWeight: 700, color: hasChanges ? "#b45309" : "#2F4F4F" }}>{fmtCost(totalMin, totalMax)}</span>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: hasChanges ? "#b45309" : "#232323" }}>{fmtCost(totalMin, totalMax)}</span>
           </span>
         </div>
       </div>
@@ -1062,11 +1062,11 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           </div>
 
           {/* Canvas stats */}
-          <div style={{ flexShrink: 0, fontSize: "11px", color: "#4F6B6B", display: "flex", gap: "12px", alignItems: "center" }}>
+          <div style={{ flexShrink: 0, fontSize: "11px", color: "#685D54", display: "flex", gap: "12px", alignItems: "center" }}>
             {drawMode
               ? <><Crosshair size={10} color="#a855f7" /> <span style={{ color: "#a855f7" }}>Draw mode — drag to place a new detection box</span></>
               : <><MousePointer size={10} /> Click a numbered box to select it</>}
-            <span style={{ color: "#2F4F4F", fontWeight: 600, marginLeft: "auto" }}>{activeDets.length} active</span>
+            <span style={{ color: "#232323", fontWeight: 600, marginLeft: "auto" }}>{activeDets.length} active</span>
             {deletedCnt > 0 && <span style={{ color: "#ef4444" }}>{deletedCnt} removed</span>}
             {humanCnt   > 0 && <span style={{ color: "#a855f7" }}>{humanCnt} human</span>}
           </div>
@@ -1177,7 +1177,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
                         {AUDIT_ICON[e.action]}
                       </div>
                       <div>
-                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#2F4F4F" }}>{e.description}</div>
+                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#232323" }}>{e.description}</div>
                         <div style={{ fontSize: "10px", color: "#aaaaaa", marginTop: "2px" }}>
                           {new Date(e.ts).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                         </div>
@@ -1202,7 +1202,7 @@ const AUDIT_ICON: Record<string, string> = {
   add: "＋", edit: "✎", delete: "✕", restore: "↩", save: "✓", rerun: "↺", sync: "⇄", approve: "✓", reject: "✕",
 };
 
-function SpinIcon({ color = "#2F4F4F" }: { color?: string }) {
+function SpinIcon({ color = "#232323" }: { color?: string }) {
   return (
     <div style={{ width: "12px", height: "12px", border: `2px solid ${color}30`, borderTop: `2px solid ${color}`, borderRadius: "50%", animation: "spin 0.7s linear infinite", flexShrink: 0 }} />
   );
@@ -1223,7 +1223,7 @@ function TabBar({ tabs, active, onSelect, icons, activeColor }: {
         const isActive = active === val;
         return (
           <button key={val} onClick={() => onSelect(val)}
-            style={{ display: "flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer", background: isActive ? "#ffffff" : "transparent", color: isActive ? (activeColor ?? "#2F4F4F") : "#4F6B6B", boxShadow: isActive ? "0 1px 3px rgba(0,0,0,0.12)" : "none", whiteSpace: "nowrap", transition: "all 0.1s" }}>
+            style={{ display: "flex", alignItems: "center", gap: "4px", padding: "5px 12px", borderRadius: "6px", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer", background: isActive ? "#ffffff" : "transparent", color: isActive ? (activeColor ?? "#232323") : "#685D54", boxShadow: isActive ? "0 1px 3px rgba(0,0,0,0.12)" : "none", whiteSpace: "nowrap", transition: "all 0.1s" }}>
             {icons?.[i]}{label}
           </button>
         );
@@ -1238,17 +1238,17 @@ function DecisionPill({ decision }: { decision: string }) {
     ADMIN_APPROVED:    ["#d1fae5","#065f46","Admin Approved"],
     ESCALATE_TO_HUMAN: ["#fef9c3","#854d0e","Needs Review"],
     ADMIN_REJECTED:    ["#fee2e2","#991b1b","Rejected"],
-    UNKNOWN:           ["#EFE8DC","#4F6B6B","Unknown"],
+    UNKNOWN:           ["#EFE8DC","#685D54","Unknown"],
   };
-  const [bg, fg, label] = m[decision] ?? ["#EFE8DC","#4F6B6B", decision];
+  const [bg, fg, label] = m[decision] ?? ["#EFE8DC","#685D54", decision];
   return <span style={{ fontSize: "11px", fontWeight: 700, background: bg, color: fg, padding: "3px 9px", borderRadius: "20px" }}>{label}</span>;
 }
 
 // Shared button styles
 function btnStyle(variant: string): React.CSSProperties {
   const m: Record<string, React.CSSProperties> = {
-    dark:           { background: "#2F4F4F", color: "#ffffff", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
-    yellow:         { background: "#2F4F4F", color: "#ffffff", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    dark:           { background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
+    yellow:         { background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
     ghost:          { background: "#EFE8DC", color: "#463d34", border: "1px solid rgba(0,0,0,0.1)", padding: "7px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 600, cursor: "pointer" },
     approve:        { background: "#ffffff", color: "#16a34a", border: "1px solid #bbf7d0", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
     reject:         { background: "#ffffff", color: "#b91c1c", border: "1px solid #fecaca", padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer" },
@@ -1271,7 +1271,7 @@ function MetaRow({ label, value, mono }: { label: string; value: string; mono?: 
   return (
     <div>
       <div style={{ fontSize: "10px", color: "#9a978f", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "3px" }}>{label}</div>
-      <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#2F4F4F", fontFamily: mono ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.35, minWidth: 0 }}>{value}</div>
+      <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#232323", fontFamily: mono ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.35, minWidth: 0 }}>{value}</div>
     </div>
   );
 }
@@ -1280,7 +1280,7 @@ function PRow({ label, value, highlight }: { label: string; value: string; highl
   return (
     <div style={{ padding: "8px 0", borderBottom: "1px solid rgba(0,0,0,0.05)" }}>
       <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "#9a978f", marginBottom: "3px" }}>{label}</div>
-      <div style={{ fontSize: "12.5px", fontWeight: 600, color: highlight ? "#2563eb" : "#2F4F4F", fontFamily: highlight ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.4 }}>{value}</div>
+      <div style={{ fontSize: "12.5px", fontWeight: 600, color: highlight ? "#2563eb" : "#232323", fontFamily: highlight ? "monospace" : "inherit", wordBreak: "break-word", lineHeight: 1.4 }}>{value}</div>
     </div>
   );
 }
@@ -1302,7 +1302,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
     <div id={`det-${det.uid}`}
       style={{
         background: "#ffffff",
-        border: `1px solid ${selected ? "#2F4F4F" : det.deleted ? "#fecaca" : "#EAE0D2"}`,
+        border: `1px solid ${selected ? "#232323" : det.deleted ? "#fecaca" : "#EAE0D2"}`,
         borderRadius: "12px", overflow: "hidden", flexShrink: 0,
         opacity: det.deleted ? 0.55 : 1,
         boxShadow: selected ? "0 0 0 3px rgba(20,20,20,0.15)" : "none",
@@ -1323,12 +1323,12 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
         {/* Info */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: det.deleted ? "#b91c1c" : "#2F4F4F" }}>{prettify(det.damage)}</span>
+            <span style={{ fontSize: "13px", fontWeight: 700, color: det.deleted ? "#b91c1c" : "#232323" }}>{prettify(det.damage)}</span>
             <span style={{ fontSize: "10px", fontWeight: 700, background: sev.bg, color: sev.fg, padding: "2px 7px", borderRadius: "20px" }}>{prettify(det.severity)}</span>
             {det.source === "human" && <span style={{ fontSize: "10px", fontWeight: 700, background: "#f5f3ff", color: "#7c3aed", padding: "2px 7px", borderRadius: "20px" }}>Human</span>}
             {(det.bboxChanged || det.classChanged) && !det.deleted && <span style={{ fontSize: "10px", fontWeight: 700, background: "#fffbeb", color: "#b45309", padding: "2px 7px", borderRadius: "20px" }}>Edited</span>}
           </div>
-          <div style={{ fontSize: "11px", color: "#4F6B6B", marginTop: "1px" }}>
+          <div style={{ fontSize: "11px", color: "#685D54", marginTop: "1px" }}>
             {prettify(det.part)}
             {det.confidence > 0 && det.source === "ai" && <span style={{ color: "#cccccc" }}> · {Math.round(det.confidence * 100)}%</span>}
           </div>
@@ -1336,7 +1336,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
 
         {/* Cost — always visible, full width */}
         <div style={{ flexShrink: 0, textAlign: "right", minWidth: "100px" }}>
-          <div style={{ fontSize: "11px", fontWeight: 700, color: "#2F4F4F", whiteSpace: "nowrap" }}>{fmtCost(det.costMin, det.costMax)}</div>
+          <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323", whiteSpace: "nowrap" }}>{fmtCost(det.costMin, det.costMax)}</div>
         </div>
 
         {/* Action buttons */}
@@ -1348,7 +1348,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
                 <Trash2 size={11} />
               </button>
               <button onClick={(e) => { e.stopPropagation(); onSelect(); }}
-                style={{ padding: "4px 6px", background: expanded ? "#EFE8DC" : "transparent", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", color: "#4F6B6B" }}>
+                style={{ padding: "4px 6px", background: expanded ? "#EFE8DC" : "transparent", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "6px", cursor: "pointer", display: "flex", alignItems: "center", color: "#685D54" }}>
                 <Edit3 size={11} />
               </button>
             </>
@@ -1393,7 +1393,7 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
 const selectStyle: React.CSSProperties = {
   width: "100%", padding: "6px 8px", fontSize: "12px",
   border: "1px solid rgba(0,0,0,0.12)", borderRadius: "7px",
-  background: "#ffffff", color: "#2F4F4F", outline: "none",
+  background: "#ffffff", color: "#232323", outline: "none",
 };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

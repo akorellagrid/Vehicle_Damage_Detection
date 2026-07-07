@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, RefreshCw, BarChart2 } from "lucide-react";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell,
-  PieChart, Pie, Legend,
+  AlertTriangle, RefreshCw, BarChart2, ClipboardList, ShieldCheck, Target, TrendingUp,
+} from "lucide-react";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid,
+  PieChart, Pie,
 } from "recharts";
 import { AdminSidebar } from "./AdminSidebar";
 import {
@@ -17,74 +19,68 @@ interface Props {
   onLogout: () => void;
 }
 
-// ── Colour helpers ─────────────────────────────────────────────────────────────
+// ── Theme tokens ────────────────────────────────────────────────────────────────
+const INK = "#232323", SUB = "#685D54", FAINT = "#A99F92", LINE = "#EAE0D2", SURFACE = "#ffffff";
+const TEAL = "#8FBFB4", TEAL_TINT = "#E5F0ED";
 
 function accuracyColor(pct: number): string {
-  if (pct > 70) return PASTEL.green;
+  if (pct > 70) return PASTEL.blue;   // high accuracy → dusty blue
   if (pct >= 40) return PASTEL.gold;
   return PASTEL.pink;
 }
 
 const CORRECTION_TYPE_COLORS: Record<number, string> = {
-  1: PASTEL.green,   // no error
+  1: PASTEL.blue,    // no error
   2: PASTEL.gold,    // wrong bbox
-  3: PASTEL.blue,    // wrong class
+  3: TEAL,           // wrong class
   4: PASTEL.pink,    // both wrong
   5: PASTEL.purple,  // missed
 };
 const CORRECTION_TYPE_LABELS: Record<number, string> = {
-  1: "T1 No Error",
-  2: "T2 Wrong BBox",
-  3: "T3 Wrong Class",
-  4: "T4 Both Wrong",
-  5: "T5 Missed",
+  1: "No Error",
+  2: "Wrong BBox",
+  3: "Wrong Class",
+  4: "Both Wrong",
+  5: "Missed",
 };
 
 const DAMAGE_CLASSES = ["dent", "scratch", "crack", "glass_shatter", "lamp_broken", "tire_flat"];
 
-// ── KPI card ──────────────────────────────────────────────────────────────────
+const card: React.CSSProperties = {
+  background: SURFACE, borderRadius: "16px", border: `1px solid ${LINE}`,
+  boxShadow: "0 1px 2px rgba(130,110,88,0.05), 0 6px 20px rgba(130,110,88,0.04)",
+};
 
-function KpiCard({ label, value, sub, accent, tint }: { label: string; value: string | number; sub?: string; accent?: string; tint?: string }) {
+// ── KPI card ──────────────────────────────────────────────────────────────────
+function KpiCard({ label, value, sub, accent, tint, icon }: {
+  label: string; value: string | number; sub?: string; accent: string; tint: string; icon: React.ReactNode;
+}) {
   return (
-    <div style={{
-      background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2",
-      borderTop: `3px solid ${accent ?? "#EAE0D2"}`,
-      padding: "18px 22px 20px", boxShadow: "0 1px 3px rgba(130,110,88,0.07)",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "7px", marginBottom: "8px" }}>
-        <span style={{ width: "9px", height: "9px", borderRadius: "3px", background: tint ?? accent ?? "#EAE0D2", flexShrink: 0 }} />
-        <span style={{ fontSize: "11px", fontWeight: 600, color: "#4F6B6B", letterSpacing: "0.04em", textTransform: "uppercase" }}>{label}</span>
+    <div style={{ ...card, borderTop: `3px solid ${accent}`, padding: "20px 22px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" }}>
+        <span style={{ fontSize: "10.5px", fontWeight: 700, color: SUB, letterSpacing: "0.08em", textTransform: "uppercase" }}>{label}</span>
+        <span style={{ width: "34px", height: "34px", borderRadius: "10px", background: tint, color: INK, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
       </div>
-      <div style={{ fontSize: "28px", fontWeight: 800, color: "#2F4F4F", lineHeight: 1.1 }}>{value}</div>
-      {sub && <div style={{ fontSize: "11px", color: "#aaaaaa", marginTop: "6px" }}>{sub}</div>}
+      <div style={{ fontSize: "30px", fontWeight: 800, color: INK, lineHeight: 1, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      {sub && <div style={{ fontSize: "11.5px", color: FAINT, marginTop: "8px" }}>{sub}</div>}
     </div>
   );
 }
 
-// ── Per-class accuracy table row ───────────────────────────────────────────────
-
-function AccuracyRow({ cls, total, correct, accuracy, idx }: { cls: string; total: number; correct: number; accuracy: number; idx: number }) {
-  const color = accuracyColor(accuracy);
+// ── Chart card shell ────────────────────────────────────────────────────────────
+function ChartCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <tr style={{ background: idx % 2 === 0 ? "#fff" : "#EFE8DC", borderBottom: "1px solid rgba(130,110,88,0.07)" }}>
-      <td style={{ padding: "11px 16px", fontWeight: 600, fontSize: "13px", color: "#2F4F4F" }}>{cls}</td>
-      <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#2F4F4F" }}>{total}</td>
-      <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#10b981", fontWeight: 700 }}>{correct}</td>
-      <td style={{ padding: "11px 16px", textAlign: "center", fontSize: "13px", color: "#ef4444", fontWeight: 700 }}>{total - correct}</td>
-      <td style={{ padding: "11px 16px", textAlign: "center" }}>
-        <span style={{ fontWeight: 700, fontSize: "13px", color: "#2F4F4F" }}>{accuracy.toFixed(1)}%</span>
-      </td>
-      <td style={{ padding: "11px 16px", minWidth: "120px" }}>
-        <div style={{ height: "8px", background: "#EFE8DC", borderRadius: "4px", overflow: "hidden" }}>
-          <div style={{ width: `${Math.max(1, accuracy)}%`, height: "100%", background: color, borderRadius: "4px", transition: "width 0.5s ease" }} />
-        </div>
-      </td>
-    </tr>
+    <div style={{ ...card, padding: "20px 22px 16px", display: "flex", flexDirection: "column" }}>
+      <div style={{ marginBottom: "16px" }}>
+        <div style={{ fontSize: "14px", fontWeight: 700, color: INK, letterSpacing: "-0.01em" }}>{title}</div>
+        <div style={{ fontSize: "11.5px", color: FAINT, marginTop: "2px" }}>{subtitle}</div>
+      </div>
+      {children}
+    </div>
   );
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-
 export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
   const [stats,       setStats]       = useState<AdminStats | null>(null);
   const [corrections, setCorrections] = useState<AdminCorrectionRecord[]>([]);
@@ -108,12 +104,9 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
   useEffect(() => { load(); }, []);
 
   // ── Derived data ─────────────────────────────────────────────────────────────
-
-  // Per-class accuracy
   const classAccuracy: Record<string, { total: number; correct: number }> = {};
   DAMAGE_CLASSES.forEach((cls) => { classAccuracy[cls] = { total: 0, correct: 0 }; });
 
-  // Correction type distribution
   const typeCount: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let totalCorrections = 0;
 
@@ -136,7 +129,6 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
   const corrRate   = totalCorrections > 0 ? (nonType1 / totalCorrections) * 100 : 0;
   const coverage   = stats ? stats.corrections.coverage_pct : 0;
 
-  // Chart data
   const barData = DAMAGE_CLASSES.map((cls) => {
     const { total, correct } = classAccuracy[cls];
     const acc = total > 0 ? (correct / total) * 100 : 0;
@@ -144,140 +136,128 @@ export function AdminAnalyticsPage({ adminName, onNavigate, onLogout }: Props) {
   });
 
   const pieData = [1, 2, 3, 4, 5].map((t) => ({
+    key: t,
     name: CORRECTION_TYPE_LABELS[t],
     value: typeCount[t] ?? 0,
     fill: CORRECTION_TYPE_COLORS[t],
   })).filter((d) => d.value > 0);
 
-  const tableRows = [...barData].sort((a, b) => a.accuracy - b.accuracy);
-
   const hasData = totalCorrections > 0;
+
+  const tooltipStyle: React.CSSProperties = {
+    borderRadius: "10px", border: `1px solid ${LINE}`, fontSize: "12px",
+    boxShadow: "0 6px 20px rgba(130,110,88,0.14)", padding: "8px 12px",
+  };
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: ADMIN_BG, overflow: "hidden" }}>
       <AdminSidebar adminName={adminName} activePage="analytics" onNavigate={onNavigate} onLogout={onLogout} />
 
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="anim-page" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Top bar */}
-        <div style={{ height: "60px", background: "#ffffff", borderBottom: "1px solid rgba(0,0,0,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(130,110,88,0.07)" }}>
+        <div style={{ height: "60px", background: SURFACE, borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 28px", flexShrink: 0, boxShadow: "0 1px 3px rgba(130,110,88,0.06)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <BarChart2 size={18} color="#2F4F4F" />
-            <span style={{ fontSize: "15px", fontWeight: 700, color: "#2F4F4F" }}>Analytics & Model Performance</span>
+            <BarChart2 size={18} color={INK} />
+            <span style={{ fontSize: "15px", fontWeight: 700, color: INK }}>Analytics &amp; Model Performance</span>
           </div>
-          {loading && <RefreshCw size={13} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa" }} />}
+          <button onClick={load} title="Refresh"
+            style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: ADMIN_BG, border: `1px solid ${LINE}`, borderRadius: "999px", padding: "7px 14px", fontSize: "12px", fontWeight: 600, color: SUB, cursor: "pointer" }}>
+            <RefreshCw size={13} style={loading ? { animation: "spin 1s linear infinite" } : undefined} /> Refresh
+          </button>
         </div>
 
         {/* Scrollable body */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "28px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "26px 28px 40px", display: "flex", flexDirection: "column", gap: "18px" }}>
+
+          {/* Section intro */}
+          <div>
+            <h1 style={{ fontSize: "20px", fontWeight: 800, color: INK, margin: 0, letterSpacing: "-0.02em" }}>Model performance</h1>
+            <p style={{ fontSize: "13px", color: SUB, margin: "4px 0 0" }}>How the AI is doing, measured against human corrections.</p>
+          </div>
 
           {error && (
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "10px", padding: "12px 16px", fontSize: "13px", color: "#991b1b" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "#fdecec", border: "1px solid #f5b5b5", borderRadius: "12px", padding: "12px 16px", fontSize: "13px", color: "#b91c1c" }}>
               <AlertTriangle size={15} /> {error}
             </div>
           )}
 
+          {/* KPI row */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "16px" }}>
+            <KpiCard label="Total Corrections" value={totalCorrections} sub="Detection-level annotations" accent={PASTEL.blue} tint={PASTEL_TINT.blue} icon={<ClipboardList size={17} />} />
+            <KpiCard label="Coverage" value={`${coverage}%`} sub="Jobs with human review" accent={PASTEL.purple} tint={PASTEL_TINT.purple} icon={<ShieldCheck size={17} />} />
+            <KpiCard label="AI Accuracy" value={`${aiAccuracy.toFixed(1)}%`} sub="Type-1 (no error) fraction" accent={TEAL} tint={TEAL_TINT} icon={<Target size={17} />} />
+            <KpiCard label="Correction Rate" value={`${corrRate.toFixed(1)}%`} sub="Errors found by reviewers" accent={PASTEL.gold} tint={PASTEL_TINT.gold} icon={<TrendingUp size={17} />} />
+          </div>
+
           {!hasData && !loading && (
-            <div style={{ textAlign: "center", padding: "64px 32px", background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", color: "#4F6B6B", fontSize: "14px" }}>
-              No corrections saved yet. Review jobs on the Assessment Jobs page to generate analytics.
+            <div style={{ ...card, textAlign: "center", padding: "64px 32px", color: SUB, fontSize: "14px" }}>
+              No corrections saved yet. Review jobs on the <b style={{ color: INK }}>Assessment Jobs</b> page to generate analytics.
             </div>
           )}
 
-          {/* KPI row */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
-            <KpiCard label="Total Corrections" value={totalCorrections} sub="Detection-level annotations" accent={PASTEL.blue} tint={PASTEL_TINT.blue} />
-            <KpiCard label="Coverage" value={`${coverage}%`} sub="Jobs with human review" accent={PASTEL.purple} tint={PASTEL_TINT.purple} />
-            <KpiCard label="AI Accuracy" value={`${aiAccuracy.toFixed(1)}%`} sub="Type-1 (no error) fraction" accent={PASTEL.green} tint={PASTEL_TINT.green} />
-            <KpiCard label="Correction Rate" value={`${corrRate.toFixed(1)}%`} sub="Errors found by reviewers" accent={PASTEL.gold} tint={PASTEL_TINT.gold} />
-          </div>
-
           {hasData && (
-            <>
-              {/* Charts row */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "18px" }}>
 
-                {/* Bar chart — accuracy by class */}
-                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F", marginBottom: "18px" }}>AI Accuracy by Damage Class</div>
-                  <ResponsiveContainer width="100%" height={220}>
-                    <BarChart data={barData} margin={{ top: 4, right: 8, left: -10, bottom: 4 }}>
-                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#4F6B6B" }} tickLine={false} axisLine={false} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#4F6B6B" }} tickLine={false} axisLine={false} unit="%" />
-                      <Tooltip
-                        formatter={(val: number) => [`${val}%`, "Accuracy"]}
-                        contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
-                      />
-                      <Bar dataKey="accuracy" radius={[4, 4, 0, 0]}>
-                        {barData.map((entry) => (
-                          <Cell key={entry.name} fill={accuracyColor(entry.accuracy)} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-
-                {/* Pie chart — correction type breakdown */}
-                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", padding: "20px 22px" }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F", marginBottom: "18px" }}>Correction Type Breakdown</div>
-                  {pieData.length > 0 ? (
-                    <ResponsiveContainer width="100%" height={220}>
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="45%"
-                          outerRadius={80}
-                          stroke="none"
-                        >
-                          {pieData.map((entry) => (
-                            <Cell key={entry.name} fill={entry.fill} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          formatter={(val: number, name: string) => [`${val}`, name]}
-                          contentStyle={{ borderRadius: "8px", border: "1px solid rgba(0,0,0,0.08)", fontSize: "12px" }}
-                        />
-                        <Legend iconType="circle" iconSize={10} wrapperStyle={{ fontSize: "11px", paddingTop: "4px" }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div style={{ height: "220px", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaaaaa", fontSize: "13px" }}>No data yet</div>
-                  )}
-                </div>
-              </div>
-
-              {/* Detail table */}
-              <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #EAE0D2", overflow: "hidden" }}>
-                <div style={{ padding: "16px 22px", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#2F4F4F" }}>Damage Class Accuracy Detail</span>
-                  <span style={{ marginLeft: "8px", fontSize: "11px", color: "#aaaaaa" }}>(sorted worst first)</span>
-                </div>
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                    <thead>
-                      <tr style={{ background: "#EFE8DC", position: "sticky", top: 0, zIndex: 1 }}>
-                        {["Class", "Total Detections", "Correct (T1)", "Errors", "Accuracy", "Error Rate Bar"].map((h) => (
-                          <th key={h} style={{ padding: "9px 16px", textAlign: h === "Class" || h === "Error Rate Bar" ? "left" : "center", fontSize: "10px", fontWeight: 700, color: "#4F6B6B", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap" }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tableRows.map((row, idx) => (
-                        <AccuracyRow
-                          key={row.name}
-                          cls={row.name}
-                          total={row.total}
-                          correct={row.correct}
-                          accuracy={row.accuracy}
-                          idx={idx}
-                        />
+              {/* Bar chart — accuracy by class */}
+              <ChartCard title="AI Accuracy by Damage Class" subtitle="Share of detections the reviewer marked correct (T1)">
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={barData} margin={{ top: 8, right: 8, left: -12, bottom: 4 }} barCategoryGap="28%">
+                    <CartesianGrid vertical={false} stroke={LINE} strokeDasharray="3 3" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: SUB }} tickLine={false} axisLine={{ stroke: LINE }} interval={0} angle={-12} dy={8} height={40} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: FAINT }} tickLine={false} axisLine={false} unit="%" />
+                    <Tooltip
+                      cursor={{ fill: "rgba(130,110,88,0.06)" }}
+                      formatter={(val: number, _n, p: any) => [`${val}%  ·  ${p?.payload?.correct}/${p?.payload?.total} correct`, "Accuracy"]}
+                      contentStyle={tooltipStyle}
+                    />
+                    <Bar dataKey="accuracy" radius={[6, 6, 0, 0]} maxBarSize={54}>
+                      {barData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.total > 0 ? accuracyColor(entry.accuracy) : "#EEE7DC"} />
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
+
+              {/* Donut — correction type breakdown */}
+              <ChartCard title="Correction Type Breakdown" subtitle="What kind of errors reviewers found">
+                {pieData.length > 0 ? (
+                  <>
+                    <div style={{ position: "relative", width: "100%", height: 190 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%"
+                            innerRadius={58} outerRadius={86} paddingAngle={2} stroke="none">
+                            {pieData.map((entry) => <Cell key={entry.key} fill={entry.fill} />)}
+                          </Pie>
+                          <Tooltip formatter={(val: number, name: string) => [`${val}`, name]} contentStyle={tooltipStyle} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      {/* center total */}
+                      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+                        <div style={{ fontSize: "26px", fontWeight: 800, color: INK, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{totalCorrections}</div>
+                        <div style={{ fontSize: "10.5px", color: FAINT, letterSpacing: "0.04em", textTransform: "uppercase", marginTop: "3px" }}>Corrections</div>
+                      </div>
+                    </div>
+                    {/* custom legend with counts */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: "7px", marginTop: "14px", paddingTop: "12px", borderTop: `1px solid ${LINE}` }}>
+                      {pieData.map((d) => (
+                        <div key={d.key} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+                          <span style={{ width: "9px", height: "9px", borderRadius: "3px", background: d.fill, flexShrink: 0 }} />
+                          <span style={{ color: SUB, flex: 1 }}>{d.name}</span>
+                          <span style={{ color: INK, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{d.value}</span>
+                          <span style={{ color: FAINT, width: "42px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                            {Math.round((d.value / totalCorrections) * 100)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ height: "220px", display: "flex", alignItems: "center", justifyContent: "center", color: FAINT, fontSize: "13px" }}>No data yet</div>
+                )}
+              </ChartCard>
+            </div>
           )}
         </div>
       </div>

@@ -16,7 +16,7 @@ interface Props {
 }
 
 // ── palette ───────────────────────────────────────────────────────────────────
-const INK = "#2F4F4F", SUB = "#4F6B6B", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
+const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 
 // Pastel per correction-type for the "Human corrections" breakdown bars.
 const CORR_TYPE_COLOR: Record<string, string> = {
@@ -97,7 +97,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
       <AdminSidebar adminName={adminName} activePage="overview" onNavigate={onNavigate} onLogout={onLogout} />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes apx { from { opacity:0; transform: translateY(10px);} to {opacity:1; transform:none;} } .apx { animation: apx 0.5s cubic-bezier(0.16,1,0.3,1) both; }`}</style>
 
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div className="anim-page" style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Top bar */}
         <div style={{ height: "60px", background: "#fff", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", padding: "0 28px", gap: "14px", flexShrink: 0 }}>
           <span style={{ fontSize: "15px", fontWeight: 700, color: INK }}>Operations</span>
@@ -115,7 +115,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
             <Clock size={13} /> {pendingTop} awaiting review <ArrowRight size={13} />
           </button>
           <button onClick={() => setShowAddAdmin(true)} title="Add a new admin"
-            style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: INK, border: "none", borderRadius: "999px", padding: "8px 16px", fontSize: "12px", fontWeight: 700, color: "#fff", cursor: "pointer" }}
+            style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: "var(--admin-accent, #232323)", border: "none", borderRadius: "999px", padding: "8px 16px", fontSize: "12px", fontWeight: 700, color: "var(--admin-accent-fg, #fff)", cursor: "pointer" }}
             onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.88")}
             onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}>
             <Plus size={14} /> Add Admin
@@ -180,9 +180,9 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
               <>
                 {/* KPI row */}
                 <div className="apx" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", marginBottom: "16px" }}>
-                  <KpiCard label="Awaiting review" value={pending} accent={pending ? PASTEL.gold : PASTEL.blue} tint={pending ? PASTEL_TINT.gold : SOFT}
+                  <KpiCard label="Awaiting review" value={pending} accent={PASTEL.gold} tint={PASTEL_TINT.gold}
                     icon={<Clock size={17} />} sub={pending ? "Claims need a human decision" : "Queue is clear"} onClick={() => onNavigate("jobs")} />
-                  <KpiCard label="Failed jobs" value={failed} accent={failed ? PASTEL.pink : PASTEL.blue} tint={failed ? PASTEL_TINT.pink : SOFT}
+                  <KpiCard label="Failed jobs" value={failed} accent={PASTEL.pink} tint={PASTEL_TINT.pink}
                     icon={<XCircle size={17} />} sub={`${failRate}% pipeline failure rate`} onClick={() => onNavigate("jobs")} />
                   <KpiCard label="Assessments this week" value={stats.jobs.this_week} accent={PASTEL.blue} tint={PASTEL_TINT.blue}
                     icon={<Activity size={17} />} sub={
@@ -191,7 +191,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                       </span>} />
                   <KpiCard label="Auto-approval rate" value={`${stats.approvals.rate_pct}%`} accent={PASTEL.green} tint={PASTEL_TINT.green}
                     icon={<CheckCircle size={17} />} sub={`${stats.approvals.auto_approved} approved · ${stats.approvals.escalated} escalated`} />
-                  <KpiCard label="Open fraud flags" value={openFraud.length} accent={openFraud.length ? PASTEL.pink : PASTEL.blue} tint={openFraud.length ? PASTEL_TINT.pink : SOFT}
+                  <KpiCard label="Open fraud flags" value={openFraud.length} accent={PASTEL.purple} tint={PASTEL_TINT.purple}
                     icon={<ShieldAlert size={17} />} sub={openFraud.length ? "RC / plate mismatches to review" : "No active fraud signals"} />
                 </div>
 
@@ -202,7 +202,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                     <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <span style={{ fontSize: "13px", fontWeight: 700, color: INK }}>Review queue</span>
-                        {queue.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#2F4F4F", background: PASTEL.gold, borderRadius: "999px", padding: "2px 8px" }}>{queue.length}</span>}
+                        {queue.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#232323", background: PASTEL.gold, borderRadius: "999px", padding: "2px 8px" }}>{queue.length}</span>}
                       </div>
                       <button onClick={() => onNavigate("jobs")} style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "12px", fontWeight: 600, color: INK, background: "transparent", border: "none", cursor: "pointer" }}>Open jobs <ArrowRight size={13} /></button>
                     </div>
@@ -305,7 +305,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
                   <div style={{ padding: "16px 20px", borderBottom: `1px solid ${LINE}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                       <span style={{ fontSize: "13px", fontWeight: 700, color: INK, display: "inline-flex", alignItems: "center", gap: "8px" }}><ShieldAlert size={15} color={openFraud.length ? PASTEL_BADGE.pink[1] : INK} /> Fraud watch</span>
-                      {openFraud.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#2F4F4F", background: PASTEL.pink, borderRadius: "999px", padding: "2px 8px" }}>{openFraud.length} open</span>}
+                      {openFraud.length > 0 && <span style={{ fontSize: "10px", fontWeight: 700, color: "#232323", background: PASTEL.pink, borderRadius: "999px", padding: "2px 8px" }}>{openFraud.length} open</span>}
                     </div>
                     <span style={{ fontSize: "11px", color: FAINT }}>RC &amp; plate verification</span>
                   </div>

@@ -482,7 +482,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           <div style={{
             display: "grid",
             gridTemplateColumns: multiView ? "repeat(2, 1fr)" : "1fr",
-            gap: "10px",
+            gap: "18px",
           }}>
             {viewPhotos.map((p) => {
               const key = multiView ? p.side.toLowerCase() : SINGLE_VIEW_KEY;
@@ -506,8 +506,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <div key={p.id} style={{ position: "relative", borderRadius: "14px", overflow: "hidden" }}>
                   <img src={p.preview} alt={p.side}
                     style={{
-                      width: "100%", height: multiView ? "100%" : "260px",
-                      aspectRatio: multiView ? "4/3" : undefined,
+                      width: "100%", height: multiView ? "clamp(140px, 28vh, 280px)" : "260px",
                       objectFit: multiView ? "cover" : "contain",
                       background: "#f5f4f0", display: "block",
                     }} />
@@ -515,8 +514,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                       a static dim veil while queued; gone entirely once Complete. */}
                   {!done && (
                     <div style={started
-                      ? { position: "absolute", inset: 0, background: "#000", animation: "processingVeil 2.2s ease-in-out infinite", pointerEvents: "none" }
-                      : { position: "absolute", inset: 0, background: "#000", opacity: 0.22, pointerEvents: "none" }}
+                      ? { position: "absolute", inset: 0, background: "#000", opacity: 0.12, pointerEvents: "none" }
+                      : { position: "absolute", inset: 0, background: "#000", opacity: 0.28, pointerEvents: "none" }}
                     />
                   )}
                   <div style={{
@@ -528,13 +527,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                     {p.side}
                   </span>
                   <div
-                    key={phaseKey}
                     style={{
                       position: "absolute", left: "10px", right: "10px", bottom: "9px",
                       display: "flex", alignItems: "center", gap: "6px",
-                      ...(phaseKey === "active" && {
-                        animation: "stepCaptionIn 0.4s ease both, stepCaptionPulse 1.8s ease-in-out 0.4s infinite",
-                      }),
                     }}
                   >
                     {done
@@ -542,11 +537,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                       : started
                         ? <Loader2 size={12} color="#fff" style={{ flexShrink: 0, animation: "spin 0.9s linear infinite" }} />
                         : <Circle size={12} color="rgba(255,255,255,0.55)" style={{ flexShrink: 0 }} />}
-                    <span key={label} style={{
+                    <span style={{
                       fontSize: "11.5px", fontWeight: 600, lineHeight: 1.3,
                       color: started || done ? "#fff" : "rgba(255,255,255,0.55)",
                       display: "inline-block",
-                      animation: "textCrossfade 0.3s ease",
                     }}>
                       {label}
                     </span>
@@ -702,7 +696,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     const anim = (i: number): React.CSSProperties => ({ animation: "tileIn 0.55s cubic-bezier(0.16,1,0.3,1) both", animationDelay: `${i * 0.07}s` });
 
     const filledTile = (p: { id: string; side: string; preview: string }, i: number) => (
-      <div key={p.id} className="ptile" style={{ position: "relative", aspectRatio: "4 / 3", borderRadius: "20px", overflow: "hidden", border: `1px solid ${LINE}`, background: "#0a0f14", boxShadow: "0 6px 20px rgba(17,33,45,0.08)", ...anim(i) }}>
+      <div key={p.id} className="ptile" style={{ position: "relative", height: "clamp(140px, 28vh, 280px)", borderRadius: "20px", overflow: "hidden", border: `1px solid ${LINE}`, background: "#0a0f14", boxShadow: "0 6px 20px rgba(17,33,45,0.08)", ...anim(i) }}>
         <img src={p.preview} alt={p.side} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(10,15,20,0.55), transparent 38%)", pointerEvents: "none" }} />
         <button onClick={() => removePhoto(p.id)} title="Remove"
@@ -718,8 +712,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
     const emptyTile = (side: string, i: number) => (
       <button key={side} className="ptile-add" onClick={() => openPicker(side)}
-        style={{ aspectRatio: "4 / 3", borderRadius: "20px", border: `2px dashed #d4d0c7`, background: SOFT, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "11px", color: SUB, ...anim(i) }}>
-        <span style={{ width: "52px", height: "52px", borderRadius: "16px", background: CARD, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(17,33,45,0.06)" }}><Camera size={23} color={INK} /></span>
+        style={{ height: "clamp(140px, 28vh, 280px)", borderRadius: "20px", border: `2px dashed #d4d0c7`, background: SOFT, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "11px", color: SUB, ...anim(i) }}>
+        <span style={{ width: "48px", height: "48px", borderRadius: "15px", background: CARD, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(17,33,45,0.06)" }}><Camera size={21} color={INK} /></span>
         <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>{side}</span>
         <span style={{ fontSize: "11px", color: "#A39382" }}>Click to add photo</span>
       </button>
@@ -736,7 +730,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           <span style={{ fontSize: "12px", fontWeight: 700, color: INK, background: SOFT, borderRadius: "999px", padding: "7px 14px", whiteSpace: "nowrap" }}>{photos.length}/{MAX_PHOTOS}</span>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "18px" }}>
           {SIDES.map((s) => { const p = photoFor(s); const i = idx++; return p ? filledTile(p, i) : emptyTile(s, i); })}
         </div>
       </div>

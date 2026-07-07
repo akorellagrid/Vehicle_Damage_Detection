@@ -9,7 +9,7 @@ import { PASTEL, PASTEL_BADGE } from "./adminTheme";
  * "Add Admin" button (previously an inline panel on the Users page).
  */
 export function AddAdminModal({ onClose }: { onClose: () => void }) {
-  const T = { text: "#2F4F4F", sub: "#4F6B6B", muted: "#aaaaaa", border: "rgba(0,0,0,0.06)", borderM: "rgba(0,0,0,0.1)", surface: "#fff" };
+  const T = { text: "#232323", sub: "#685D54", muted: "#aaaaaa", border: "rgba(0,0,0,0.06)", borderM: "rgba(0,0,0,0.1)", surface: "#fff" };
 
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [adminPhone, setAdminPhone] = useState("");
@@ -61,7 +61,7 @@ export function AddAdminModal({ onClose }: { onClose: () => void }) {
 
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingBottom: "14px", borderBottom: `1px solid ${T.border}` }}>
-          <div style={{ width: "34px", height: "34px", background: "#2F4F4F", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <div style={{ width: "34px", height: "34px", background: "#232323", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <Shield size={16} color="#d4a843" />
           </div>
           <div style={{ flex: 1 }}>
@@ -131,7 +131,7 @@ export function AddAdminModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <button type="submit" disabled={adminBusy}
-            style={{ width: "100%", padding: "11px", background: "#2F4F4F", color: "#ffffff", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: adminBusy ? "wait" : "pointer", opacity: adminBusy ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "7px", transition: "opacity 0.15s" }}>
+            style={{ width: "100%", padding: "11px", background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: adminBusy ? "wait" : "pointer", opacity: adminBusy ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "7px", transition: "opacity 0.15s" }}>
             <Shield size={13} color="#d4a843" /> {adminBusy ? "Creating…" : "Create Admin"}
           </button>
         </form>

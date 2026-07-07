@@ -1,8 +1,8 @@
 import { Car, ClipboardList, Home, LogOut, Users, BarChart2, Bell, Settings } from "lucide-react";
 import { ADMIN_SIDEBAR, ADMIN_ACCENT_DEEP } from "./adminTheme";
 
-// Lighter nude selected surface + dusty-blue indicator, against the nude sidebar.
-const SIDEBAR_ACTIVE = "#F7F1E9";
+// Active nav item surface: a light tint of the chosen accent.
+const SIDEBAR_ACTIVE = "color-mix(in srgb, var(--admin-accent, #5FA8E3) 15%, #ffffff)";
 
 export interface AdminSidebarProps {
   adminName: string;
@@ -26,8 +26,8 @@ const SYSTEM_NAV = [
 function NavButton({ item, active, onNavigate }: { item: { page: string; icon: React.ReactNode; label: string }; active: boolean; onNavigate: (p: string) => void }) {
   return (
     <button onClick={() => onNavigate(item.page)}
-      style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", background: active ? SIDEBAR_ACTIVE : "transparent", border: "none", cursor: "pointer", color: active ? "#2F4F4F" : "#4a463f", borderLeft: active ? `3px solid ${ADMIN_ACCENT_DEEP}` : "3px solid transparent", fontSize: "13.5px", fontWeight: active ? 600 : 400, textAlign: "left", transition: "all 0.12s" }}
-      onMouseEnter={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#2F4F4F"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.5)"; } }}
+      style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", background: active ? SIDEBAR_ACTIVE : "transparent", border: "none", cursor: "pointer", color: active ? "#232323" : "#4a463f", borderLeft: active ? `3px solid var(--admin-accent, ${ADMIN_ACCENT_DEEP})` : "3px solid transparent", fontSize: "13.5px", fontWeight: active ? 600 : 400, textAlign: "left", transition: "all 0.12s" }}
+      onMouseEnter={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#232323"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.5)"; } }}
       onMouseLeave={(e) => { if (!active) { (e.currentTarget as HTMLElement).style.color = "#4a463f"; (e.currentTarget as HTMLElement).style.background = "transparent"; } }}>
       <span style={{ flexShrink: 0 }}>{item.icon}</span>
       <span>{item.label}</span>
@@ -44,11 +44,11 @@ export function AdminSidebar({ adminName, activePage, onNavigate, onLogout }: Ad
     }}>
       {/* Logo */}
       <div style={{ padding: "18px 20px", borderBottom: "1px solid rgba(0,0,0,0.1)", display: "flex", alignItems: "center", gap: "12px", minHeight: "64px" }}>
-        <div style={{ width: "34px", height: "34px", background: "#2F4F4F", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Car size={20} color="#ffffff" />
+        <div style={{ width: "34px", height: "34px", background: "var(--admin-accent, #232323)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Car size={20} color="var(--admin-accent-fg, #ffffff)" />
         </div>
         <div>
-          <div style={{ color: "#2F4F4F", fontSize: "14px", fontWeight: 700, lineHeight: 1.2 }}>VehicleDamageAI</div>
+          <div style={{ color: "#232323", fontSize: "14px", fontWeight: 700, lineHeight: 1.2 }}>VehicleDamageAI</div>
           <div style={{ color: "#57534b", fontSize: "10px", letterSpacing: "0.06em" }}>ADMIN PANEL</div>
         </div>
       </div>
@@ -63,16 +63,16 @@ export function AdminSidebar({ adminName, activePage, onNavigate, onLogout }: Ad
 
       {/* Admin profile */}
       <div style={{ borderTop: "1px solid rgba(0,0,0,0.1)", padding: "14px 18px", display: "flex", alignItems: "center", gap: "12px" }}>
-        <div style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#2F4F4F", display: "flex", alignItems: "center", justifyContent: "center", color: "#ffffff", fontSize: "12px", fontWeight: 800, flexShrink: 0 }}>
+        <div style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--admin-accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--admin-accent-fg, #ffffff)", fontSize: "12px", fontWeight: 800, flexShrink: 0 }}>
           {adminName.slice(0, 2).toUpperCase()}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ color: "#2F4F4F", fontSize: "13px", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{adminName}</div>
+          <div style={{ color: "#232323", fontSize: "13px", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{adminName}</div>
           <div style={{ color: "#57534b", fontSize: "11px" }}>Administrator</div>
         </div>
         <button onClick={onLogout} title="Sign out"
           style={{ background: "transparent", border: "none", cursor: "pointer", color: "#57534b", padding: "4px", display: "flex", alignItems: "center" }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "#2F4F4F")}
+          onMouseEnter={(e) => (e.currentTarget.style.color = "#232323")}
           onMouseLeave={(e) => (e.currentTarget.style.color = "#57534b")}>
           <LogOut size={15} />
         </button>
