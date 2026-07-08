@@ -112,8 +112,8 @@ plate_rc_detection:
   device: "cuda"
   enabled: false                        # set to true only when model is ready
 
-database:
-  url: "postgresql://localhost:5432/veh_dmg_db"
+# Database connection is NOT here — it comes from the DATABASE_URL env var
+# (.env), pointing at Docker Postgres: postgresql+psycopg2://admin:secret@localhost:5433/damage_ai
 
 storage:
   image_upload_dir: "data/uploads/"

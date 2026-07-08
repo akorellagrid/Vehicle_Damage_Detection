@@ -271,7 +271,7 @@ All tables auto-created on startup via `Base.metadata.create_all()`.
 
 `claim_images.image_type` values: `"original"` `"annotated"` `"masked"` `"merged"`
 
-Connection string from `DATABASE_URL` env var, defaults to `postgresql+psycopg2://localhost:5432/veh_dmg_db`.
+Connection string from `DATABASE_URL` env var → Docker Postgres `postgres-db`: `postgresql+psycopg2://admin:secret@localhost:5433/damage_ai`. No default — unset raises.
 
 ---
 

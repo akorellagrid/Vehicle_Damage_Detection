@@ -45,12 +45,43 @@ def get_db():
 
 
 def init_db() -> None:
-    """Create all tables if they don't yet exist, then seed default data."""
+    """Apply schema migrations, create any still-missing tables, then seed default data."""
     # Import models so they register on Base.metadata before create_all.
     from . import models  # noqa: F401
 
+    _run_schema_migrations()
     Base.metadata.create_all(bind=engine)
     _seed_default_admin()
+
+
+def _run_schema_migrations() -> None:
+    """
+    Apply backend/migrations/schema.sql on every startup.
+
+    create_all() below only creates tables that don't exist yet — it never
+    adds a column to a table that's already there. When a model gains a new
+    column (e.g. users.email), everyone with a pre-existing local Postgres
+    volume is stuck on the old shape forever unless something re-applies the
+    migration. schema.sql already has the idempotent "ALTER TABLE ... ADD
+    COLUMN IF NOT EXISTS"-style blocks for exactly this; it just needs to
+    actually run somewhere other than Docker's fresh-volume init hook. This
+    is that somewhere — safe to run every time, it only IF-NOT-EXISTS's.
+    """
+    import logging
+    from pathlib import Path
+
+    log = logging.getLogger(__name__)
+    schema_path = Path("backend/migrations/schema.sql")
+    if not schema_path.exists():
+        log.warning(f"Schema migration file not found at {schema_path} — skipping.")
+        return
+
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(schema_path.read_text())
+        log.info("Schema migrations applied (backend/migrations/schema.sql).")
+    except Exception as e:
+        log.error(f"Schema migration failed — startup will continue, but the DB may be out of sync: {e}")
 
 
 _DEFAULT_ADMIN_PHONE    = "123456789"

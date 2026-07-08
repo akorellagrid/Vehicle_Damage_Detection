@@ -540,9 +540,14 @@ part_segmentation:
   sam2:
     weights_path: "models/damage_detection/models/sam2.1_b.pt"
     device: "cuda"
+```
 
-database:
-  url: "postgresql://localhost:5432/veh_dmg_db"
+**Database connection is NOT in this yaml.** It comes solely from the
+`DATABASE_URL` env var (see `.env` / `.env.example`), which points at the Docker
+Postgres container `postgres-db`:
+
+```
+DATABASE_URL=postgresql+psycopg2://admin:secret@localhost:5433/damage_ai
 ```
 
 ---

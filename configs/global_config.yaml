@@ -103,8 +103,8 @@ plate_rc_detection:
   device: "cpu"
   enabled: false                        # set to true only when model is ready
 
-database:
-  url: "postgresql://localhost:5432/veh_dmg_db"
+# NOTE: the database connection is NOT configured here. It comes solely from the
+# DATABASE_URL env var (see .env / .env.example) → Docker Postgres `damage_ai`.
 
 storage:
   image_upload_dir: "data/uploads/"
