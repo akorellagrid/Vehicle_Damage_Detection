@@ -9,7 +9,10 @@ under data/sessions/ and are reloaded into memory on startup.
 """
 
 import logging
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 from fastapi import HTTPException
 
@@ -33,6 +36,75 @@ def push_log(job_id: str, message: str) -> None:
 
 def clear_log(job_id: str) -> None:
     job_log_lines.pop(job_id, None)
+
+
+# ── Live group chat (user ↔ AI ↔ operator) — in-memory, lost on restart ────────
+# Same durability class as `jobs`. Post-MVP: a `chat_messages`/`chat_rooms` table.
+#
+# Room shape:
+#   { room_id, claim_id, context (grounding dict), summary,
+#     status: "bot" | "escalated", thinking: bool,
+#     operator_joined: bool, operator_name: str | None,
+#     messages: [ {id:int, role, content, ts, name} ],
+#     created_at, updated_at, _next_id }
+chat_rooms: dict[str, dict] = {}
+_chat_lock = threading.Lock()
+
+
+def get_or_create_room(room_id: str, *, claim_id: Optional[str] = None, context: Optional[dict] = None) -> dict:
+    """Fetch a chat room, creating it (bot-answering) on first contact."""
+    with _chat_lock:
+        room = chat_rooms.get(room_id)
+        if room is None:
+            now = datetime.now(timezone.utc).isoformat()
+            room = {
+                "room_id": room_id, "claim_id": claim_id, "context": context,
+                "summary": None, "status": "bot", "thinking": False,
+                "operator_joined": False, "operator_name": None,
+                "messages": [], "created_at": now, "updated_at": now, "_next_id": 1,
+            }
+            chat_rooms[room_id] = room
+        else:  # backfill grounding/claim the first time it becomes available
+            if context and not room.get("context"):
+                room["context"] = context
+            if claim_id and not room.get("claim_id"):
+                room["claim_id"] = claim_id
+        return room
+
+
+def set_thinking(room: dict, value: bool) -> None:
+    """
+    Flag whether the AI is currently generating a turn for this room. The AI
+    call happens synchronously inside the request that triggered it (a sync
+    FastAPI route runs in its own threadpool thread), so a concurrent poll —
+    e.g. the operator's — reads this live from the shared room dict while
+    that other request is still blocked on the model call.
+    """
+    with _chat_lock:
+        room["thinking"] = value
+
+
+def append_message(room: dict, role: str, content: str, name: Optional[str] = None) -> dict:
+    with _chat_lock:
+        msg = {
+            "id": room["_next_id"], "role": role, "content": content,
+            "ts": datetime.now(timezone.utc).isoformat(), "name": name,
+        }
+        room["_next_id"] += 1
+        room["messages"].append(msg)
+        room["updated_at"] = msg["ts"]
+        return msg
+
+
+def room_snapshot(room: dict, after: int = 0) -> dict:
+    """Public view — messages with id > `after` plus room status."""
+    return {
+        "room_id": room["room_id"], "claim_id": room.get("claim_id"),
+        "status": room["status"], "operator_joined": room["operator_joined"],
+        "operator_name": room.get("operator_name"), "summary": room.get("summary"),
+        "ai_thinking": room.get("thinking", False),
+        "messages": [m for m in room["messages"] if m["id"] > after],
+    }
 
 _SESSIONS_DIR = Path("data/sessions")
 

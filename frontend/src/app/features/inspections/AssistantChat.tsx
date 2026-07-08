@@ -1,10 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Send, User, Sparkles, Headphones } from "lucide-react";
-import { apiAssistantChat, type AssistantChatMessage } from "../../lib/dataApi";
-
-interface ChatTurn extends AssistantChatMessage {
-  escalated?: boolean;
-}
+import { postChatMessage, pollChatRoom, type ChatRoomMessage, type AssistantClaimContext } from "../../lib/dataApi";
+import { Markdown } from "../../components/Markdown";
 
 const SUGGESTIONS = [
   "What damage was found?",
@@ -12,17 +9,24 @@ const SUGGESTIONS = [
   "Why is the repair cost this much?",
 ];
 
+const POLL_MS = 2500;
+
 interface AssistantChatProps {
   jobId: string;
+  claimId?: string;
+  context?: AssistantClaimContext;
 }
 
 /**
- * Grounded Q&A assistant over the completed assessment's VLM reasoning.
- * Talks to POST /assistant/chat — answers are limited to what the VLM analyzed,
- * and the backend can escalate the conversation to a human operator.
+ * Live claim chat, grounded in this completed assessment's VLM reasoning.
+ * Uses jobId as the chat room id. The AI answers until a question is both
+ * out of its scope AND relevant to the claim — then it hands off to a human
+ * operator and goes silent until summoned with "#AI".
  */
-export function AssistantChat({ jobId }: AssistantChatProps) {
-  const [messages, setMessages] = useState<ChatTurn[]>([]);
+export function AssistantChat({ jobId, claimId, context }: AssistantChatProps) {
+  const [messages, setMessages] = useState<ChatRoomMessage[]>([]);
+  const [status, setStatus] = useState<"bot" | "escalated">("bot");
+  const [operatorName, setOperatorName] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,23 +38,44 @@ export function AssistantChat({ jobId }: AssistantChatProps) {
     });
   }
 
+  function apply(snap: { messages: ChatRoomMessage[]; status: "bot" | "escalated"; operator_name: string | null }) {
+    setMessages(snap.messages);
+    setStatus(snap.status);
+    setOperatorName(snap.operator_name);
+  }
+
+  // Poll for new messages (operator replies, join notices) so the chat stays live.
+  useEffect(() => {
+    let cancelled = false;
+    async function tick() {
+      try {
+        const snap = await pollChatRoom(jobId, 0);
+        if (!cancelled) apply(snap);
+      } catch {
+        // transient poll failure — try again next tick
+      }
+    }
+    tick();
+    const id = setInterval(tick, POLL_MS);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [jobId]);
+
+  useEffect(scrollToEnd, [messages, busy]);
+
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy) return;
 
-    const history = [...messages, { role: "user" as const, content: question }];
-    setMessages(history);
+    // Optimistic echo — negative id so it never collides with a real server id.
+    setMessages((prev) => [...prev, { id: -1, role: "user", content: question, ts: new Date().toISOString() }]);
     setInput("");
     setError(null);
     setBusy(true);
     scrollToEnd();
 
     try {
-      const res = await apiAssistantChat({
-        jobId,
-        messages: history.map((m) => ({ role: m.role, content: m.content })),
-      });
-      setMessages((prev) => [...prev, { role: "assistant", content: res.reply, escalated: res.escalated }]);
+      const snap = await postChatMessage(jobId, question, { claimId, context });
+      apply(snap);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reach the assistant.");
     } finally {
@@ -58,6 +83,12 @@ export function AssistantChat({ jobId }: AssistantChatProps) {
       scrollToEnd();
     }
   }
+
+  // Once an operator joins, the AI keeps auto-answering in-scope questions
+  // (group chat) — it's not silenced, it just defers quietly on anything it
+  // can't answer. So this only gates the banner/placeholder copy now, not
+  // whether a reply might arrive.
+  const isEscalated = status === "escalated";
 
   return (
     <div style={{ marginTop: "16px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "12px", overflow: "hidden" }}>
@@ -72,6 +103,17 @@ export function AssistantChat({ jobId }: AssistantChatProps) {
         </div>
         <Sparkles size={15} color="var(--accent)" />
       </div>
+
+      {isEscalated && (
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "9px 16px", background: "#fffbeb", borderBottom: "1px solid #fde68a" }}>
+          <Headphones size={14} color="#854d0e" />
+          <span style={{ fontSize: "11.5px", color: "#854d0e" }}>
+            {operatorName
+              ? `${operatorName} has joined this chat. The AI still answers claim questions automatically — start with "#AI" to ask it something else directly.`
+              : "Connecting you to a human operator…"}
+          </span>
+        </div>
+      )}
 
       {/* Messages */}
       <div ref={scrollRef} style={{ maxHeight: "320px", overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -99,34 +141,42 @@ export function AssistantChat({ jobId }: AssistantChatProps) {
           </div>
         )}
 
-        {messages.map((m, i) => {
+        {messages.map((m) => {
+          if (m.role === "system") {
+            return (
+              <div key={m.id} style={{ textAlign: "center", fontSize: "11px", color: "#888882", fontStyle: "italic", padding: "2px 0" }}>
+                {m.content}
+              </div>
+            );
+          }
           const isUser = m.role === "user";
+          const isOperator = m.role === "operator";
           return (
-            <div key={i} style={{ display: "flex", gap: "8px", flexDirection: isUser ? "row-reverse" : "row", alignItems: "flex-start" }}>
+            <div key={m.id} style={{ display: "flex", gap: "8px", flexDirection: isUser ? "row-reverse" : "row", alignItems: "flex-start" }}>
               <div style={{
                 width: "26px", height: "26px", borderRadius: "50%", flexShrink: 0,
                 display: "flex", alignItems: "center", justifyContent: "center",
-                background: isUser ? "#0a0a0a" : m.escalated ? "#fffbeb" : "var(--accent)",
-                border: m.escalated ? "1px solid var(--accent)" : "none",
+                background: isUser ? "#0a0a0a" : isOperator ? "#fffbeb" : "var(--accent)",
+                border: isOperator ? "1px solid var(--accent)" : "none",
               }}>
-                {isUser ? <User size={14} color="#ffffff" /> : m.escalated ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#0a0a0a" />}
+                {isUser ? <User size={14} color="#ffffff" /> : isOperator ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#0a0a0a" />}
               </div>
               <div style={{
                 maxWidth: "78%",
                 padding: "9px 13px",
                 borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                background: isUser ? "#0a0a0a" : m.escalated ? "#fffbeb" : "#f5f5f0",
-                border: m.escalated ? "1px solid var(--accent)" : "1px solid rgba(0,0,0,0.05)",
+                background: isUser ? "#0a0a0a" : isOperator ? "#fffbeb" : "#f5f5f0",
+                border: isOperator ? "1px solid var(--accent)" : "1px solid rgba(0,0,0,0.05)",
                 fontSize: "12.5px", lineHeight: 1.6,
                 color: isUser ? "#ffffff" : "#0a0a0a",
-                whiteSpace: "pre-wrap", wordBreak: "break-word",
+                whiteSpace: isUser ? "pre-wrap" : "normal", wordBreak: "break-word",
               }}>
-                {m.escalated && (
+                {isOperator && (
                   <div style={{ fontSize: "10px", fontWeight: 700, color: "#854d0e", marginBottom: "4px", letterSpacing: "0.04em" }}>
-                    CONNECTING TO HUMAN OPERATOR
+                    {(m.name ?? "OPERATOR").toUpperCase()}
                   </div>
                 )}
-                {m.content}
+                {isUser ? m.content : <Markdown text={m.content} />}
               </div>
             </div>
           );
@@ -156,7 +206,7 @@ export function AssistantChat({ jobId }: AssistantChatProps) {
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about the damage or repair cost…"
+          placeholder={isEscalated ? "Ask about the claim, or message the operator…" : "Ask about the damage or repair cost…"}
           disabled={busy}
           style={{
             flex: 1, padding: "10px 14px", border: "1px solid rgba(0,0,0,0.12)",

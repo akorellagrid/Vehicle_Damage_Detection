@@ -29,8 +29,9 @@ import { AdminAnalyticsPage }     from "./AdminAnalyticsPage";
 import { AdminExportPage }        from "./AdminExportPage";
 import { AdminNotificationsPage } from "./AdminNotificationsPage";
 import { AdminSettingsPage }      from "./AdminSettingsPage";
+import { AdminChatPage }          from "./AdminChatPage";
 
-type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export" | "notifications" | "settings";
+type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export" | "notifications" | "settings" | "chats";
 
 // The /admin and /users portals must never hold two live identities in the
 // same browser at once — otherwise editing the URL silently rides on
@@ -217,6 +218,10 @@ export function AdminApp() {
 
   if (page === "settings") {
     return <AdminSettingsPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
+  }
+
+  if (page === "chats") {
+    return <AdminChatPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
   }
 
   // Default: overview

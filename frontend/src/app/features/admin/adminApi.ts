@@ -505,3 +505,66 @@ export async function getAdminUser(userId: string): Promise<UserDetail> {
 export function getReasoningExportUrl(): string {
   return `${API_BASE}/admin/reasoning_comments/export?token=${encodeURIComponent(adminToken())}`;
 }
+
+// ── Live group chat — operator side ─────────────────────────────────────────────
+
+export interface ChatRoomMessage {
+  id: number;
+  role: "user" | "assistant" | "operator" | "system";
+  content: string;
+  ts: string;
+  name?: string | null;
+}
+export interface ChatRoomSnapshot {
+  room_id: string;
+  claim_id: string | null;
+  status: "bot" | "escalated";
+  operator_joined: boolean;
+  operator_name: string | null;
+  summary: string | null;
+  /** True while the AI is actively generating a turn for this room — polled
+   *  live, so this reflects work happening on someone else's request too
+   *  (e.g. the customer's), not just this browser's own pending action. */
+  ai_thinking: boolean;
+  messages: ChatRoomMessage[];
+}
+export interface OperatorInboxRoom {
+  room_id: string;
+  claim_id: string | null;
+  status: string;
+  operator_joined: boolean;
+  operator_name: string | null;
+  summary: string | null;
+  updated_at: string;
+  message_count: number;
+  last_message: string;
+  ai_thinking: boolean;
+}
+
+/** Rooms currently escalated to a human — the operator's work queue. */
+export async function listChatInbox(): Promise<OperatorInboxRoom[]> {
+  const res = await fetch(`${API_BASE}/chat/operator/inbox`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+export async function pollChatRoom(roomId: string, after = 0): Promise<ChatRoomSnapshot> {
+  const res = await fetch(`${API_BASE}/chat/${encodeURIComponent(roomId)}?after=${after}`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+export async function joinChatRoom(roomId: string): Promise<ChatRoomSnapshot> {
+  const res = await fetch(`${API_BASE}/chat/${encodeURIComponent(roomId)}/operator/join`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return handleResponse(res);
+}
+
+export async function sendOperatorMessage(roomId: string, content: string): Promise<ChatRoomSnapshot> {
+  const res = await fetch(`${API_BASE}/chat/${encodeURIComponent(roomId)}/operator/message`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ content }),
+  });
+  return handleResponse(res);
+}

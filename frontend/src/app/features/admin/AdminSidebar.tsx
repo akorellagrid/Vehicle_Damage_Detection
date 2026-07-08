@@ -1,4 +1,4 @@
-import { Car, ClipboardList, Home, LogOut, Users, BarChart2, Bell, Settings } from "lucide-react";
+import { Car, ClipboardList, Home, LogOut, Users, BarChart2, Bell, Settings, MessageSquare } from "lucide-react";
 import { ADMIN_SIDEBAR, ADMIN_ACCENT_DEEP } from "./adminTheme";
 
 // Active nav item surface: a light tint of the chosen accent.
@@ -14,6 +14,7 @@ export interface AdminSidebarProps {
 const NAV = [
   { page: "overview",  icon: <Home size={18} />,          label: "Overview" },
   { page: "jobs",      icon: <ClipboardList size={18} />, label: "Assessment Jobs" },
+  { page: "chats",     icon: <MessageSquare size={18} />, label: "Live Chats" },
   { page: "users",     icon: <Users size={18} />,         label: "User Management" },
   { page: "analytics", icon: <BarChart2 size={18} />,     label: "Analytics" },
 ];

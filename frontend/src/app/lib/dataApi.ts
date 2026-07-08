@@ -134,16 +134,6 @@ export async function apiChangePassword(currentPassword: string, newPassword: st
 
 // ── Damage-assessment chat assistant ───────────────────────────────────────────
 
-export interface AssistantChatMessage {
-  role: "user" | "assistant";
-  content: string;
-}
-export interface AssistantChatResponse {
-  reply: string;
-  escalated: boolean;
-  escalation_id: number | null;
-}
-
 /** Inline assessment summary used to ground the assistant when no job_id is on hand. */
 export interface AssistantClaimContext {
   vehicle?: string;
@@ -154,30 +144,46 @@ export interface AssistantClaimContext {
   status?: string;
 }
 
-export interface AssistantChatArgs {
-  jobId?: string;
-  claimId?: string;
-  context?: AssistantClaimContext;
-  messages: AssistantChatMessage[];
+// ── Live group chat (user ↔ AI ↔ operator) ─────────────────────────────────────
+
+export interface ChatRoomMessage {
+  id: number;
+  role: "user" | "assistant" | "operator" | "system";
+  content: string;
+  ts: string;
+  name?: string | null;
+}
+export interface ChatRoomSnapshot {
+  room_id: string;
+  claim_id: string | null;
+  status: "bot" | "escalated";
+  operator_joined: boolean;
+  operator_name: string | null;
+  summary: string | null;
+  /** True while the AI is actively generating a turn for this room. */
+  ai_thinking: boolean;
+  messages: ChatRoomMessage[];
 }
 
-/**
- * Ask the grounded VLM-reasoning assistant. Provide a `jobId` (richest — unlocks
- * the stored VLM reasoning) and/or an inline `context` (claim findings) for cases
- * where no job report exists.
- */
-export async function apiAssistantChat(args: AssistantChatArgs): Promise<AssistantChatResponse> {
-  const res = await fetch(`${API_BASE_URL}/assistant/chat`, {
+/** Send a message in a live chat room, creating the room on first contact. */
+export async function postChatMessage(
+  roomId: string,
+  content: string,
+  opts?: { claimId?: string; context?: AssistantClaimContext },
+): Promise<ChatRoomSnapshot> {
+  const res = await fetch(`${API_BASE_URL}/chat/${encodeURIComponent(roomId)}/message`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      job_id: args.jobId,
-      claim_id: args.claimId,
-      context: args.context,
-      messages: args.messages,
-    }),
+    body: JSON.stringify({ content, claim_id: opts?.claimId, context: opts?.context }),
   });
-  if (!res.ok) throw new Error(await detail(res, "The assistant is unavailable"));
+  if (!res.ok) throw new Error(await detail(res, "Could not send your message"));
+  return res.json();
+}
+
+/** Poll a chat room for new messages (and current status) since message id `after`. */
+export async function pollChatRoom(roomId: string, after = 0): Promise<ChatRoomSnapshot> {
+  const res = await fetch(`${API_BASE_URL}/chat/${encodeURIComponent(roomId)}?after=${after}`);
+  if (!res.ok) throw new Error(await detail(res, "Could not load the chat"));
   return res.json();
 }
 
