@@ -1,12 +1,24 @@
 import os
+import sys
+
+from dotenv import load_dotenv
 from sendgrid import SendGridAPIClient #type: ignore
 from sendgrid.helpers.mail import Mail #type: ignore
 
-SENDGRID_API_KEY = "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"
+load_dotenv()
+
+SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
+FROM_EMAIL = os.environ.get("SENDGRID_FROM_EMAIL", "")
+
+if not SENDGRID_API_KEY or not FROM_EMAIL:
+    sys.exit("Set SENDGRID_API_KEY and SENDGRID_FROM_EMAIL in .env before running this.")
+
+if len(sys.argv) != 2:
+    sys.exit("Usage: python backend/test_sendgrid.py <recipient-email>")
 
 message = Mail(
-    from_email="vehdetection@gmail.com",
-    to_emails="manojkandula2005@gmail.com",
+    from_email=FROM_EMAIL,
+    to_emails=sys.argv[1],
     subject="Sending with Twilio SendGrid is Fun",
     html_content="<strong>and easy to do anywhere, even with Python</strong>",
 )

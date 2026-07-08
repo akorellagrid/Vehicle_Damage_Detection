@@ -101,9 +101,13 @@ def me(user: User = Depends(current_user)):
 
 @router.patch("/me", response_model=PublicUser)
 def update_me(body: dict, db: DBSession = Depends(get_db), user: User = Depends(current_user)):
-    name  = str(body.get("name",  user.name)).strip()
-    phone = str(body.get("phone", user.phone)).strip()
-    email = str(body.get("email", user.email or "")).strip().lower() or None
+    # body.get(key, default) only falls back to `default` when the key is
+    # ABSENT — a present-but-null value (e.g. clearing the email field) is
+    # returned as None, and str(None) is the 4-char string "None". Normalise
+    # explicitly instead of relying on the dict default for that case.
+    name  = str(body.get("name")  or user.name).strip()
+    phone = str(body.get("phone") or user.phone).strip()
+    email = (str(body["email"]).strip().lower() or None) if "email" in body else user.email
 
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please enter your full name.")

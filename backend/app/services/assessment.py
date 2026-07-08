@@ -92,7 +92,7 @@ async def run_assessment_job(
         logger.info(f"Job {job_id} completed successfully")
 
         # ── Notify the user by email ──────────────────────────────────────────
-        _fire_analysis_email(job_id=job_id, user_id=user_id, report=report)
+        _fire_analysis_email(job_id=job_id, user_id=user_id, report=report, claim_id=claim_id)
 
     except asyncio.TimeoutError:
         logger.error(f"Job {job_id} hard timeout after {JOB_TIMEOUT_S}s")
@@ -178,51 +178,44 @@ def _delete_temp_file(job_id: str) -> None:
             logger.warning(f"Job {job_id}: could not delete temp file {tmp_path}: {e}")
 
 
-def _fire_analysis_email(job_id: str, user_id: str | None, report: dict) -> None:
+def _fire_analysis_email(
+    job_id: str, user_id: str | None, report: dict, claim_id: str | None = None,
+) -> None:
     """
-    Look up the user's email from the DB and send an analysis-complete
-    notification.  Runs synchronously (called from the threadpool path already).
+    Send an analysis-complete notification for this job. The recipient's
+    email is looked up by email_service itself (a direct Postgres query, not
+    a SQLAlchemy session) — this function has no DB dependency of its own.
     Never raises — email failure is logged but does not affect the job result.
     """
     if not user_id:
         return  # anonymous upload — no one to email
 
     try:
-        from ..db import SessionLocal
-        from ..models import User
-        from .email_service import send_analysis_complete_email
         import os
+        from .email_service import send_analysis_complete_email_for_user
 
-        db = SessionLocal()
-        try:
-            user = db.get(User, user_id)
-            if not user or not user.email:
-                return
+        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        result_url   = f"{frontend_url}/users?page=reports"
 
-            frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
-            result_url   = f"{frontend_url}/inspections"
-
-            # Build a human-readable damage summary from the report
-            detections = report.get("detections_with_bbox", [])
-            total_min  = report.get("total_min", 0)
-            total_max  = report.get("total_max", 0)
-            if detections:
-                damage_summary = (
-                    f"{len(detections)} damage region(s) detected"
-                    + (f", estimated ₹{total_min:,}–₹{total_max:,}" if total_min or total_max else "")
-                )
-            else:
-                damage_summary = "No damage detected."
-
-            send_analysis_complete_email(
-                to_email       = user.email,
-                to_name        = user.name,
-                job_id         = job_id[:8],          # short display ID
-                result_url     = result_url,
-                damage_summary = damage_summary,
+        # Build a human-readable damage summary from the report
+        detections = report.get("detections_with_bbox", [])
+        total_min  = report.get("total_min", 0)
+        total_max  = report.get("total_max", 0)
+        if detections:
+            damage_summary = (
+                f"{len(detections)} damage region(s) detected"
+                + (f", estimated ₹{total_min:,}–₹{total_max:,}" if total_min or total_max else "")
             )
-        finally:
-            db.close()
+        else:
+            damage_summary = "No damage detected."
+
+        send_analysis_complete_email_for_user(
+            user_id        = user_id,
+            job_id         = job_id[:8],          # short display ID
+            result_url     = result_url,
+            damage_summary = damage_summary,
+            claim_id       = claim_id,
+        )
 
     except Exception as exc:
         logger.warning(f"Job {job_id}: failed to send analysis email: {exc}")

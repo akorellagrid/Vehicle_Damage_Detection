@@ -96,9 +96,10 @@ export function SettingsPage() {
   const user = getCurrentUser();
   const phone = user?.phone ?? "";
 
-  // Editable profile (name/phone live in the auth record).
+  // Editable profile (name/phone/email live in the auth record).
   const [name, setName] = useState(user?.name ?? "");
   const [phoneVal, setPhoneVal] = useState(user?.phone ?? "");
+  const [emailVal, setEmailVal] = useState(user?.email ?? "");
 
   // Preferences live in the settings store.
   const [settings, setSettings] = useState<AppSettings>(() => getSettings(phone));
@@ -113,8 +114,8 @@ export function SettingsPage() {
     // Persist preferences (appearance, currency, notifications…) FIRST and
     // unconditionally, so a profile-save hiccup can never swallow them.
     saveSettings(phone, settings);
-    // Profile (name/phone) lives in the auth record — save it too.
-    const res = await updateProfile({ name, phone: phoneVal });
+    // Profile (name/phone/email) lives in the auth record — save it too.
+    const res = await updateProfile({ name, phone: phoneVal, email: emailVal || null });
     if (!res.ok) {
       setSavedMsg({ ok: false, text: res.error ?? "Preferences saved — profile couldn't update." });
       return;
@@ -195,7 +196,7 @@ export function SettingsPage() {
                 <TextInput value={phoneVal} onChange={setPhoneVal} type="tel" placeholder="Phone number" />
               </FieldGroup>
               <FieldGroup label="Email Address" hint="Used for email notifications">
-                <TextInput value={settings.email} onChange={(v) => patch("email", v)} type="email" placeholder="you@example.com" />
+                <TextInput value={emailVal} onChange={setEmailVal} type="email" placeholder="you@example.com" />
               </FieldGroup>
               <FieldGroup label="Organisation" hint="Your registered organisation">
                 <TextInput value={settings.organisation} onChange={(v) => patch("organisation", v)} placeholder="Organisation name" />

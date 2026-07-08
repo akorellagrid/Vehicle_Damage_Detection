@@ -32,3 +32,6 @@ ultralytics
 
 # Temporal workflow SDK
 temporalio>=1.7.0
+
+# Email automation (password reset, analysis-complete notifications)
+sendgrid

@@ -19,6 +19,7 @@ UPLOAD_DIR = Path("data/uploads")
 NEW_UPLOAD_DIR = Path("data/new_uploads")
 FEEDBACK_LOG = Path("data/feedback/feedback_log.jsonl")
 CORRECTIONS_LOG = Path("data/feedback/corrections_log.jsonl")
+EMAIL_LOG = Path("data/email_log.jsonl")
 
 # ── HTTP / API metadata ───────────────────────────────────────────────────────
 API_TITLE = "Vehicle Damage Assessment API"

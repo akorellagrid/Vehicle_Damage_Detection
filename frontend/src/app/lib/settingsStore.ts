@@ -8,7 +8,6 @@ import { setActiveCurrency } from "./currency";
 
 export interface AppSettings {
   // Profile extras not held by the auth record.
-  email: string;
   organisation: string;
   // Notification toggles.
   notifyInspections: boolean;
@@ -33,7 +32,6 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  email: "",
   organisation: "",
   notifyInspections: true,
   notifyClaims: true,

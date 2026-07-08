@@ -110,17 +110,16 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
     again by update_job_status_activity once HITL resolves/expires), else
     "complete".
 
-    When the job reaches "complete" and the submitting user has an email
-    address on file, a notification email is sent via SendGrid.
+    When the job reaches "complete", a notification email is sent via
+    SendGrid — email_service looks the recipient up itself (direct Postgres
+    query, not this function's SQLAlchemy session), so this activity only
+    needs to know the user_id.
     """
     from backend.app.db import SessionLocal
-    from backend.app.models import AssessmentJob, User
+    from backend.app.models import AssessmentJob
 
     report = result.report
     status = "pending_review" if result.approval_decision == "ESCALATE_TO_HUMAN" else "complete"
-
-    user_email: str | None = None
-    user_name: str | None  = None
 
     db = SessionLocal()
     try:
@@ -136,18 +135,8 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
         row.session_id = session_id
         row.completed_at = datetime.now(timezone.utc)
 
-        # Capture user contact details before closing the session
-        if status == "complete" and row.user_id:
-            user = db.get(User, row.user_id)
-            if user and user.email:
-                user_email = user.email
-                user_name  = user.name
-            elif user:
-                logger.warning(
-                    f"Job {job_id}: user {row.user_id[:8]}... has no email on file — "
-                    "analysis-complete email will not be sent. "
-                    "Ask the user to add an email in their profile settings."
-                )
+        recipient_user_id = row.user_id
+        recipient_claim_id = row.claim_id
 
         db.commit()
     except Exception:
@@ -163,27 +152,37 @@ def persist_report_activity(job_id: str, result: AssessResult, session_id: str |
         f"total_max={report.get('total_max')} INR"
     )
 
-    # Send analysis-complete notification (non-fatal if SendGrid not configured)
-    if status == "complete" and user_email:
+    # Send analysis-complete notification whenever the report is finalised —
+    # ESCALATE_TO_HUMAN ("pending_review") still means the AI finished and the
+    # user has results to look at, just with a human review pending. Matches
+    # assessment.py's single-image path, which already sends unconditionally.
+    # (non-fatal if SendGrid isn't configured or the account has no email —
+    # send_analysis_complete_email_for_user handles both, never raises.)
+    if recipient_user_id:
         import os
-        from backend.app.services.email_service import send_analysis_complete_email
+        from backend.app.services.email_service import send_analysis_complete_email_for_user
 
         frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
         total_min = report.get("total_min")
         total_max = report.get("total_max")
-        summary = (
+        cost_line = (
             f"Estimated repair cost: ₹{total_min:,} – ₹{total_max:,}"
             if total_min is not None and total_max is not None
             else "Analysis complete — open the app to view results."
         )
-        result_url = f"{frontend_url}/inspections"
+        summary = (
+            f"{cost_line} (pending human review before final approval)"
+            if status == "pending_review"
+            else cost_line
+        )
+        result_url = f"{frontend_url}/users?page=reports"
 
-        send_analysis_complete_email(
-            to_email=user_email,
-            to_name=user_name or "User",
+        send_analysis_complete_email_for_user(
+            user_id=recipient_user_id,
             job_id=job_id[:8],
             result_url=result_url,
             damage_summary=summary,
+            claim_id=recipient_claim_id,
         )
 
 

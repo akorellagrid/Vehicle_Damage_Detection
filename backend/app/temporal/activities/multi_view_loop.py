@@ -298,6 +298,11 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
     "pending_review" when escalated (resolved by update_job_status_activity once
     HITL resolves/expires), else "complete" — mirrors persist_report_activity
     (single-image).
+
+    Runs BEFORE the workflow's ESCALATE_TO_HUMAN branch / 24h HITL wait loop
+    (see multi_view_assessment.py) — so the analysis-complete email fires
+    immediately once the AI pipeline itself finishes, regardless of approval
+    outcome, and is entirely independent of the 24h timer.
     """
     from backend.app.db import SessionLocal
     from backend.app.models import AssessmentJob
@@ -317,6 +322,8 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
         row.total_max = report.get("total_max")
         row.report = report
         row.completed_at = datetime.now(timezone.utc)
+        recipient_user_id = row.user_id
+        recipient_claim_id = row.claim_id
         db.commit()
     except Exception:
         db.rollback()
@@ -328,3 +335,34 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
         f"Job {job_id}: multi-view report finalised — approval={result.approval_decision} "
         f"total_min={report.get('total_min')} total_max={report.get('total_max')} INR"
     )
+
+    # Send analysis-complete notification right now — never gated on approval
+    # status or the HITL timer (non-fatal if SendGrid isn't configured or the
+    # account has no email — send_analysis_complete_email_for_user handles
+    # both, never raises).
+    if recipient_user_id:
+        import os
+
+        from backend.app.services.email_service import send_analysis_complete_email_for_user
+
+        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        total_min = report.get("total_min")
+        total_max = report.get("total_max")
+        cost_line = (
+            f"Estimated repair cost: ₹{total_min:,} – ₹{total_max:,}"
+            if total_min is not None and total_max is not None
+            else "Analysis complete — open the app to view results."
+        )
+        summary = (
+            f"{cost_line} (pending human review before final approval)"
+            if status == "pending_review"
+            else cost_line
+        )
+
+        send_analysis_complete_email_for_user(
+            user_id=recipient_user_id,
+            job_id=job_id[:8],
+            result_url=f"{frontend_url}/users?page=reports",
+            damage_summary=summary,
+            claim_id=recipient_claim_id,
+        )

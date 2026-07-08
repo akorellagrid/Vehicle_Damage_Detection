@@ -27,9 +27,10 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session as DBSession
 
 from .. import state
+from ..auth import optional_user
 from ..core import config
 from ..db import get_db
-from ..models import AssessmentJob, ClaimImage
+from ..models import AssessmentJob, ClaimImage, User
 from ..services.multi_view import run_multi_view_job
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ async def assess_multi_view(
     claim_id: Optional[str] = Form(default=None),
     incident_description: Optional[str] = Form(default=None),
     db: DBSession = Depends(get_db),
+    user: User | None = Depends(optional_user),
 ):
     """
     Accept 2–4 vehicle view images and queue a multi-view damage assessment job.
@@ -109,6 +111,7 @@ async def assess_multi_view(
             job_id=job_id,
             claim_id=claim_id,
             status="processing",
+            user_id=user.id if user else None,
         ))
         db.commit()
 

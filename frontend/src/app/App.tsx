@@ -57,16 +57,20 @@ function PlaceholderPage({ title }: { title: string }) {
 }
 
 /** Determine which page to show based on the URL path at mount time.
- *  /reset-password?token=… → reset-password page (must come from email link)
- *  /users                  → dashboard if logged in, login form if not
- *  /                       → landing page
+ *  /reset-password?token=…  → reset-password page (must come from email link)
+ *  /users?page=<main-page>  → that page if logged in (e.g. email deep links),
+ *                             falling back to dashboard for an unknown/missing value
+ *  /users                   → dashboard if logged in, login form if not
+ *  /                        → landing page
  */
 function _initPage(): Page {
   if (window.location.pathname === "/reset-password") {
     return "reset-password";
   }
   if (window.location.pathname.startsWith("/users")) {
-    return getCurrentUser() ? "dashboard" : "login";
+    if (!getCurrentUser()) return "login";
+    const requested = new URLSearchParams(window.location.search).get("page");
+    return requested && MAIN_PAGES.includes(requested) ? requested : "dashboard";
   }
   return "landing";
 }
