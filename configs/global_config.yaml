@@ -42,6 +42,58 @@ incident_match:
   pass_threshold: 75   # score ≥ 75 → pass (unless feasibility=implausible → minor_mismatch)
   fail_threshold: 40   # 40 ≤ score < 75 → minor_mismatch ; score < 40 → fail (escalate)
 
+# Live parts pricing (SparesHub scrape → cache → cost_db fallback).
+# enabled=false → skip live pricing entirely and use cost_db / repair_replace only
+# (fast, deterministic, no network). enabled=true → try live prices per part.
+live_pricing:
+  enabled: false
+  # apply_to_internal: OFF by default. Internal components (radiator, wiring_harness,
+  # frame_rail, ...) are mostly mechanical/electrical parts SparesHub does not stock —
+  # scraping them is a near-guaranteed miss, and a single exterior finding can trigger
+  # 10-12 internal candidates, which can blow the finalize_report activity's timeout
+  # (confirmed in testing). Leave false unless you have a parts source that actually
+  # stocks mechanical/electrical internals.
+  apply_to_internal: false
+  # Hard wall-clock cap (seconds) on TOTAL internal-component scraping per report, even
+  # when apply_to_internal=true. Once exceeded, remaining components fall back to
+  # internal_db immediately — no more network calls, so the activity timeout is safe.
+  internal_time_budget_s: 20
+
+# RLM (Recursive Language Model) cost reasoning.
+# enabled=true  → the VLM REASONS about the repair and WRITES ITS OWN Python cost code
+#                 (mode "full"), sandbox-executed, verified by CONSTRAINTS (no
+#                 baseline), retried with substantive feedback on violation. Falls back
+#                 to repair_replace._rollup if constraints never satisfied.
+# enabled=false → use the deterministic replace_score rules (fast, no extra LLM call).
+# Fails safe: any RLM error falls back to the rule table.
+rlm:
+  enabled: false
+  # mode:
+  #   "decision" → RLM only reasons repair-vs-replace (fast; cost math stays deterministic)
+  #   "full"     → RLM REASONS about the repair and WRITES ITS OWN Python cost code
+  #                (no formula handed to it — see pipeline/rlm_cost/rlm_full.py),
+  #                sandbox-executed, verified by CONSTRAINTS (no baseline), retried
+  #                with substantive feedback on violation. Falls back to
+  #                repair_replace._rollup if constraints never satisfied.
+  mode: "full"
+  temperature: 0.3        # low → consistent, deterministic-ish decisions (decision mode)
+  max_new_tokens: 700     # one batched decision for all parts (decision mode)
+  max_attempts: 3         # full mode: reasoning+codegen retries before fallback
+  # apply_to_internal: same reasoning+codegen pattern applied to INTERNAL (hidden)
+  # component COST ONLY — probability/confidence stays the deterministic noisy-OR
+  # model, and repair-vs-replace for internal components is still 100% rule-based
+  # (decide_internal() in repair_replace.py — no RLM decision equivalent exists for
+  # internal parts). A component can only reach this once it has already survived the
+  # confidence threshold, but a claim can still have many surviving low-confidence
+  # candidates (seen: 32 in one job across 3 panels), so the hard time budget below
+  # caps total spend — once exceeded, remaining components silently fall back to
+  # internal_db cost, so it can never run away or blow the activity timeout.
+  apply_to_internal: true
+  internal_max_attempts: 2       # fewer attempts than exterior — keep it fast
+  internal_time_budget_s: 60     # hard wall-clock cap on TOTAL internal-RLM time
+                                  # per report; once exceeded, remaining components
+                                  # fall back to internal_db cost immediately.
+
 # Internal (hidden) damage inference — probabilistic, never billed as firm cost.
 # Internal damage is a 3D force-propagation problem that cannot be recovered from a
 # single 2D photo, so we model it as a marginalised prior and surface a risk-adjusted

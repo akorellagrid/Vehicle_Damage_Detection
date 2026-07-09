@@ -4,3 +4,4 @@
 {"timestamp": "2026-07-08T08:01:13.951843+00:00", "type": "analysis_complete", "to_email": "kokumar@griddynamics.com", "success": true, "status_code": 202, "error": null}
 {"timestamp": "2026-07-08T08:05:09.761036+00:00", "type": "password_reset", "to_email": "kokumar@griddynamics.com", "success": true, "status_code": 202, "error": null}
 {"timestamp": "2026-07-08T08:13:49.652133+00:00", "type": "analysis_complete", "to_email": "kokumar@griddynamics.com", "success": true, "status_code": 202, "error": null}
+{"timestamp": "2026-07-09T06:07:54.329420+00:00", "type": "password_reset", "to_email": "none", "success": false, "status_code": null, "error": "SendGrid credentials missing"}

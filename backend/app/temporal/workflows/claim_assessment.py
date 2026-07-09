@@ -208,8 +208,12 @@ class ClaimAssessmentWorkflow:
         try:
             report_dict: dict = await workflow.execute_activity(
                 finalize_report_activity,
-                args=[inp.job_id, damage_items, image_path, inp.incident_description],
-                start_to_close_timeout=timedelta(seconds=120),
+                args=[inp.job_id, damage_items, image_path, inp.incident_description,
+                      None, inp.vehicle_id],
+                # 240s (was 120s): full-mode RLM now does genuine reasoning + code-gen
+                # per part (~10-15s/call, up to max_attempts retries each), which needs
+                # more headroom than the old fixed-template version.
+                start_to_close_timeout=timedelta(seconds=240),
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )
         except Exception as exc:

@@ -286,9 +286,10 @@ def _save_reasoning_log(
     logger.info(f"Reasoning log saved: {out}")
 
 
-def _compute_internal_damage(internal_inferences, costed, corroborated_parts, config):
+def _compute_internal_damage(internal_inferences, costed, corroborated_parts, config,
+                              make: str = "", model: str = "", year: int = 0):
     """
-    Two-phase, deterministic internal (hidden) damage estimation — no LLM.
+    Two-phase, deterministic internal (hidden) damage estimation — no LLM by default.
 
     Internal damage is a 3D force-propagation problem unrecoverable from one 2D photo,
     so it is modelled probabilistically and NEVER folded into the firm total.
@@ -301,11 +302,16 @@ def _compute_internal_damage(internal_inferences, costed, corroborated_parts, co
       the exterior (dedup), threshold-filter, cost once, expected = confidence × cost.
       Each surviving component is attributed to its top-confidence contributing panel.
 
+    Cost per component optionally goes through live pricing then RLM (both opt-in via
+    config, OFF by default) — see live_pricing.apply_to_internal / rlm.apply_to_internal.
+    PROBABILITY (confidence, above) is never touched by either — only the raw cost.
+
     Returns (inference_objs, expected_min, expected_max, teardown_required, warnings).
     """
     from pipeline.schema import InternalDamageInference, InternalComponentEntry, CostBreakdown
     from models.vlm_reasoning.internal_damage_db import (
         compute_confidence, combine_noisy_or, base_likelihood, lookup_internal_cost,
+        component_category,
     )
     from pipeline.repair_replace import internal_cost_breakdown
     cfg          = config.get("internal_damage", {})
@@ -315,6 +321,34 @@ def _compute_internal_damage(internal_inferences, costed, corroborated_parts, co
     teardown_conf = float(cfg.get("teardown_confidence", 0.6))
 
     exterior_parts = {e.part.lower().strip() for e in costed}
+
+    # ── Live pricing (internal) — OFF by default (live_pricing.apply_to_internal). ──
+    # Internal components are mostly mechanical/electrical parts SparesHub rarely
+    # stocks, and a single exterior finding can trigger 10-12 internal candidates —
+    # without a hard time budget this can blow the finalize_report activity timeout.
+    _lp_cfg = config.get("live_pricing", {})
+    _live_internal_enabled = bool(_lp_cfg.get("enabled", False)) and bool(_lp_cfg.get("apply_to_internal", False))
+    _lp_budget_s = float(_lp_cfg.get("internal_time_budget_s", 20.0))
+    _lp_t_start = time.monotonic()
+    _live_price_fn = None
+    if _live_internal_enabled:
+        try:
+            from pipeline.live_pricing import get_live_price_with_source as _live_price_fn
+        except Exception as _lpe:
+            logger.warning(f"[LIVEPRICE-INTERNAL] could not import: {_lpe}")
+
+    # ── RLM (internal) — OFF by default (rlm.apply_to_internal). Cost-only scope; ──
+    # never touches confidence/probability above.
+    _rlm_cfg = config.get("rlm", {})
+    _rlm_internal_enabled = bool(_rlm_cfg.get("enabled", False)) and bool(_rlm_cfg.get("apply_to_internal", False))
+    _rlm_int_budget_s = float(_rlm_cfg.get("internal_time_budget_s", 60.0))
+    _rlm_int_t_start = time.monotonic()
+    _compute_internal_rlm = None
+    if _rlm_internal_enabled:
+        try:
+            from pipeline.rlm_cost import compute_internal_cost_rlm as _compute_internal_rlm
+        except Exception as _rie:
+            logger.warning(f"[RLM-INTERNAL] could not import: {_rie}")
 
     # Phase A — gather per-component confidence contributions across panels.
     # Each inference carries an 'impact' (0–1) bundling severity × damage-energy ×
@@ -346,18 +380,57 @@ def _compute_internal_damage(internal_inferences, costed, corroborated_parts, co
             continue
         owner_conf, owner_part, owner_sev, owner_impact = max(contribs, key=lambda t: t[0])
         rr = internal_cost_breakdown(comp, owner_sev)
+        _raw_min, _raw_max = rr["cost_min"], rr["cost_max"]
+        _price_src = "internal_db"
+
+        # ── Live pricing override (opt-in, hard time budget) ───────────────────
+        _lp_budget_left = _lp_budget_s - (time.monotonic() - _lp_t_start)
+        if _live_price_fn is not None and _lp_budget_left > 0 and make and model and year:
+            try:
+                _lmin, _lmax, _src = _live_price_fn(
+                    part=comp, make=make, model=model, year=year,
+                    damage=lookup_internal_cost(comp)["damage_type"])
+                if _src in ("spareshub", "cache"):
+                    _raw_min, _raw_max = _lmin, _lmax
+                    _price_src = _src
+            except Exception as _lpe2:
+                logger.warning(f"[LIVEPRICE-INTERNAL] {comp} failed: {_lpe2} — using internal_db cost")
+        elif _live_price_fn is not None and _lp_budget_left <= 0:
+            logger.info(f"[LIVEPRICE-INTERNAL] time budget exhausted — {comp} using internal_db cost")
+
+        # ── RLM cost override (opt-in, hard time budget, cost-only scope) ──────
+        _rlm_int_budget_left = _rlm_int_budget_s - (time.monotonic() - _rlm_int_t_start)
+        if _compute_internal_rlm is not None and _rlm_int_budget_left > 0:
+            try:
+                _cat = component_category(comp)
+                _rc = _compute_internal_rlm(
+                    component=comp, category=_cat,
+                    reference_cost_min=_raw_min, reference_cost_max=_raw_max,
+                    damage_type=lookup_internal_cost(comp)["damage_type"],
+                    severity=owner_sev, config=config)
+                if _rc:
+                    _raw_min, _raw_max = _rc["cost_min"], _rc["cost_max"]
+                    _price_src = "rlm"
+                    rr = dict(rr)
+                    rr["reason"] = _rc["reason"]
+            except Exception as _rce:
+                logger.warning(f"[RLM-INTERNAL] {comp} failed: {_rce} — using {_price_src} cost")
+        elif _compute_internal_rlm is not None and _rlm_int_budget_left <= 0:
+            logger.info(f"[RLM-INTERNAL] time budget exhausted — {comp} using {_price_src} cost")
+
         entry = InternalComponentEntry(
             component         = comp,
             damage_type       = lookup_internal_cost(comp)["damage_type"],
             severity          = owner_sev,
             confidence        = confidence,
-            cost_min          = rr["cost_min"],
-            cost_max          = rr["cost_max"],
-            expected_cost_min = int(confidence * rr["cost_min"]),
-            expected_cost_max = int(confidence * rr["cost_max"]),
+            cost_min          = _raw_min,
+            cost_max          = _raw_max,
+            expected_cost_min = int(confidence * _raw_min),
+            expected_cost_max = int(confidence * _raw_max),
             decision          = rr["decision"],
             decision_reason   = rr["reason"],
             breakdown         = CostBreakdown(**rr["breakdown"]),
+            pricing_source    = _price_src,
         )
         grouped.setdefault(owner_part, []).append(entry)
         group_severity[owner_part] = owner_sev

@@ -430,6 +430,7 @@ def finalize_report_activity(
     image_path: str,
     incident_description: str | None = None,
     claim_metadata: dict | None = None,
+    vehicle_id: str | None = None,
 ) -> dict:
     """
     Stages 2-5 of the pipeline: cost lookup, SAM2, approval, FinalDamageReport.
@@ -531,10 +532,138 @@ def finalize_report_activity(
     for item in damage_items:
         by_part.setdefault(str(item.get("part", "")), []).append(item)
 
+    # ── Live pricing: resolve make/model/year from the vehicle record ──────────
+    # Master on/off switch (configs/global_config.yaml → live_pricing.enabled).
+    # When false, skip live pricing entirely → cost_db / repair_replace only.
+    _live_enabled = bool(cfg.get("live_pricing", {}).get("enabled", True))
+    _v_make = _v_model = ""
+    _v_year = 0
+    if _live_enabled and vehicle_id:
+        try:
+            from backend.app.db import SessionLocal
+            from backend.app.models import Vehicle
+            _db = SessionLocal()
+            try:
+                _veh = _db.query(Vehicle).filter(Vehicle.client_id == vehicle_id).first()
+                if _veh and isinstance(_veh.data, dict):
+                    _v_make  = str(_veh.data.get("make", "") or "")
+                    _v_model = str(_veh.data.get("model", "") or "")
+                    _v_year  = int(_veh.data.get("year", 0) or 0)
+            finally:
+                _db.close()
+        except Exception as _ve:
+            logger.warning(f"[LIVEPRICE] could not resolve vehicle {vehicle_id!r}: {_ve}")
+    _has_vehicle = _live_enabled and bool(_v_make and _v_model and _v_year)
+    logger.info(
+        f"[LIVEPRICE] finalize: enabled={_live_enabled} vehicle_id={vehicle_id!r} → "
+        f"make={_v_make!r} model={_v_model!r} year={_v_year} has_vehicle={_has_vehicle}"
+    )
+
+    # ── RLM repair/replace decision (one batched call for all parts) ────────────
+    # Master switch (configs/global_config.yaml → rlm.enabled). When true, the VLM
+    # REASONS about repair-vs-replace per part; the cost math stays deterministic
+    # unless rlm.mode == "full" (below), in which case cost is also model-reasoned.
+    # Fails safe: empty dict → assess_part uses the rule table.
+    _rlm_enabled = bool(cfg.get("rlm", {}).get("enabled", False))
+    _rlm_mode    = str(cfg.get("rlm", {}).get("mode", "decision")).lower()
+    _rlm_decisions: dict = {}
+    if _rlm_enabled and by_part:
+        try:
+            from pipeline.rlm_cost import decide_all_parts
+            _parts_damages = [
+                {"part": part,
+                 "damages": [{"damage_type": i.get("damage_type", ""),
+                              "severity": i.get("severity", "minor")} for i in items]}
+                for part, items in by_part.items()
+            ]
+            _rlm_decisions = decide_all_parts(_parts_damages, cfg)
+        except Exception as _re:
+            logger.warning(f"[RLM] decision call failed: {_re} — using rule table")
+            _rlm_decisions = {}
+    logger.info(f"[RLM] finalize: enabled={_rlm_enabled} mode={_rlm_mode} decided={list(_rlm_decisions.keys())}")
+
+    # cost.yaml params for full-RLM code-gen (rates, factors) — loaded once.
+    _cost_cfg = {}
+    if _rlm_enabled and _rlm_mode == "full":
+        try:
+            import yaml as _yaml
+            from pathlib import Path as _Path
+            _cost_cfg = _yaml.safe_load(
+                (_Path(__file__).resolve().parents[4] / "configs" / "cost.yaml").read_text())
+        except Exception as _ce:
+            logger.warning(f"[RLM-FULL] could not load cost.yaml: {_ce} — full mode disabled this run")
+            _rlm_mode = "decision"
+
     part_assess: dict = {}
     for part, items in by_part.items():
         dmgs = [{"damage_type": i.get("damage_type", ""), "severity": i.get("severity", "minor")} for i in items]
-        part_assess[part] = assess_part(part, dmgs)
+        # RLM decision override (if present) replaces the rule-table decision.
+        _rd = _rlm_decisions.get(part)
+        _override = None
+        if _rd:
+            _override = (_rd["decision"], f"[RLM] {_rd['reason']} (complexity: {_rd['complexity']})")
+        pa = dict(assess_part(part, dmgs, decision_override=_override))
+        pa["pricing_source"] = "cost_db"
+        if _has_vehicle:
+            try:
+                from pipeline.live_pricing import get_live_price_with_source
+                _top = dmgs[0]["damage_type"] if dmgs else "dent"
+                _lmin, _lmax, _src = get_live_price_with_source(
+                    part=part, make=_v_make, model=_v_model, year=_v_year, damage=_top)
+                pa["pricing_source"] = _src
+                if _src in ("spareshub", "cache"):
+                    pa["cost_min"] = _lmin
+                    pa["cost_max"] = _lmax
+                logger.info(
+                    f"[LIVEPRICE] {_src}: {_v_make} {_v_model} {_v_year} {part} "
+                    f"→ ₹{pa['cost_min']}–{pa['cost_max']}")
+            except Exception as _lpe:
+                logger.warning(f"[LIVEPRICE] failed for {part}: {_lpe} — using cost_db")
+
+        # ── Full RLM: generate + sandbox-execute cost code, verify by constraints ──
+        # Uses the live-scraped (or cost_db) part price as the C5 anchor. On success it
+        # overrides the cost; on any failure it keeps the deterministic pa untouched.
+        if _rlm_enabled and _rlm_mode == "full":
+            try:
+                from pipeline.rlm_cost import compute_cost_rlm
+                from models.vlm_reasoning.labor_db import lookup_part_labor
+                _static = lookup_part_labor(part)
+                # CLEAN part price = a DB FACT, never a computed total. RLM writes the
+                # LOGIC; the numbers come from the DBs. Prefer the live-scraped part
+                # price (its range IS the part price); else the labor_db part price.
+                if pa.get("pricing_source") in ("spareshub", "cache"):
+                    _ref_price = (pa.get("cost_min", 0) + pa.get("cost_max", 0)) / 2
+                else:
+                    _ref_price = _static.get("parts_price", 8000)
+                _ref_price = _ref_price or _static.get("parts_price", 8000)
+                # Damage context so RLM can REASON the labour hours.
+                _dtype = dmgs[0].get("damage_type", "damage") if dmgs else "damage"
+                _sev   = pa.get("severity", "moderate")
+                _rlm_c = compute_cost_rlm(
+                    part=part, decision=pa.get("decision", "replace"),
+                    part_static=_static, rates=_cost_cfg.get("rates", {}),
+                    reference_parts_price=float(_ref_price),
+                    repair_parts_factor=float(_cost_cfg.get("repair_parts_factor", 0.1)),
+                    estimate_band=float(_cost_cfg.get("estimate_band", 0.15)),
+                    config=cfg, damage_type=_dtype, severity=_sev)
+                if _rlm_c:
+                    pa["cost_min"] = _rlm_c["cost_min"]
+                    pa["cost_max"] = _rlm_c["cost_max"]
+                    pa["pricing_source"] = "rlm"
+                    pa["reason"] = _rlm_c["reason"]
+                    # Reconcile the breakdown so the UI line items match RLM's total
+                    # (parts + labour + paint = total). Use RLM's REASONED hours + costs.
+                    _bd = dict(pa.get("breakdown") or {})
+                    _bd["parts_price"]      = _rlm_c["parts"]
+                    _bd["body_labor_hours"] = _rlm_c.get("body_hours", _bd.get("body_labor_hours", 0))
+                    _bd["body_labor_cost"]  = _rlm_c["labour"]
+                    _bd["refinish_hours"]   = _rlm_c.get("refinish_hours", _bd.get("refinish_hours", 0))
+                    _bd["paint_labor_cost"] = _rlm_c["paint"]
+                    _bd["paint_material"]   = 0
+                    pa["breakdown"] = _bd
+            except Exception as _fe:
+                logger.warning(f"[RLM-FULL] {part} failed: {_fe} — keeping deterministic cost")
+        part_assess[part] = pa
 
     # detections_with_bbox stay per-detection (one box each); cost shown is the part's.
     detections_with_bbox: list[DetectionWithBBox] = []
@@ -567,11 +696,55 @@ def finalize_report_activity(
             decision        = pa["decision"],
             decision_reason = pa["reason"],
             breakdown       = CostBreakdown(**pa["breakdown"]),
+            pricing_source  = pa.get("pricing_source", "cost_db"),
         ))
     total_min = sum(e.cost_min for e in costed)
     total_max = sum(e.cost_max for e in costed)
     if not costed:
         warnings_list.append("EMPTY_DAMAGE_MAP: the VLM reported no visible damage. Escalating.")
+
+    # ── Stage 3b: internal (hidden) damage — probabilistic, NOT in firm total ──
+    # Internal inference is BACKEND-DERIVED from the final damage_items (the VLM
+    # routinely skips infer_internal_damage / burns iterations on zoom). Gated by an
+    # impact_score — severity ALONE does not trigger it: a finding must also carry
+    # enough damage-class energy and detection confidence.
+    from pipeline.orchestrator import _compute_internal_damage
+    from models.vlm_reasoning.internal_damage_db import (
+        lookup_internal_likelihoods, damage_energy, impact_score,
+    )
+    _icfg     = cfg.get("internal_damage", {})
+    _sev_w    = _icfg.get("severity_weight", {"minor": 0.3, "moderate": 0.6, "severe": 1.0})
+    _trigger  = float(_icfg.get("trigger_threshold", 0.35))
+    _conf_flr = float(_icfg.get("detection_confidence_floor", 0.5))
+
+    _best: dict = {}   # part -> (impact, severity)
+    for item in damage_items:
+        p = str(item.get("part", "")).lower().strip()
+        if not p:
+            continue
+        sev    = str(item.get("severity", "minor")).lower().strip()
+        det_c  = max(_conf_flr, float(item.get("confidence", 0.0) or 0.0))
+        impact = impact_score(_sev_w.get(sev, 0.6), damage_energy(item.get("damage_type", "")), det_c)
+        if impact > _best.get(p, (0.0, "minor"))[0]:
+            _best[p] = (impact, sev)
+    derived_inferences = [
+        {
+            "exterior_part":     p,
+            "exterior_severity": sev,
+            "impact":            impact,
+            "likely_internal":   lookup_internal_likelihoods(p),
+        }
+        for p, (impact, sev) in _best.items()
+        if impact >= _trigger
+    ]
+    corroborated_parts = {
+        str(d.get("part", "")).lower().strip() for d in vlm_detections
+    }
+    (internal_inference_objs, internal_expected_min, internal_expected_max,
+     teardown_required, internal_warnings) = _compute_internal_damage(
+        derived_inferences, costed, corroborated_parts, cfg,
+        make=_v_make, model=_v_model, year=_v_year)
+    warnings_list.extend(internal_warnings)
 
     # ── Stage 4: SAM2 + merged union ──────────────────────────────────────────
     sam2_boxes, vlm_masked_path = _sam2_damage(image_path, detections_with_bbox, cfg)
@@ -644,6 +817,15 @@ def finalize_report_activity(
     else:
         approval = "AUTO_APPROVED"
 
+    # High-confidence structural internal damage can't be confirmed from the photo
+    # (3D problem) — force escalation for physical teardown regardless of exterior.
+    if teardown_required and approval != "ESCALATE_TO_HUMAN":
+        approval = "ESCALATE_TO_HUMAN"
+        warnings_list.append(
+            "ESCALATED: high-confidence structural internal damage was inferred — a "
+            "physical teardown is required to confirm hidden 3D damage that a photo cannot show."
+        )
+
     # ── Incident corroboration (text-only, post-detection) ────────────────────
     from pipeline.incident_match import evaluate_incident
     incident_assessment = evaluate_incident(
@@ -704,6 +886,10 @@ def finalize_report_activity(
         damage_part_map=costed,
         detections_with_bbox=detections_with_bbox,
         merged_detections=merged,
+        internal_damage_inferences=internal_inference_objs,
+        internal_expected_min=internal_expected_min,
+        internal_expected_max=internal_expected_max,
+        physical_teardown_required=teardown_required,
         total_min=total_min,
         total_max=total_max,
         currency="INR",

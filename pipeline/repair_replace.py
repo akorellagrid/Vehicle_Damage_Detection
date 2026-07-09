@@ -134,14 +134,23 @@ def cost_breakdown(part: str, damage: str, severity: str) -> dict:
             "cost_min": cmin, "cost_max": cmax}
 
 
-def assess_part(part: str, damages: list[dict]) -> dict:
+def assess_part(part: str, damages: list[dict], decision_override: tuple | None = None) -> dict:
     """
     Part-level repair/replace + cost over ALL damages on the part (one physical unit).
     Cost is the part's SINGLE R&R/refinish — never summed per damage (that double-counted
     labour). `damages` = [{damage_type, severity}, ...]. Returns decision + reason +
     breakdown + cost range + aggregates (damage_types, max severity) for the grouped row.
+
+    decision_override: optional (decision, reason) tuple supplied by an external
+    decision-maker (e.g. RLM). When given, it REPLACES the deterministic replace_score
+    scorer — but the cost arithmetic (_rollup) is unchanged. `decision` must be
+    "repair" or "replace"; an invalid value is ignored and the rule table is used.
     """
-    decision, reason = _decide_part(part, damages)
+    if decision_override and str(decision_override[0]).lower() in ("repair", "replace"):
+        decision = str(decision_override[0]).lower()
+        reason = str(decision_override[1]) if len(decision_override) > 1 else decision
+    else:
+        decision, reason = _decide_part(part, damages)
     static = lookup_part_labor(part)
     breakdown, cmin, cmax = _rollup(static, decision)
     damage_types = list(dict.fromkeys(d.get("damage_type", "") for d in damages if d.get("damage_type")))

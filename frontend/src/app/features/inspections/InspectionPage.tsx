@@ -354,6 +354,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // ── Derived ──────────────────────────────────────────────────────────────────
   const currentIndex = stepOrder.indexOf(step);
   const esc = approval === "ESCALATE_TO_HUMAN";
+  // Backend warnings carry both escalation causes and merely-advisory notes (e.g.
+  // "ADVISORY: ..."). Only the prefixes below actually explain WHY a claim escalated;
+  // "ESCALATED: " itself is redundant with the banner title above it, so it's stripped.
+  const escalationReasons = warnings
+    .filter((w) => /^(ESCALATED:|INCIDENT_MISMATCH:|EMPTY_DAMAGE_MAP:|FORCED_HUMAN_REVIEW:)/.test(w))
+    .map((w) => w.replace(/^ESCALATED:\s*/, ""));
   const topRank = detections.reduce((m, d) => Math.max(m, SEV_RANK[String(d.severity).toLowerCase()] ?? 0), 0);
 
   const overlayImgStyle: React.CSSProperties = {
@@ -1093,15 +1099,24 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
         {/* Result status strip */}
         {analysisDone && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 14px", borderRadius: "14px", background: esc ? "#fdf3e3" : SOFT }}>
-            {esc ? <AlertTriangle size={16} color={AMBER} /> : <CheckCircle size={16} color={INK} />}
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: "12px", fontWeight: 700, color: esc ? "#b45309" : INK }}>{esc ? "Flagged for human review" : "Auto-approved"}</div>
-              <div style={{ fontSize: "11px", color: SUB }}>
-                Est. {formatCostRange(adjMin, adjMax)}
-                {hasAdjustments && <span style={{ textDecoration: "line-through", marginLeft: "6px", color: MIST }}>{formatCostRange(totalMin, totalMax)}</span>}
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px 14px", borderRadius: "14px", background: esc ? "#fdf3e3" : SOFT }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {esc ? <AlertTriangle size={16} color={AMBER} /> : <CheckCircle size={16} color={INK} />}
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: esc ? "#b45309" : INK }}>{esc ? "Flagged for human review" : "Auto-approved"}</div>
+                <div style={{ fontSize: "11px", color: SUB }}>
+                  Est. {formatCostRange(adjMin, adjMax)}
+                  {hasAdjustments && <span style={{ textDecoration: "line-through", marginLeft: "6px", color: MIST }}>{formatCostRange(totalMin, totalMax)}</span>}
+                </div>
               </div>
             </div>
+            {esc && escalationReasons.length > 0 && (
+              <ul style={{ margin: 0, paddingLeft: "22px", display: "flex", flexDirection: "column", gap: "3px" }}>
+                {escalationReasons.map((reason, i) => (
+                  <li key={i} style={{ fontSize: "10.5px", color: "#92400e", lineHeight: 1.4 }}>{reason}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
