@@ -71,6 +71,7 @@ class DamagePartEntry(BaseModel):
     decision_reason: str = ""
     breakdown: Optional[CostBreakdown] = None
     confidence: float = 0.0    # 0–1: max detection confidence for this part (multi-view; single-view derives in UI)
+    pricing_source: str = "cost_db"   # cost_db | cache | spareshub | rlm
 
 
 class InternalComponentEntry(BaseModel):
@@ -94,6 +95,7 @@ class InternalComponentEntry(BaseModel):
     decision: str = ""         # repair | replace
     decision_reason: str = ""
     breakdown: Optional["CostBreakdown"] = None   # parts/labour/paint of the raw cost
+    pricing_source: str = "internal_db"   # internal_db | cache | spareshub | rlm
 
 
 class InternalDamageInference(BaseModel):

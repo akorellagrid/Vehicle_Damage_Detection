@@ -209,18 +209,32 @@ _CATEGORY_BASE = {  # base_likelihood per category
 _DEFAULT_BASE = 0.40
 
 
-def base_likelihood(component: str) -> float:
-    """Category-driven marginal prior P(component | qualifying impact). TUNABLE."""
+def component_category(component: str) -> str:
+    """
+    Classify an internal component into "structural" | "core" | "bracket" | "trim" |
+    "unknown". Extracted out of base_likelihood() so the same category classification
+    can drive both the probability prior (here, unchanged) AND the RLM internal-cost
+    plausibility band (pipeline/rlm_cost/constraints.py) — RLM never re-derives this
+    itself, it's handed the category as a fact.
+    """
     component = component.lower().strip()
     if component in _STRUCTURAL:
-        return _CATEGORY_BASE["structural"]
+        return "structural"
     if component in _CORE_MECH_ELEC:
-        return _CATEGORY_BASE["core"]
+        return "core"
     if component in _BRACKET_MOUNT:
-        return _CATEGORY_BASE["bracket"]
+        return "bracket"
     if component in INTERNAL_COMPONENT_DB:
-        return _CATEGORY_BASE["trim"]
-    return _DEFAULT_BASE
+        return "trim"
+    return "unknown"
+
+
+def base_likelihood(component: str) -> float:
+    """Category-driven marginal prior P(component | qualifying impact). TUNABLE."""
+    cat = component_category(component)
+    if cat == "unknown":
+        return _DEFAULT_BASE
+    return _CATEGORY_BASE[cat]
 
 
 # part → set of adjacent internal components (union over all severity tiers of the
