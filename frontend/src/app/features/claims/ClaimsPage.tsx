@@ -15,6 +15,7 @@ import {
   type SeverityLevel,
 } from "../../lib/claimsStore";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
+import { useNarrow } from "../../lib/useNarrow";
 import type { VehicleRegistration } from "../../types/vehicle";
 
 interface ClaimsPageProps {
@@ -70,6 +71,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const narrow = useNarrow(720);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "all">("all");
   const [vehicleFilter, setVehicleFilter] = useState<string>(activeVehicle?.id ?? "all");
@@ -124,11 +126,13 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   // ── Detail view ──────────────────────────────────────────────────────────
   if (selected) {
     return (
+      <>
       <div className="anim-page" style={{
         padding: "24px",
-        // When the chat opens, reserve room on the right so the panel never
-        // covers the claim info — the content shifts left instead.
-        paddingRight: chatOpen ? "420px" : "24px",
+        // When the chat opens on a wide screen, reserve room on the right so the
+        // docked panel never covers the claim info — the content shifts left.
+        // On small screens the panel overlays full-width, so we don't reserve.
+        paddingRight: chatOpen && !narrow ? "424px" : "24px",
         transition: "padding-right 0.22s ease",
         display: "flex", flexDirection: "column", gap: "18px",
       }}>
@@ -250,26 +254,30 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
 
           <ClaimAnalysisExtras claim={selected} />
         </div>
-
-        {/* Floating AI assistant, grounded in this claim's findings */}
-        <ClaimChatWidget
-          title={selected.id}
-          jobId={selected.jobId}
-          claimId={selected.id}
-          onOpenChange={setChatOpen}
-          context={{
-            vehicle: selected.vehicle,
-            findings: selected.findings.map((f) => ({
-              area: f.area, damage: f.damage, severity: f.severity,
-              confidence: f.confidence, costMin: f.costMin, costMax: f.costMax,
-            })),
-            total_min: selected.totalMin,
-            total_max: selected.totalMax,
-            approval: selected.approval,
-            status: selected.status,
-          }}
-        />
       </div>
+
+      {/* Docked AI assistant, grounded in this claim's findings. Rendered OUTSIDE
+          .anim-page: that class keeps a `filter` in its end-state, which would
+          create a containing block and make this fixed panel scroll with the
+          page. As a sibling it stays pinned to the viewport. */}
+      <ClaimChatWidget
+        title={selected.id}
+        jobId={selected.jobId}
+        claimId={selected.id}
+        onOpenChange={setChatOpen}
+        context={{
+          vehicle: selected.vehicle,
+          findings: selected.findings.map((f) => ({
+            area: f.area, damage: f.damage, severity: f.severity,
+            confidence: f.confidence, costMin: f.costMin, costMax: f.costMax,
+          })),
+          total_min: selected.totalMin,
+          total_max: selected.totalMax,
+          approval: selected.approval,
+          status: selected.status,
+        }}
+      />
+      </>
     );
   }
 

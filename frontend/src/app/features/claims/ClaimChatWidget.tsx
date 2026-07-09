@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Bot, Send, User, X, MessageCircle, Headphones } from "lucide-react";
 import {
   postChatMessage,
@@ -7,6 +8,7 @@ import {
   type AssistantClaimContext,
 } from "../../lib/dataApi";
 import { Markdown } from "../../components/Markdown";
+import { useNarrow } from "../../lib/useNarrow";
 
 const SUGGESTIONS = [
   "What damage was found?",
@@ -15,6 +17,10 @@ const SUGGESTIONS = [
 ];
 
 const POLL_MS = 2500;
+
+// The assistant's persona name. Swap for any you like:
+// "Lens" · "Dex" · "Auto" · "Sherlock" · "Pixel" · "Ada".
+const ASSISTANT_NAME = "Lens";
 
 interface ClaimChatWidgetProps {
   /** Title shown in the widget header (e.g. the claim id). */
@@ -44,6 +50,32 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const narrow = useNarrow(720);
+  // Whether the view is pinned to the newest message. Goes false the moment the
+  // user scrolls up to re-read, so the 2.5s poll can't yank them back down.
+  const stickRef = useRef(true);
+  // The panel is portaled to <body> (outside the app shell's `zoom` + scrolling
+  // <main>) to avoid fixed-in-zoom scroll artifacts. We re-apply the app's UI
+  // scale and dock the top to the MEASURED bottom of the real top bar, so it
+  // aligns exactly regardless of zoom mode — no magic pixel offset.
+  const [dock, setDock] = useState({ topUnits: 64, scale: 1 });
+
+  useLayoutEffect(() => {
+    if (!open || narrow) return;
+    const measure = () => {
+      const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
+      // Anchor to the TOP of <main> — that edge IS exactly the navbar's bottom,
+      // so the panel sits flush against the top bar with no gap and no overlap.
+      // (Measuring the <header> box was landing a few px low → a visible gap.)
+      const main = document.querySelector("main");
+      const topPx = main ? main.getBoundingClientRect().top : 64 * scale;
+      // top is expressed in the panel's own (zoomed) units → divide out the scale.
+      setDock({ topUnits: topPx / scale, scale });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, narrow]);
 
   const roomId = jobId ?? (claimId ? `claim_${claimId}` : `claim_${title}`);
 
@@ -51,6 +83,14 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
     requestAnimationFrame(() => {
       if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     });
+  }
+
+  // A poll/new message only forces the view to the bottom when the user is
+  // already near it. Scrolling up unpins; scrolling back down re-pins.
+  function onMessagesScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
   }
 
   function apply(snap: { messages: ChatRoomMessage[]; status: "bot" | "escalated"; operator_name: string | null }) {
@@ -77,13 +117,16 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
   }, [open, roomId]);
 
   useEffect(() => {
-    if (open) scrollToEnd();
+    if (open && stickRef.current) scrollToEnd();
   }, [open, messages, busy]);
 
   // Focus the composer when the panel opens — but WITHOUT letting the browser
   // scroll the page's scroll container to reach it (that shifts the claim layout).
   useEffect(() => {
-    if (open) inputRef.current?.focus({ preventScroll: true });
+    if (open) {
+      stickRef.current = true;   // always land at the newest message on open
+      inputRef.current?.focus({ preventScroll: true });
+    }
   }, [open]);
 
   // Let the parent reserve space so the panel never covers the claim info.
@@ -95,6 +138,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
     const question = text.trim();
     if (!question || busy) return;
 
+    stickRef.current = true;   // sending your own message always scrolls to it
     setMessages((prev) => [...prev, { id: -1, role: "user", content: question, ts: new Date().toISOString() }]);
     setInput("");
     setError(null);
@@ -118,7 +162,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
 
   // ── Launcher bubble (closed) ────────────────────────────────────────────────
   if (!open) {
-    return (
+    return createPortal(
       <button
         onClick={() => setOpen(true)}
         aria-label="Open AI assistant"
@@ -135,20 +179,25 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
         <span style={{ width: "30px", height: "30px", borderRadius: "50%", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <MessageCircle size={17} color="var(--accent-foreground, #ffffff)" />
         </span>
-        <span style={{ fontSize: "13px", fontWeight: 700 }}>Ask AI about this claim</span>
-      </button>
+        {!narrow && <span style={{ fontSize: "13px", fontWeight: 700 }}>Ask {ASSISTANT_NAME} about this claim</span>}
+      </button>,
+      document.body,
     );
   }
 
-  // ── Chat panel (open) ───────────────────────────────────────────────────────
-  return (
+  // ── Chat panel (open) — docked full-height at the right edge ─────────────────
+  // Portaled to <body>, re-scaled to the app's UI zoom, and docked to the MEASURED
+  // bottom of the top bar (dock.topUnits) so it never overlaps or gaps the navbar.
+  // On small screens it's a full-width, unscaled overlay.
+  return createPortal(
     <div
       style={{
-        position: "fixed", right: "24px", bottom: "24px", zIndex: 1000,
-        width: "370px", maxWidth: "calc(100vw - 32px)", height: "520px", maxHeight: "calc(100vh - 48px)",
+        position: "fixed", top: narrow ? 0 : `${dock.topUnits}px`, bottom: 0, right: 0, zIndex: 1000,
+        width: narrow ? "100vw" : "400px", maxWidth: "100vw",
+        zoom: narrow ? 1 : (dock.scale as unknown as number),
         display: "flex", flexDirection: "column",
-        background: "#ffffff", borderRadius: "16px", overflow: "hidden",
-        border: "1px solid rgba(0,0,0,0.08)", boxShadow: "0 16px 48px rgba(0,0,0,0.3)",
+        background: "#ffffff", overflow: "hidden",
+        borderLeft: "1px solid rgba(0,0,0,0.1)", boxShadow: "-14px 0 44px rgba(0,0,0,0.16)",
       }}
     >
       {/* Header */}
@@ -157,7 +206,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
           <Bot size={18} color="var(--accent-foreground, #ffffff)" />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--accent-foreground, #ffffff)" }}>AI Claim Assistant</div>
+          <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--accent-foreground, #ffffff)" }}>{ASSISTANT_NAME} · Claim AI</div>
           <div style={{ fontSize: "10px", color: "#685D54", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {title} · grounded in this claim's analysis
           </div>
@@ -184,15 +233,15 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
         </div>
       )}
 
-      {/* Messages */}
-      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#EFE8DC" }}>
+      {/* Messages — pure white scroll body (ChatGPT-style) */}
+      <div ref={scrollRef} onScroll={onMessagesScroll} style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#ffffff" }}>
         {messages.length === 0 && (
           <div style={{ textAlign: "center", padding: "8px 0" }}>
             <div style={{ width: "44px", height: "44px", borderRadius: "12px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
               <Bot size={22} color="var(--accent-foreground, #ffffff)" />
             </div>
             <p style={{ fontSize: "12px", color: "#685D54", marginBottom: "12px", lineHeight: 1.5 }}>
-              Ask me about the damage, repair costs, or this claim's status.
+              Hi, I'm {ASSISTANT_NAME} — ask me about the damage, repair costs, or this claim's status.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "center" }}>
               {SUGGESTIONS.map((s) => (
@@ -200,7 +249,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
                   key={s}
                   onClick={() => send(s)}
                   disabled={busy}
-                  style={{ fontSize: "11px", color: "#232323", background: "#ffffff", border: "1px solid rgba(0,0,0,0.1)", borderRadius: "16px", padding: "6px 12px", cursor: busy ? "default" : "pointer" }}
+                  style={{ fontSize: "11px", color: "#232323", background: "#F2ECE3", border: "1px solid rgba(0,0,0,0.06)", borderRadius: "16px", padding: "6px 12px", cursor: busy ? "default" : "pointer" }}
                 >
                   {s}
                 </button>
@@ -227,13 +276,15 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
                 background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#232323",
                 border: isOperator ? "1px solid #232323" : "none",
               }}>
-                {isUser ? <User size={14} color="var(--accent-foreground, #ffffff)" /> : isOperator ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="var(--accent-foreground, #ffffff)" />}
+                {isUser ? <User size={14} color="#ffffff" /> : isOperator ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#ffffff" />}
               </div>
               <div style={{
                 maxWidth: "80%", padding: "9px 13px",
                 borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#ffffff",
-                border: isOperator ? "1px solid #232323" : "1px solid rgba(0,0,0,0.06)",
+                // Body is white now, so the bot bubble gets the warm tint to stay
+                // visible (user = dark, operator = amber, bot = light beige).
+                background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#F2ECE3",
+                border: isOperator ? "1px solid #232323" : isUser ? "none" : "1px solid rgba(0,0,0,0.05)",
                 fontSize: "12.5px", lineHeight: 1.6,
                 color: isUser ? "#ffffff" : "#232323",
                 whiteSpace: isUser ? "pre-wrap" : "normal", wordBreak: "break-word",
@@ -284,11 +335,12 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
           type="submit"
           disabled={busy || !input.trim()}
           aria-label="Send"
-          style={{ width: "42px", borderRadius: "10px", border: "none", background: busy || !input.trim() ? "#E5DED2" : "#232323", color: "var(--accent-foreground, #ffffff)", cursor: busy || !input.trim() ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          style={{ width: "42px", borderRadius: "10px", border: "none", background: busy || !input.trim() ? "#E5DED2" : "#232323", color: busy || !input.trim() ? "#A39382" : "#ffffff", cursor: busy || !input.trim() ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
         >
           <Send size={16} />
         </button>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
