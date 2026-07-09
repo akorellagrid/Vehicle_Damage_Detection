@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Check,
   Zap,
+  GitCompare,
 } from "lucide-react";
 import type { VehicleRegistration } from "../types/vehicle";
 import { initials, type AuthUser } from "../lib/authStore";
@@ -44,6 +45,7 @@ const navItems: NavItem[] = [
   { icon: <ClipboardList size={20} />, label: "Inspections", page: "inspections" },
   { icon: <ClipboardCheck size={20} />, label: "Claims", page: "claims" },
   { icon: <FileText size={20} />, label: "Reports", page: "reports" },
+  { icon: <GitCompare size={20} />, label: "Comparative Analysis", page: "comparative" },
 ];
 
 const bottomItems: NavItem[] = [

@@ -14,6 +14,7 @@ import { VehicleDetailPage } from "./features/vehicles/VehicleDetailPage";
 import { InspectionPage } from "./features/inspections/InspectionPage";
 import { ClaimsPage } from "./features/claims/ClaimsPage";
 import { ReportsPage } from "./features/reports/ReportsPage";
+import { ComparativeAnalysisPage } from "./features/comparative/ComparativeAnalysisPage";
 import { InsurancePage } from "./features/insurance/InsurancePage";
 import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
@@ -37,12 +38,13 @@ const pageMeta: Record<string, { title: string; breadcrumb: string[] }> = {
   inspections: { title: "Inspections", breadcrumb: ["Home", "Inspections"] },
   claims: { title: "Claims", breadcrumb: ["Home", "Claims"] },
   reports: { title: "Reports", breadcrumb: ["Home", "Reports"] },
+  comparative: { title: "Comparative Analysis", breadcrumb: ["Home", "Comparative Analysis"] },
   insurance: { title: "Insurance", breadcrumb: ["Home", "Insurance"] },
   notifications: { title: "Notifications", breadcrumb: ["Home", "Notifications"] },
   settings: { title: "Settings", breadcrumb: ["Home", "Settings"] },
 };
 
-const MAIN_PAGES = ["dashboard", "vehicles", "register", "detail", "inspections", "claims", "reports", "insurance", "notifications", "settings"];
+const MAIN_PAGES = ["dashboard", "vehicles", "register", "detail", "inspections", "claims", "reports", "comparative", "insurance", "notifications", "settings"];
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -209,6 +211,7 @@ export default function App() {
           {page === "inspections" && <InspectionPage onNavigate={handleNavigate} activeVehicle={activeVehicle} />}
           {page === "claims" && <ClaimsPage onNavigate={handleNavigate} activeVehicle={activeVehicle} />}
           {page === "reports" && <ReportsPage activeVehicle={activeVehicle} onNavigate={handleNavigate} />}
+          {page === "comparative" && <ComparativeAnalysisPage />}
           {page === "insurance" && <InsurancePage activeVehicle={activeVehicle} user={user} />}
           {page === "notifications" && <NotificationsPage onNavigate={handleNavigate} />}
           {page === "settings" && <SettingsPage />}

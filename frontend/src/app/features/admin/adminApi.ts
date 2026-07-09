@@ -127,7 +127,7 @@ export interface JobDetail {
   is_multi_view: boolean;
   views_processed: string[] | null;
   report: {
-    damage_part_map: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
+    damage_part_map: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number; decision?: string; confidence?: number }>;
     detections_with_bbox: DetectionWithBBox[];
     merged_detections: unknown[];
     total_min: number;
@@ -135,7 +135,7 @@ export interface JobDetail {
     approval_decision: string;
     warnings: string[];
     // Multi-view only (present when is_multi_view is true)
-    unified_damage_map?: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number }>;
+    unified_damage_map?: Array<{ damage: string; part: string; severity: string; cost_min: number; cost_max: number; decision?: string; confidence?: number }>;
     per_view_detections?: Record<string, DetectionWithBBox[]>;
     views_processed?: string[];
     impact_zones?: ImpactZone[];
@@ -154,6 +154,38 @@ export interface JobDetail {
 export async function getJobDetail(jobId: string): Promise<JobDetail> {
   const res = await fetch(`${API_BASE}/admin/jobs/${jobId}`, { headers: authHeaders() });
   return handleResponse(res);
+}
+
+export interface SimilarClaimComponent {
+  part: string | null;
+  damage: string | null;
+  severity: string | null;
+  decision: string | null; // "repair" | "replace" | null
+  confidence: number | null; // 0-1
+  cost_min: number | null;
+  cost_max: number | null;
+}
+
+export interface SimilarClaim {
+  job_id: string;
+  claim_id: string | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  damage_types: string[];
+  parts: string[];
+  components: SimilarClaimComponent[];
+  avg_confidence: number | null; // 0-1
+  total_min: number | null;
+  total_max: number | null;
+  summary_text: string;
+  created_at: string | null;
+  similarity: number; // 0-1, higher = closer
+}
+
+export async function getSimilarClaims(jobId: string): Promise<SimilarClaim[]> {
+  const res = await fetch(`${API_BASE}/admin/jobs/${jobId}/similar`, { headers: authHeaders() });
+  const data = await handleResponse<{ similar: SimilarClaim[] }>(res);
+  return data.similar;
 }
 
 /**
@@ -403,6 +435,29 @@ export interface AdminStats {
 
 export async function getAdminStats(): Promise<AdminStats> {
   const res = await fetch(`${API_BASE}/admin/stats`, { headers: authHeaders() });
+  return handleResponse(res);
+}
+
+// ── Model performance stats (latency, iterations, tool usage) ─────────────────
+
+export interface PerformanceStats {
+  jobs_analyzed: number;
+  avg_inference_s: number | null;
+  max_inference_s: number | null;
+  avg_iterations: number | null;
+  inference_trend: Array<{ date: string; avg_inference_s: number; job_count: number }>;
+  iteration_distribution: Array<{ iterations: string; job_count: number }>;
+  tool_usage: Array<{
+    tool: string;
+    calls: number;
+    avg_calls_per_job: number;
+    success_rate: number; // 0-100
+    avg_elapsed_s: number;
+  }>;
+}
+
+export async function getPerformanceStats(): Promise<PerformanceStats> {
+  const res = await fetch(`${API_BASE}/admin/stats/performance`, { headers: authHeaders() });
   return handleResponse(res);
 }
 

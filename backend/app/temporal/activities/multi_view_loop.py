@@ -304,8 +304,10 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
     immediately once the AI pipeline itself finishes, regardless of approval
     outcome, and is entirely independent of the 24h timer.
     """
+    from backend.app.core.config import load_config
     from backend.app.db import SessionLocal
     from backend.app.models import AssessmentJob
+    from pipeline.claim_vectors import index_claim_vector, resolve_vehicle_info
 
     report = result.report
     status = "pending_review" if result.approval_decision == "ESCALATE_TO_HUMAN" else "complete"
@@ -324,6 +326,29 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
         row.completed_at = datetime.now(timezone.utc)
         recipient_user_id = row.user_id
         recipient_claim_id = row.claim_id
+
+        # Comparable-claims indexing (pgvector) — best-effort, never blocks or
+        # fails this activity. See pipeline/claim_vectors.py.
+        try:
+            vehicle_make, vehicle_model = resolve_vehicle_info(
+                db, user_id=row.user_id, vehicle_id=row.vehicle_id, claim_id=row.claim_id,
+            )
+
+            index_claim_vector(
+                db,
+                job_id=job_id,
+                claim_id=row.claim_id,
+                user_id=row.user_id,
+                damage_part_map=report.get("unified_damage_map", []),
+                vehicle_make=vehicle_make,
+                vehicle_model=vehicle_model,
+                total_min=row.total_min,
+                total_max=row.total_max,
+                config=load_config(),
+            )
+        except Exception as exc:
+            logger.warning(f"Job {job_id}: claim vector indexing skipped — {exc}")
+
         db.commit()
     except Exception:
         db.rollback()

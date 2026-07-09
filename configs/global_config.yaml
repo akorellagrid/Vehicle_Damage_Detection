@@ -140,6 +140,18 @@ trajectory:
   raw_dir: "data/trajectories/collected"
   reasoning_log_dir: "data/reasoning_logs"
 
+# Comparable-claims vector search (pgvector). Runs backend-only, after a report is
+# persisted — never in the VLM decision path. embed() calls Ollama's /api/embed
+# with a small local embedding model (pull once: `ollama pull nomic-embed-text`).
+# Best-effort throughout: any failure (Ollama down, model not pulled, DB error)
+# just skips indexing/search — never fails the pipeline or the admin page.
+embeddings:
+  enabled: true
+  model_id: "nomic-embed-text"
+  ollama_base_url: "http://127.0.0.1:11434"
+  dim: 768              # nomic-embed-text output size — must match claim_vectors.embedding column
+  top_k: 5               # default number of comparable claims to surface
+
 # Qwen (VLM) is the SOLE brain. SAM2 below runs ONLY in the backend to produce the
 # segmentation masks and the merged-union (VLM ∪ SAM2) boxes shown in the UI — it is
 # NOT a decision tool and carries no damage labels. (No YOLO, no DINOv2 in the path.)

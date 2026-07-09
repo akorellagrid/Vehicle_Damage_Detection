@@ -20,6 +20,7 @@ import {
 import {
   fetchJobImage,
   getJobDetail,
+  getSimilarClaims,
   overrideDecision,
   recalcCosts,
   rerunWithCorrections,
@@ -29,6 +30,7 @@ import {
   type JobDetail,
   type DetectionCorrection,
   type CorrectionType,
+  type SimilarClaim,
 } from "./adminApi";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -117,7 +119,7 @@ function applyDrag(orig: number[], mode: DragMode, dx: number, dy: number): numb
 }
 
 type ImageTab = "original" | "annotated" | "masked" | "merged";
-type RightTab = "overview" | "detections" | "audit";
+type RightTab = "overview" | "detections" | "audit" | "similar";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -308,6 +310,9 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const auditSeq = useRef(0);
 
+  const [similarClaims, setSimilarClaims] = useState<SimilarClaim[]>([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
+
   const canvasRef     = useRef<HTMLCanvasElement>(null);
   const imgElem       = useRef<HTMLImageElement | null>(null);
   // Always points to the latest redraw — avoids stale closure in img.onload
@@ -348,6 +353,16 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
       })
       .catch((e) => setLoadError(e.message))
       .finally(() => setLoading(false));
+  }, [jobId]);
+
+  // Comparable past claims (pgvector) — separate call/loading state so a
+  // failure here (not indexed yet, Ollama down) never blocks the main job UI.
+  useEffect(() => {
+    setSimilarLoading(true);
+    getSimilarClaims(jobId)
+      .then(setSimilarClaims)
+      .catch(() => setSimilarClaims([]))
+      .finally(() => setSimilarLoading(false));
   }, [jobId]);
 
   // ── Poll re-run job until it completes, then load its results ─────────────
@@ -1118,7 +1133,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         <div style={{ flex: "0 0 360px", display: "flex", flexDirection: "column", padding: "18px 18px 18px 10px", gap: "12px", overflow: "hidden", borderLeft: "1px solid #EAE0D2", background: "#faf8f4" }}>
 
           <TabBar
-            tabs={[["detections",`Detections (${activeDets.length})`],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
+            tabs={[["detections",`Detections (${activeDets.length})`],["similar",`Similar (${similarClaims.length})`],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
             active={rightTab}
             onSelect={setRightTab}
           />
@@ -1166,6 +1181,38 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
                 <Plus size={13} /> Add Detection (Draw on Image)
               </button>
             </>}
+
+            {/* ── SIMILAR PAST CLAIMS ─────────────────────────────────── */}
+            {rightTab === "similar" && (
+              similarLoading ? (
+                <Card title=""><div style={{ textAlign: "center", padding: "24px 0", color: "#aaaaaa", fontSize: "12px" }}>Searching comparable claims…</div></Card>
+              ) : similarClaims.length === 0 ? (
+                <Card title="">
+                  <div style={{ textAlign: "center", padding: "24px 0", color: "#aaaaaa" }}>
+                    <Eye size={26} style={{ marginBottom: "8px" }} />
+                    <p style={{ fontSize: "12px" }}>No comparable past claims found yet.</p>
+                  </div>
+                </Card>
+              ) : similarClaims.map((c) => (
+                <div key={c.job_id} style={{ background: "#ffffff", border: "1px solid #EAE0D2", borderRadius: "12px", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "#232323" }}>
+                      {[c.vehicle_make, c.vehicle_model].filter(Boolean).join(" ") || "Unknown vehicle"}
+                    </span>
+                    <span style={{ fontSize: "10px", fontWeight: 700, background: "#EFE8DC", color: "#685D54", padding: "2px 8px", borderRadius: "20px" }}>
+                      {Math.round(c.similarity * 100)}% match
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "11.5px", color: "#463d34", lineHeight: 1.4 }}>{c.summary_text}</div>
+                  {(c.total_min != null && c.total_max != null) && (
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#2563eb" }}>
+                      ₹{c.total_min.toLocaleString("en-IN")} – ₹{c.total_max.toLocaleString("en-IN")}
+                    </div>
+                  )}
+                  <div style={{ fontSize: "10px", color: "#9a978f" }}>Job {c.job_id.slice(0, 8)}{c.claim_id ? ` · Claim ${c.claim_id}` : ""}</div>
+                </div>
+              ))
+            )}
 
             {/* ── AUDIT ────────────────────────────────────────────────── */}
             {rightTab === "audit" && (

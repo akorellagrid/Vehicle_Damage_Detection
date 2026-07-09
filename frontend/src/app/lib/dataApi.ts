@@ -326,3 +326,45 @@ export async function apiUploadPlateCheck(
   if (!res.ok) throw new Error(await detail(res, "Plate check failed"));
   return res.json();
 }
+
+// ── Comparative Analysis (pgvector similarity, self-scoped) ────────────────────
+
+export interface SimilarClaimComponent {
+  part: string | null;
+  damage: string | null;
+  severity: string | null;
+  decision: string | null; // "repair" | "replace" | null
+  confidence: number | null; // 0-1
+  cost_min: number | null;
+  cost_max: number | null;
+}
+
+export interface SimilarClaimResult {
+  job_id: string;
+  claim_id: string | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  damage_types: string[];
+  parts: string[];
+  components: SimilarClaimComponent[];
+  avg_confidence: number | null; // 0-1
+  total_min: number | null;
+  total_max: number | null;
+  summary_text: string;
+  created_at: string | null;
+  similarity: number; // 0-1, higher = closer
+}
+
+/**
+ * Comparable past claims for this user's own claim — restricted server-side
+ * to the current account (see backend/app/routers/claims.py::get_similar_claims).
+ * Returns [] if this claim has no indexed vector yet, not an error.
+ */
+export async function getSimilarClaimsForClaim(clientId: string): Promise<SimilarClaimResult[]> {
+  const res = await fetch(`${API_BASE_URL}/claims/${encodeURIComponent(clientId)}/similar`, {
+    headers: authHeaders(false),
+  });
+  if (!res.ok) throw new Error(await detail(res, "Could not load comparable claims"));
+  const data = await res.json();
+  return data.similar ?? [];
+}

@@ -322,14 +322,45 @@ CREATE INDEX IF NOT EXISTS idx_plate_ocr_results_job_id  ON plate_ocr_results (j
 CREATE INDEX IF NOT EXISTS idx_plate_ocr_results_user_id ON plate_ocr_results (user_id);
 
 -- =====================================================
--- VECTOR INDEX for future similarity search
+-- CLAIM VECTORS
+-- One row per finished assessment job (upserted by pipeline/claim_vectors.py
+-- right after persist_report_activity commits). embedding is nomic-embed-text
+-- (768-dim, via Ollama /api/embed) over a text summary of the claim's damage
+-- items, vehicle make/model, and cost range — used to surface comparable past
+-- claims for adjuster review (embeddings.dim in global_config.yaml must match).
 -- =====================================================
--- Example (uncomment when you build the embeddings feature):
--- CREATE TABLE IF NOT EXISTS embeddings (
---     id          SERIAL PRIMARY KEY,
---     claim_id    VARCHAR NOT NULL,
---     embedding   VECTOR(768),
---     created_at  TIMESTAMPTZ DEFAULT NOW()
--- );
--- CREATE INDEX IF NOT EXISTS idx_embeddings_vector
---     ON embeddings USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+CREATE TABLE IF NOT EXISTS claim_vectors (
+    id              SERIAL PRIMARY KEY,
+    job_id          VARCHAR NOT NULL,
+    claim_id        VARCHAR,
+    user_id         VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+    summary_text    TEXT NOT NULL,
+    damage_types    JSONB NOT NULL DEFAULT '[]',
+    parts           JSONB NOT NULL DEFAULT '[]',
+    components      JSONB NOT NULL DEFAULT '[]',
+    vehicle_make    VARCHAR,
+    vehicle_model   VARCHAR,
+    total_min       INTEGER,
+    total_max       INTEGER,
+    embedding       VECTOR(768) NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT uq_claim_vectors_job_id UNIQUE (job_id)
+);
+
+-- Migration: add components column to an already-existing claim_vectors table
+-- (safe to run repeatedly — see users.email migration above for the pattern).
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='claim_vectors' AND column_name='components'
+    ) THEN
+        ALTER TABLE claim_vectors ADD COLUMN components JSONB NOT NULL DEFAULT '[]';
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_claim_vectors_user_id ON claim_vectors (user_id);
+
+-- HNSW builds incrementally (no minimum row count / list-tuning needed like
+-- ivfflat), which suits this MVP's small, steadily-growing claim volume.
+CREATE INDEX IF NOT EXISTS idx_claim_vectors_embedding
+    ON claim_vectors USING hnsw (embedding vector_cosine_ops);

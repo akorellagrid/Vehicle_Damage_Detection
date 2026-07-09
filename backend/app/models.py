@@ -14,8 +14,13 @@ from datetime import datetime, timezone
 from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint, Text #type: ignore
 from sqlalchemy.dialects.postgresql import JSONB #type: ignore
 from sqlalchemy.orm import Mapped, mapped_column, relationship #type: ignore
+from pgvector.sqlalchemy import Vector #type: ignore
 
 from .db import Base
+
+# Must match embeddings.dim in configs/global_config.yaml and the nomic-embed-text
+# output size (see models/vlm_reasoning/ollama_client.py::embed).
+EMBEDDING_DIM = 768
 
 
 def _uuid() -> str:
@@ -148,6 +153,36 @@ class AssessmentJob(Base):
     error: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ClaimVector(Base):
+    """
+    One row per finished assessment job — embedding over a text summary of
+    the claim's damage items, vehicle make/model, and cost range. Upserted by
+    pipeline/claim_vectors.py right after persist_report_activity commits.
+    Powers "comparable past claims" search on the admin job detail page
+    (backend-only, never a decision input to the VLM or the cost lookup).
+    """
+    __tablename__ = "claim_vectors"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
+    claim_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    summary_text: Mapped[str] = mapped_column(Text, nullable=False)
+    damage_types: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    parts: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # Per-component breakdown for the Comparative Analysis UI — each entry:
+    # {part, damage, severity, decision (repair|replace), confidence, cost_min, cost_max}.
+    # Pulled straight from the report's damage_part_map/unified_damage_map at
+    # index time — real pipeline output, not derived/estimated here.
+    components: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    vehicle_make: Mapped[str | None] = mapped_column(String, nullable=True)
+    vehicle_model: Mapped[str | None] = mapped_column(String, nullable=True)
+    total_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    embedding: Mapped[list] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class AdminUsers(Base):

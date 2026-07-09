@@ -5,8 +5,9 @@ Thin stdlib-only wrapper around the Ollama REST API (localhost:11434).
 No external dependencies — uses urllib, base64, json only.
 
 Supported endpoints:
-  GET  /api/tags  — list available models (health check)
-  POST /api/chat  — multimodal chat completion with optional vision
+  GET  /api/tags   — list available models (health check)
+  POST /api/chat   — multimodal chat completion with optional vision
+  POST /api/embed  — text embedding (used by pipeline/claim_vectors.py)
 
 Message format expected by chat():
   [
@@ -178,3 +179,55 @@ def chat(
     )
     logger.debug(f"Ollama raw response (first 200): {content[:200]}")
     return content
+
+
+DEFAULT_EMBED_MODEL = "nomic-embed-text"
+
+
+def embed(
+    text: str,
+    model: str    = DEFAULT_EMBED_MODEL,
+    base_url: str = DEFAULT_BASE_URL,
+) -> List[float]:
+    """
+    POST /api/embed and return the embedding vector for a single text input.
+
+    Raises:
+        RuntimeError: On HTTP errors, connection failures, or an empty result
+        (e.g. the model isn't pulled — `ollama pull nomic-embed-text`).
+    """
+    payload = {"model": model, "input": text}
+    body    = json.dumps(payload).encode("utf-8")
+    req     = urllib.request.Request(
+        f"{base_url}/api/embed",
+        data    = body,
+        headers = {"Content-Type": "application/json"},
+        method  = "POST",
+    )
+
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            result = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(
+            f"Ollama HTTP {e.code} at {base_url}/api/embed. Body: {e.read()[:200]}"
+        ) from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(
+            f"Ollama connection failed at {base_url}: {e}. Is Ollama running? Try: ollama serve"
+        ) from e
+    except Exception as e:
+        raise RuntimeError(f"Ollama embed error: {e}") from e
+
+    embeddings = result.get("embeddings") or []
+    if not embeddings or not embeddings[0]:
+        raise RuntimeError(
+            f"Ollama returned no embedding for model '{model}'. "
+            f"Is it pulled? Try: ollama pull {model}"
+        )
+
+    elapsed = round(time.time() - t0, 2)
+    vector  = embeddings[0]
+    logger.info(f"Ollama embed | model={model} | dim={len(vector)} | wall={elapsed}s")
+    return vector

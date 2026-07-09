@@ -253,6 +253,29 @@ def get_job_detail(
     return job
 
 
+@router.get("/jobs/{job_id}/similar")
+def get_similar_claims(
+    job_id: str,
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """
+    Comparable past claims (pgvector cosine similarity over damage/vehicle/cost
+    summary embeddings) — adjuster-facing precedent lookup, not a decision
+    input. Returns [] (not an error) if this job isn't indexed yet — either
+    it predates this feature, or indexing failed best-effort at persist time
+    (Ollama down, embedding model not pulled, etc.) — see pipeline/claim_vectors.py.
+    """
+    from ..core.config import load_config
+    from pipeline.claim_vectors import find_similar_claims
+
+    if db.get(AssessmentJob, job_id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    top_k = load_config().get("embeddings", {}).get("top_k", 5)
+    return {"similar": find_similar_claims(db, job_id=job_id, top_k=top_k)}
+
+
 # ── VLM Reasoning extraction ───────────────────────────────────────────────────
 
 @router.get("/jobs/{job_id}/reasoning")
@@ -1500,6 +1523,97 @@ def get_admin_stats(
             "avg_max": avg_cost_max,
         },
         "recent_jobs": recent_rows,
+    }
+
+
+@router.get("/stats/performance")
+def get_performance_stats(
+    db: DBSession = Depends(get_db),
+    admin: AdminUsers = Depends(current_admin),
+):
+    """
+    Model/pipeline performance metrics for the Analytics page's "Model
+    Performance" section — inference latency, iteration efficiency, and
+    per-tool usage/success, all read straight from each job's persisted
+    FinalDamageReport (total_inference_s / iterations / tool_call_log —
+    see pipeline/schema.py). Nothing here is estimated; jobs missing a
+    field are simply skipped for that metric.
+    """
+    from collections import Counter, defaultdict
+
+    rows = (
+        db.query(AssessmentJob.created_at, AssessmentJob.report)
+        .filter(AssessmentJob.report.isnot(None))
+        .order_by(AssessmentJob.created_at.asc())
+        .all()
+    )
+
+    inference_samples: list[float] = []
+    iteration_samples: list[int] = []
+    iteration_counter: Counter = Counter()
+    trend_by_day: dict[str, list[float]] = defaultdict(list)
+    tool_calls: dict[str, int] = defaultdict(int)
+    tool_successes: dict[str, int] = defaultdict(int)
+    tool_elapsed: dict[str, float] = defaultdict(float)
+    jobs_analyzed = 0
+
+    for created_at, report in rows:
+        if not isinstance(report, dict):
+            continue
+        jobs_analyzed += 1
+
+        inf_s = report.get("total_inference_s")
+        if isinstance(inf_s, (int, float)):
+            inference_samples.append(inf_s)
+            if created_at:
+                trend_by_day[created_at.date().isoformat()].append(inf_s)
+
+        iterations = report.get("iterations")
+        if isinstance(iterations, list):
+            n = len(iterations)
+            iteration_samples.append(n)
+            iteration_counter[min(n, 10)] += 1  # cap the long tail into a "10+" bucket
+
+        for call in report.get("tool_call_log") or []:
+            tool = call.get("tool")
+            if not tool:
+                continue
+            tool_calls[tool] += 1
+            if call.get("success"):
+                tool_successes[tool] += 1
+            elapsed = call.get("elapsed_s")
+            if isinstance(elapsed, (int, float)):
+                tool_elapsed[tool] += elapsed
+
+    inference_trend = [
+        {"date": day, "avg_inference_s": round(sum(vals) / len(vals), 2), "job_count": len(vals)}
+        for day, vals in sorted(trend_by_day.items())
+    ]
+
+    iteration_distribution = [
+        {"iterations": "10+" if k == 10 else str(k), "job_count": v}
+        for k, v in sorted(iteration_counter.items())
+    ]
+
+    tool_usage = [
+        {
+            "tool": tool,
+            "calls": calls,
+            "avg_calls_per_job": round(calls / jobs_analyzed, 2) if jobs_analyzed else 0,
+            "success_rate": round(tool_successes[tool] / calls * 100, 1) if calls else 0,
+            "avg_elapsed_s": round(tool_elapsed[tool] / calls, 2) if calls else 0,
+        }
+        for tool, calls in sorted(tool_calls.items())
+    ]
+
+    return {
+        "jobs_analyzed": jobs_analyzed,
+        "avg_inference_s": round(sum(inference_samples) / len(inference_samples), 2) if inference_samples else None,
+        "max_inference_s": round(max(inference_samples), 2) if inference_samples else None,
+        "avg_iterations": round(sum(iteration_samples) / len(iteration_samples), 2) if iteration_samples else None,
+        "inference_trend": inference_trend,
+        "iteration_distribution": iteration_distribution,
+        "tool_usage": tool_usage,
     }
 
 
