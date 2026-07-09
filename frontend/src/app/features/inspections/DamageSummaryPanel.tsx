@@ -34,9 +34,12 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
         </div>
       </div>
 
-      {/* Hover detail card — always rendered (fixed height) to prevent layout shift */}
+      {/* Hover detail card — FIXED height (not min-height) so hovering a panel with
+          many damages can't grow the box, shift the list below, and yank the row
+          out from under the cursor → that reflow was an endless hover/leave loop
+          (the "shaking"). Overflow scrolls internally for 5+ damages. */}
       <div style={{
-        minHeight: "66px", boxSizing: "border-box",
+        height: "112px", boxSizing: "border-box", overflowY: "auto",
         padding: "12px 14px", borderRadius: "10px",
         background: hovered && hovSev !== "none" ? SEV[hovSev].bg : "#f9fafb",
         border: `1px solid ${hovered && hovSev !== "none" ? SEV[hovSev].border : "#e5e7eb"}`,

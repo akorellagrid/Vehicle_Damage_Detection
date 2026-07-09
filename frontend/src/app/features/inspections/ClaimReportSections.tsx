@@ -2,6 +2,7 @@ import { useState } from "react";
 import { prettifyLabel, jobMaskedImageUrl, jobMergedImageUrl } from "../../lib/api";
 import type { Claim } from "../../lib/claimsStore";
 import { AnnotatedImage } from "./AnnotatedImage";
+import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 
 const overlayLabel: React.CSSProperties = {
   fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase",
@@ -68,6 +69,100 @@ export function ClaimImages({ claim }: { claim: Claim }) {
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Tabbed image viewer for the CLAIM DETAIL view — mirrors the post-inspection
+ * experience: toggle between Boxes (annotated), Mask (SAM2), Union (VLM ∪ SAM2),
+ * and a 3D severity heatmap. Handles both single-photo and multi-view claims.
+ * (Reports keep the stacked `ClaimImages` layout so everything prints at once.)
+ */
+export type ClaimImageTab = "boxes" | "mask" | "union" | "3d";
+
+export function ClaimImageViewer({ claim, tab, onTabChange }: { claim: Claim; tab: ClaimImageTab; onTabChange: (t: ClaimImageTab) => void }) {
+  const views = claim.views && claim.views.length > 0 ? claim.views : null;
+  // For the 3D heatmap, pool every view's detections into one set.
+  const allDetections = views ? views.flatMap((v) => v.detections) : claim.detections;
+
+  const hasMask = views ? !!claim.jobId : !!claim.maskThumbnail;
+  const hasUnion = views ? !!claim.jobId : !!claim.mergedThumbnail;
+  const has3d = allDetections.length > 0;
+
+  const tabs = [
+    { key: "boxes" as const, label: "Boxes", show: true },
+    { key: "mask" as const, label: "Mask", show: hasMask },
+    { key: "union" as const, label: "Union", show: hasUnion },
+    { key: "3d" as const, label: "3D", show: has3d },
+  ].filter((t) => t.show);
+
+  const active = tabs.some((t) => t.key === tab) ? tab : "boxes";
+
+  return (
+    <div>
+      {/* Tab chips */}
+      {tabs.length > 1 && (
+        <div style={{ display: "flex", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
+          {tabs.map((t) => {
+            const on = active === t.key;
+            return (
+              <button key={t.key} onClick={() => onTabChange(t.key)}
+                style={{
+                  padding: "7px 16px", borderRadius: "999px", cursor: "pointer",
+                  border: `1px solid ${on ? "#232323" : "#E5DED2"}`,
+                  background: on ? "var(--accent, #232323)" : "#ffffff",
+                  color: on ? "var(--accent-foreground, #ffffff)" : "#685D54",
+                  fontSize: "12px", fontWeight: 700, transition: "all 0.14s ease",
+                }}>
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {active === "3d" ? (
+        // Full width so the car canvas and the affected-panels summary sit side
+        // by side (the component lays them out horizontally when there's room).
+        <SeverityHeatmap3D detections={allDetections} />
+      ) : (
+      // Cap the flat images so they fit tidily instead of stretching oversized.
+      <div style={{ maxWidth: "640px" }}>
+      {views ? (
+        // Multi-view: a grid, one panel per uploaded photo.
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          {views.map((v) => (
+            <div key={v.name}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+                {v.name} view · {v.detections.length} region{v.detections.length === 1 ? "" : "s"}
+              </div>
+              {active === "boxes" && <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />}
+              {active === "mask" && claim.jobId && (
+                <img src={jobMaskedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} SAM2 mask`}
+                  style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)", background: "#0a0f14" }} />
+              )}
+              {active === "union" && claim.jobId && (
+                <img src={jobMergedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} merged overlay`}
+                  style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)", background: "#0a0f14" }} />
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        // Single photo.
+        <div>
+          {active === "boxes" && <AnnotatedImage src={claim.thumbnail} detections={claim.detections} naturalSize={{ w: claim.imgW, h: claim.imgH }} />}
+          {active === "mask" && claim.maskThumbnail && (
+            <img src={claim.maskThumbnail} alt="SAM2 damage mask" style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)", background: "#0a0f14" }} />
+          )}
+          {active === "union" && claim.mergedThumbnail && (
+            <img src={claim.mergedThumbnail} alt="Merged VLM and SAM2 overlay" style={{ width: "100%", borderRadius: "10px", display: "block", border: "1px solid rgba(0,0,0,0.06)", background: "#0a0f14" }} />
+          )}
+        </div>
+      )}
+      </div>
+      )}
     </div>
   );
 }

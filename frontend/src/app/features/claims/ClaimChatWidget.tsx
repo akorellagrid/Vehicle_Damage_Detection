@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Send, User, X, MessageCircle, Headphones } from "lucide-react";
+import { Bot, Send, User, X, MessageCircle, Headphones, ImageIcon } from "lucide-react";
 import {
   postChatMessage,
   pollChatRoom,
@@ -9,18 +9,58 @@ import {
 } from "../../lib/dataApi";
 import { Markdown } from "../../components/Markdown";
 import { useNarrow } from "../../lib/useNarrow";
+import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import type { Claim } from "../../lib/claimsStore";
 
 const SUGGESTIONS = [
   "What damage was found?",
+  "Show me the annotated damage image",
   "Why is the repair cost this much?",
   "Is this claim auto-approved?",
 ];
+
+// User intent: "show me the image / annotated photo / damage picture / masks".
+const IMAGE_INTENT = /\b(image|images|photo|photos|picture|pictures|pic|pics|annotat\w*|visual|overlay|mask|masks|show me|see the|damage (photo|image|pic))\b/i;
+
+// Stale backend refusals about images (stored in rooms before image requests were
+// handled client-side). We now show images ourselves, so these are just noise —
+// hide them from the transcript.
+const IMAGE_REFUSAL = /cannot (provide|display|show|generate|include).{0,40}(image|annotation|visual)/i;
 
 const POLL_MS = 2500;
 
 // The assistant's persona name. Swap for any you like:
 // "Lens" · "Dex" · "Auto" · "Sherlock" · "Pixel" · "Ada".
 const ASSISTANT_NAME = "Lens";
+
+/** An assistant "message" that shows the claim's annotated damage image(s) —
+ *  the same boxed photo(s) the Reports view renders. Multi-view claims show one
+ *  per view; single-photo claims show the one annotated image. */
+function MediaImageCard({ claim }: { claim: Claim }) {
+  const views = claim.views && claim.views.length > 0 ? claim.views : null;
+  return (
+    <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
+      <div style={{ width: "26px", height: "26px", borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#232323" }}>
+        <Bot size={14} color="#ffffff" />
+      </div>
+      <div style={{ maxWidth: "88%", background: "#F2ECE3", border: "1px solid rgba(0,0,0,0.05)", borderRadius: "12px 12px 12px 2px", padding: "8px 8px 6px" }}>
+        <div style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "6px", display: "flex", alignItems: "center", gap: "4px" }}>
+          <ImageIcon size={11} /> Annotated damage image
+        </div>
+        {views ? (
+          views.map((v) => (
+            <div key={v.name} style={{ marginBottom: "8px" }}>
+              <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px", textTransform: "capitalize" }}>{v.name} view</div>
+              <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
+            </div>
+          ))
+        ) : (
+          <AnnotatedImage src={claim.thumbnail} detections={claim.detections} naturalSize={{ w: claim.imgW, h: claim.imgH }} />
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface ClaimChatWidgetProps {
   /** Title shown in the widget header (e.g. the claim id). */
@@ -30,6 +70,8 @@ interface ClaimChatWidgetProps {
   claimId?: string;
   /** Inline grounding context (claim findings) for when no jobId is available. */
   context: AssistantClaimContext;
+  /** The full claim — lets the assistant show the annotated image on request. */
+  claim?: Claim;
   /** Notifies the parent when the panel opens/closes so it can make room. */
   onOpenChange?: (open: boolean) => void;
 }
@@ -40,7 +82,7 @@ interface ClaimChatWidgetProps {
  * the claim's AI findings. Lives in the same room model as AssistantChat, so
  * escalation to a human operator works here too.
  */
-export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }: ClaimChatWidgetProps) {
+export function ClaimChatWidget({ title, jobId, claimId, context, claim, onOpenChange }: ClaimChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatRoomMessage[]>([]);
   const [status, setStatus] = useState<"bot" | "escalated">("bot");
@@ -48,6 +90,11 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Locally-injected chat items (the user's image request + the claim's annotated
+  // photos). Image requests are answered fully client-side, so these live here —
+  // separate from the server message stream so the 2.5s poll never wipes them.
+  // Merged with server messages by timestamp at render.
+  const [localItems, setLocalItems] = useState<Array<{ id: string; ts: string; kind: "user" | "image" | "note"; text?: string }>>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const narrow = useNarrow(720);
@@ -78,6 +125,13 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
   }, [open, narrow]);
 
   const roomId = jobId ?? (claimId ? `claim_${claimId}` : `claim_${title}`);
+
+  // Switching to a different claim = a different room. Clear the previous claim's
+  // messages and locally-injected image/notes so nothing bleeds across claims.
+  useEffect(() => {
+    setMessages([]);
+    setLocalItems([]);
+  }, [roomId]);
 
   function scrollToEnd() {
     requestAnimationFrame(() => {
@@ -134,11 +188,33 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
     onOpenChange?.(open);
   }, [open, onOpenChange]);
 
+  // Does this claim have any image to show? (single photo or multi-view.)
+  const hasImages = !!(claim && (claim.thumbnail || (claim.views && claim.views.length > 0)));
+
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy) return;
 
     stickRef.current = true;   // sending your own message always scrolls to it
+
+    // Image requests are handled ENTIRELY client-side and NEVER hit the backend —
+    // its text model would otherwise reply "I cannot provide images…" and, worse,
+    // that reply gets stored in the room and reappears every time the claim is
+    // reopened. So we always intercept: show the photo if the claim has one, or a
+    // clean local note if it doesn't.
+    if (IMAGE_INTENT.test(question)) {
+      const now = Date.now();
+      setLocalItems((prev) => [
+        ...prev,
+        { id: `u-${now}`, ts: new Date(now).toISOString(), kind: "user", text: question },
+        hasImages
+          ? { id: `img-${now}`, ts: new Date(now + 1).toISOString(), kind: "image" }
+          : { id: `note-${now}`, ts: new Date(now + 1).toISOString(), kind: "note", text: "There's no annotated image on file for this claim yet — I can still help with the damage findings and costs." },
+      ]);
+      setInput("");
+      return;
+    }
+
     setMessages((prev) => [...prev, { id: -1, role: "user", content: question, ts: new Date().toISOString() }]);
     setInput("");
     setError(null);
@@ -184,6 +260,66 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
       document.body,
     );
   }
+
+  // One rendered chat message (system note or a role bubble).
+  const renderMsg = (m: ChatRoomMessage) => {
+    if (m.role === "system") {
+      return (
+        <div style={{ textAlign: "center", fontSize: "11px", color: "#685D54", fontStyle: "italic", padding: "2px 0" }}>
+          {m.content}
+        </div>
+      );
+    }
+    const isUser = m.role === "user";
+    const isOperator = m.role === "operator";
+    return (
+      <div style={{ display: "flex", gap: "8px", flexDirection: isUser ? "row-reverse" : "row", alignItems: "flex-start" }}>
+        <div style={{
+          width: "26px", height: "26px", borderRadius: "50%", flexShrink: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#232323",
+          border: isOperator ? "1px solid #232323" : "none",
+        }}>
+          {isUser ? <User size={14} color="#ffffff" /> : isOperator ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#ffffff" />}
+        </div>
+        <div style={{
+          maxWidth: "80%", padding: "9px 13px",
+          borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
+          background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#F2ECE3",
+          border: isOperator ? "1px solid #232323" : isUser ? "none" : "1px solid rgba(0,0,0,0.05)",
+          fontSize: "12.5px", lineHeight: 1.6,
+          color: isUser ? "#ffffff" : "#232323",
+          whiteSpace: isUser ? "pre-wrap" : "normal", wordBreak: "break-word",
+        }}>
+          {isOperator && (
+            <div style={{ fontSize: "10px", fontWeight: 700, color: "#854d0e", marginBottom: "4px", letterSpacing: "0.04em" }}>
+              {(m.name ?? "OPERATOR").toUpperCase()}
+            </div>
+          )}
+          {isUser ? m.content : <Markdown text={m.content} />}
+        </div>
+      </div>
+    );
+  };
+
+  // Merge server messages with locally-injected items (image request + photo),
+  // ordered by time.
+  const timeline: Array<{ key: string; ts: number; node: React.ReactNode }> = [
+    ...messages
+      .filter((m) => !(m.role === "assistant" && IMAGE_REFUSAL.test(m.content)))
+      .map((m, i) => ({ key: `m-${m.id}-${i}`, ts: Date.parse(m.ts || "") || i, node: renderMsg(m) })),
+    ...localItems.map((it) => ({
+      key: it.id,
+      ts: Date.parse(it.ts) || 0,
+      node: it.kind === "image"
+        ? (claim ? <MediaImageCard claim={claim} /> : null)
+        : it.kind === "note"
+        ? renderMsg({ id: -1, role: "assistant", content: it.text || "", ts: it.ts } as ChatRoomMessage)
+        : renderMsg({ id: -1, role: "user", content: it.text || "", ts: it.ts } as ChatRoomMessage),
+    })),
+  ].sort((a, b) => a.ts - b.ts);
+
+  const suggestions = SUGGESTIONS.filter((s) => hasImages || !/image|photo|picture/i.test(s));
 
   // ── Chat panel (open) — docked full-height at the right edge ─────────────────
   // Portaled to <body>, re-scaled to the app's UI zoom, and docked to the MEASURED
@@ -235,7 +371,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
 
       {/* Messages — pure white scroll body (ChatGPT-style) */}
       <div ref={scrollRef} onScroll={onMessagesScroll} style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#ffffff" }}>
-        {messages.length === 0 && (
+        {messages.length === 0 && localItems.length === 0 && (
           <div style={{ textAlign: "center", padding: "8px 0" }}>
             <div style={{ width: "44px", height: "44px", borderRadius: "12px", background: "var(--accent, #232323)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
               <Bot size={22} color="var(--accent-foreground, #ffffff)" />
@@ -244,7 +380,7 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
               Hi, I'm {ASSISTANT_NAME} — ask me about the damage, repair costs, or this claim's status.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "center" }}>
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button
                   key={s}
                   onClick={() => send(s)}
@@ -258,47 +394,9 @@ export function ClaimChatWidget({ title, jobId, claimId, context, onOpenChange }
           </div>
         )}
 
-        {messages.map((m) => {
-          if (m.role === "system") {
-            return (
-              <div key={m.id} style={{ textAlign: "center", fontSize: "11px", color: "#685D54", fontStyle: "italic", padding: "2px 0" }}>
-                {m.content}
-              </div>
-            );
-          }
-          const isUser = m.role === "user";
-          const isOperator = m.role === "operator";
-          return (
-            <div key={m.id} style={{ display: "flex", gap: "8px", flexDirection: isUser ? "row-reverse" : "row", alignItems: "flex-start" }}>
-              <div style={{
-                width: "26px", height: "26px", borderRadius: "50%", flexShrink: 0,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#232323",
-                border: isOperator ? "1px solid #232323" : "none",
-              }}>
-                {isUser ? <User size={14} color="#ffffff" /> : isOperator ? <Headphones size={14} color="#854d0e" /> : <Bot size={14} color="#ffffff" />}
-              </div>
-              <div style={{
-                maxWidth: "80%", padding: "9px 13px",
-                borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
-                // Body is white now, so the bot bubble gets the warm tint to stay
-                // visible (user = dark, operator = amber, bot = light beige).
-                background: isUser ? "#232323" : isOperator ? "#fffbeb" : "#F2ECE3",
-                border: isOperator ? "1px solid #232323" : isUser ? "none" : "1px solid rgba(0,0,0,0.05)",
-                fontSize: "12.5px", lineHeight: 1.6,
-                color: isUser ? "#ffffff" : "#232323",
-                whiteSpace: isUser ? "pre-wrap" : "normal", wordBreak: "break-word",
-              }}>
-                {isOperator && (
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#854d0e", marginBottom: "4px", letterSpacing: "0.04em" }}>
-                    {(m.name ?? "OPERATOR").toUpperCase()}
-                  </div>
-                )}
-                {isUser ? m.content : <Markdown text={m.content} />}
-              </div>
-            </div>
-          );
-        })}
+        {timeline.map((it) => (
+          <div key={it.key}>{it.node}</div>
+        ))}
 
         {busy && (
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>

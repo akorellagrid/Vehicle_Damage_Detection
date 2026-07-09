@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
-import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
+import { ClaimImageViewer, ClaimAnalysisExtras, type ClaimImageTab } from "../inspections/ClaimReportSections";
 import { ClaimChatWidget } from "./ClaimChatWidget";
 import { formatCostRange, prettyDecisionReason } from "../../lib/api";
 import {
@@ -71,6 +71,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  // Which image tab the claim detail shows. Lifted here because the 3D view needs
+  // the full width (a narrow column makes its canvas shake) — see grid below.
+  const [imgTab, setImgTab] = useState<ClaimImageTab>("boxes");
   const narrow = useNarrow(720);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "all">("all");
@@ -92,6 +95,11 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   useEffect(() => {
     if (activeVehicle) setVehicleFilter(activeVehicle.id);
   }, [activeVehicle?.id]);
+
+  // Reset the image tab when a different claim is opened.
+  useEffect(() => {
+    setImgTab("boxes");
+  }, [selectedId]);
 
   const selected = claims.find((c) => c.id === selectedId) ?? null;
 
@@ -132,6 +140,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
         // When the chat opens on a wide screen, reserve room on the right so the
         // docked panel never covers the claim info — the content shifts left.
         // On small screens the panel overlays full-width, so we don't reserve.
+        // On wide screens EVERY tab (including 3D) reserves room so the content
+        // shifts left and the chat never overlaps it. The 3D no longer shakes on
+        // resize — the canvas now measures in integer px (SeverityHeatmap3D).
         paddingRight: chatOpen && !narrow ? "424px" : "24px",
         transition: "padding-right 0.22s ease",
         display: "flex", flexDirection: "column", gap: "18px",
@@ -196,9 +207,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
             </button>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: selected.detections.length || selected.views?.length ? "1.6fr 1fr" : "1fr", gap: "20px", alignItems: "start" }}>
+          <div style={{ display: "grid", gridTemplateColumns: imgTab === "3d" ? "1fr" : (selected.detections.length || selected.views?.length ? "1.6fr 1fr" : "1fr"), gap: "20px", alignItems: "start" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <ClaimImages claim={selected} />
+              <ClaimImageViewer claim={selected} tab={imgTab} onTabChange={setImgTab} />
               {/* Detection legend: number badge ↔ damage label, matches boxes on image (single-photo claims only — multi-view grids already label per-view counts) */}
               {!selected.views?.length && selected.detections.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -264,6 +275,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
         title={selected.id}
         jobId={selected.jobId}
         claimId={selected.id}
+        claim={selected}
         onOpenChange={setChatOpen}
         context={{
           vehicle: selected.vehicle,
