@@ -68,6 +68,20 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 CREATE INDEX IF NOT EXISTS idx_prt_user_id ON password_reset_tokens (user_id);
 
 -- =====================================================
+-- PUSH TOKENS
+-- Browser FCM registration tokens for web push (analysis-complete alerts).
+-- Deleted the moment FCM reports a token invalid/unregistered — holds only
+-- what's needed to send, never a log of past sends.
+-- =====================================================
+CREATE TABLE IF NOT EXISTS push_tokens (
+    token       VARCHAR PRIMARY KEY,
+    user_id     VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_tokens_user_id ON push_tokens (user_id);
+
+-- =====================================================
 -- VEHICLES
 -- client_id is the frontend-assigned id (e.g. "V123456").
 -- data is the full VehicleRegistration JSON blob from the frontend.

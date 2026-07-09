@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware #type: ignore
 
 from .core import config
 from .db import init_db
-from .routers import accounts, assessment, claims, feedback, health, images, insurance, multi_view, sessions, settings, vehicles, admin as admin_router, ocr as ocr_router, assistant as assistant_router, chat as chat_router
+from .routers import accounts, assessment, claims, feedback, health, images, insurance, multi_view, push, sessions, settings, vehicles, admin as admin_router, ocr as ocr_router, assistant as assistant_router, chat as chat_router
 from .temporal.client import close_temporal_client
 from .temporal.worker import start_worker, stop_worker
 
@@ -91,6 +91,7 @@ app.include_router(feedback.router)
 app.include_router(accounts.router)
 app.include_router(vehicles.router)
 app.include_router(claims.router)
+app.include_router(push.router)
 app.include_router(settings.router)
 app.include_router(insurance.router)
 app.include_router(admin_router.router)

@@ -368,3 +368,23 @@ export async function getSimilarClaimsForClaim(clientId: string): Promise<Simila
   const data = await res.json();
   return data.similar ?? [];
 }
+
+// ── Push notification token registration ────────────────────────────────────
+
+export async function registerPushToken(token: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/push/register`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) throw new Error(await detail(res, "Could not register for push notifications"));
+}
+
+export async function unregisterPushToken(token: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/push/register`, {
+    method: "DELETE",
+    headers: authHeaders(),
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) throw new Error(await detail(res, "Could not unregister push notifications"));
+}

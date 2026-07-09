@@ -69,6 +69,20 @@ class PasswordResetToken(Base):
     user: Mapped["User"] = relationship(back_populates="reset_tokens")
 
 
+class PushToken(Base):
+    """
+    Browser FCM registration tokens for web push (see backend/app/services/
+    push_service.py). One user can have several (multiple devices/browsers).
+    A token is deleted the moment FCM reports it invalid/unregistered — this
+    table holds only what's needed to send, never a log of past sends.
+    """
+    __tablename__ = "push_tokens"
+
+    token: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class Vehicle(Base):
     __tablename__ = "vehicles"
     __table_args__ = (UniqueConstraint("user_id", "client_id", name="uq_vehicle_user_client"),)

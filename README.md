@@ -1,7 +1,7 @@
 # Vehicle Damage Assessment — VLM Brain + Untrained CV Models
 
 **Repo:** `https://github.com/griddynamics/veh_dmg_detection`  
-**Active branch:** `MVP_Qwen_3.5_No_Models`
+**Active branch:** `master-clean`
 
 An automotive-claims MVP that inspects a photo of a damaged vehicle and returns a
 structured, costed damage report — with a human-review gate.
@@ -125,6 +125,12 @@ Admin review happens via the admin dashboard (`backend/app/routers/admin.py` +
 corrections, and approving/rejecting escalated claims, for both single-image and
 multi-view jobs.
 
+The admin **Analytics** page also has a "Pipeline performance" section
+(`GET /admin/stats/performance`) — inference-time trend, iteration-count
+distribution, and a tool-usage radar chart (call frequency + success rate per VLM
+tool: `run_damage_detection`, `zoom_region`, `detect_part`), all computed from each
+job's persisted `total_inference_s` / `iterations` / `tool_call_log`, not estimated.
+
 ---
 
 ## Anti-hallucination contract
@@ -139,6 +145,69 @@ multi-view jobs.
 
 ---
 
+## Comparative Analysis (pgvector)
+
+Every finished job is embedded and indexed so adjusters (and users, for their own
+claims) can pull up **comparable past claims** — same vehicle, similar damage,
+similar cost — as a calibration aid. This is a retrieval feature, not a decision
+input: it never touches cost lookup or the approval decision.
+
+- **Embedding** — `pipeline/claim_vectors.py` builds a short text summary of the
+  claim (vehicle, damage findings, cost range) and embeds it with **`nomic-embed-text`**
+  via Ollama's `/api/embed` (`models/vlm_reasoning/ollama_client.py::embed`) — the
+  same local Ollama server as the VLM, no paid API. 768-dim, stored in Postgres via
+  **pgvector** (`claim_vectors` table, HNSW cosine index).
+- **Indexing** — happens automatically after every job finishes
+  (`persist_report_activity` / `persist_multi_view_report_activity` in
+  `backend/app/temporal/activities/`). Best-effort throughout: a missing/unpulled
+  model, Ollama being down, or a DB hiccup just skips indexing for that job — never
+  fails the pipeline.
+- **Search** — `GET /admin/jobs/{job_id}/similar` (global, any user — adjuster tool)
+  and `GET /claims/{client_id}/similar` (self-scoped to the signed-in user — never
+  crosses accounts). Both are cosine-similarity nearest-neighbor queries.
+- **UI** — a "Comparative Analysis" tab in both the admin and user sidebars, plus a
+  "Similar" tab on the admin job-detail page. Shows real data only: AI cost
+  estimate, per-component repair/replace decisions, detection confidence,
+  severity, and match % — no fabricated "actual cost" or "supplements" figures,
+  since the system doesn't track settled/post-repair costs.
+
+One-time setup: `ollama pull nomic-embed-text` (see Prerequisites below). Without
+it, the feature silently no-ops rather than breaking anything.
+
+---
+
+## Notifications
+
+An analysis-complete alert fires the moment a job finishes (`AUTO_APPROVED` or
+`ESCALATE_TO_HUMAN` — escalated still means the AI finished, just pending human
+review), across up to three channels. Every channel is independently best-effort:
+missing credentials, no device/number on file, or a provider error just skips that
+channel silently — never fails the pipeline or blocks the other channels.
+
+| Channel | Provider | Default | Gate |
+|---|---|---|---|
+| Email | SendGrid (`backend/app/services/email_service.py`) | On | `channelEmail` in user settings |
+| Push | Firebase Cloud Messaging (`push_service.py`) | Opt-in | Self-gated — only sends if the browser has actually registered a token (Settings → Notifications → Push Notifications) |
+| SMS | Twilio (`sms_service.py`) | Off | `channelSms` in user settings |
+
+- Delivery-channel preferences live in **Settings → Notifications → Delivery
+  Channels** (per-user, persisted server-side via `UserSettings`) and are read by
+  `backend/app/services/notification_prefs.py` at send time.
+- Push tokens are per-browser (`push_tokens` table) and are registered via
+  `POST /push/register` after the user grants the browser's permission prompt —
+  see `frontend/src/app/lib/firebase.ts` and `frontend/public/firebase-messaging-sw.js`.
+  The web app's Firebase config is a public project identifier, not a secret; the
+  server-side `FIREBASE_SERVICE_ACCOUNT_JSON` credential is.
+- SMS numbers come straight from the user's login phone number, normalised to
+  E.164 (`SMS_DEFAULT_COUNTRY_CODE` env var, default `+91`) since users register
+  with a bare local number. Message bodies are kept plain-ASCII and short — Twilio
+  trial accounts are unforgiving about message length once non-GSM-7 characters
+  (₹, en-dashes, …) force UCS-2 encoding.
+- See `.env.example` for what each provider needs (SendGrid API key + template
+  IDs; Firebase service-account JSON; Twilio Account SID / Auth Token / from-number).
+
+---
+
 ## Stack
 
 | Layer | Technology |
@@ -148,8 +217,10 @@ multi-view jobs.
 | Durable orchestration | Temporal (`backend/app/temporal/`) — workflows + activities + HITL escalation timers |
 | Frontend | React + Vite (MUI, Radix UI, Tailwind) |
 | Database | PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16`) via Docker |
+| Comparable-claims search | pgvector + `nomic-embed-text` via Ollama (`pipeline/claim_vectors.py`) |
 | Image storage | BYTEA in PostgreSQL `claim_images` table — no filesystem dependency |
 | Segmentation | SAM2 `sam2.1_b.pt` (stock ultralytics, backend-only) |
+| Notifications | SendGrid (email) · Firebase Cloud Messaging (push) · Twilio (SMS) |
 | Schema | Pydantic v2 (`pipeline/schema.py`) |
 
 ---
@@ -161,10 +232,11 @@ multi-view jobs.
 - Python 3.10
 - Node.js 18+
 - Docker + Docker Compose
-- **Ollama** with the vision VLM:
+- **Ollama** with the vision VLM and the embedding model:
   ```bash
   ollama serve                  # keep running in background
   ollama pull qwen3.5:9b
+  ollama pull nomic-embed-text  # comparable-claims search (pipeline/claim_vectors.py)
   ```
 - SAM2 weight at `models/part_segmentation/weights/sam2.1_hiera_base_plus.pt`
   (stock ultralytics SAM2 — download separately if not present via Git LFS).
@@ -175,11 +247,18 @@ multi-view jobs.
 
 ### Environment
 
-Create a `.env` file at the repo root (gitignored):
+Copy `.env.example` to `.env` at the repo root (gitignored) and fill in your
+values — see the comments in that file for where each credential comes from:
 
 ```env
 DATABASE_URL=postgresql+psycopg2://admin:secret@localhost:5433/damage_ai
 ```
+
+Only `DATABASE_URL` is required to run the core pipeline. Everything else in
+`.env.example` (SendGrid, Firebase, Twilio) is optional — each notification
+channel just silently no-ops without its credentials, nothing breaks. The
+frontend has its own `frontend/.env` (copy from `frontend/.env.example`) for
+`VITE_API_URL` and the push-notification VAPID key.
 
 ### 4-terminal startup
 
@@ -240,24 +319,39 @@ models/vehicle_detection/
 pipeline/
   orchestrator.py    ← run(): brain loop → backend cost → SAM2 masks → approval
   multi_view.py      ← build_multi_view_report(): merges per-view reports
+  claim_vectors.py   ← embed + index + search comparable past claims (pgvector)
   schema.py          ← Pydantic contracts (FinalDamageReport, SessionState, etc.)
 backend/app/
   main.py            ← FastAPI app, CORS, startup warmup, Temporal worker lifespan
-  routers/           ← /assess /assess/multi-view /job /session /admin/* /images ...
+  routers/           ← /assess /assess/multi-view /job /session /admin/* /images
+                         /claims (incl. /similar) /push ...
+  services/
+    email_service.py       ← SendGrid (analysis-complete, password reset)
+    push_service.py        ← Firebase Cloud Messaging (browser push)
+    sms_service.py          ← Twilio SMS
+    notification_prefs.py  ← per-user delivery-channel gating (email/push/sms)
   temporal/
     workflows/       ← ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow
     activities/      ← per-tool-call (vlm_loop.py) and per-view (multi_view_loop.py)
-                         activities, persistence, HITL notify
+                         activities, persistence (fires notifications + claim-vector
+                         indexing after each finished job), HITL notify
     worker.py        ← registers workflows/activities; runs in-process or standalone
-  models.py          ← SQLAlchemy ORM (users, vehicles, claims, claim_images, ...)
+  models.py          ← SQLAlchemy ORM (users, vehicles, claims, claim_images,
+                         claim_vectors, push_tokens, ...)
   migrations/
-    schema.sql       ← PostgreSQL init script (mounted by Docker Compose)
+    schema.sql       ← PostgreSQL init script (mounted by Docker Compose; also
+                         re-applied on every backend startup, see db.py::init_db)
 frontend/
   src/               ← React/Vite UI (MUI + Radix UI + Tailwind)
-  src/app/features/admin/ ← admin review dashboard (correct, re-run, approve/reject)
+  src/app/features/admin/ ← admin review dashboard (correct, re-run, approve/reject,
+                              comparative analysis, performance monitoring)
+  src/app/features/comparative/ ← user-facing Comparative Analysis page
+  src/app/lib/firebase.ts        ← push notification permission/token handling
+  public/firebase-messaging-sw.js ← background push service worker
 docker/
   docker-compose.yml ← postgres (pgvector:pg16, port 5433) + temporal + temporal-ui + pgadmin
-configs/global_config.yaml  ← model id, sampling params, SAM2 weights, thresholds
+configs/global_config.yaml  ← model id, sampling params, SAM2 weights, thresholds,
+                                embeddings (nomic-embed-text)
 ```
 
 ---
@@ -270,6 +364,9 @@ configs/global_config.yaml  ← model id, sampling params, SAM2 weights, thresho
 - Instruct sampling: `temperature 0.7`, `top_p 0.8`, `top_k 20`,
   `presence_penalty 1.5`, `num_ctx 8192` — Qwen Best Practices.
 - `part_segmentation.sam2.weights_path` — stock SAM2 weight for mask generation.
+- `embeddings.model_id: nomic-embed-text` — Ollama embedding model for comparable-
+  claims search; `embeddings.dim` must match `EMBEDDING_DIM` in `backend/app/models.py`
+  and the `claim_vectors.embedding` column in `schema.sql` (all 768 by default).
 
 ---
 

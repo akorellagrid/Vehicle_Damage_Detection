@@ -1,8 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { User, Bell, Shield, Monitor, Globe, Save, Check, AlertCircle } from "lucide-react";
 import { getCurrentUser, initials, updateProfile, changePassword } from "../../lib/authStore";
 import { getSettings, saveSettings, type AppSettings } from "../../lib/settingsStore";
 import { toast } from "../../lib/toast";
+import { requestPushToken, pushPermissionState } from "../../lib/firebase";
+import { registerPushToken, unregisterPushToken } from "../../lib/dataApi";
+
+// Scoped per account (not a single global key) — otherwise enabling push for
+// one user in a browser makes the toggle show "on" for every other account
+// that later logs into the same browser, even though only the first user's
+// token is actually registered with the backend.
+function pushTokenKey(phone: string): string {
+  return `vda_push_token_${phone}`;
+}
 
 type SettingTab = "profile" | "notifications" | "security" | "appearance" | "regional";
 
@@ -131,6 +141,45 @@ export function SettingsPage() {
   const [pwConfirm, setPwConfirm] = useState("");
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Push notifications (this browser) — real toggle, not a stored preference.
+  // Enabled means: notification permission granted AND this browser's FCM
+  // token is registered with the backend. Re-derived from Notification.
+  // permission + a locally cached token on every mount.
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    setPushEnabled(pushPermissionState() === "granted" && !!localStorage.getItem(pushTokenKey(phone)));
+  }, [phone]);
+
+  async function handleTogglePush(next: boolean) {
+    setPushBusy(true);
+    try {
+      if (next) {
+        const token = await requestPushToken();
+        if (!token) {
+          toast("Couldn't enable push notifications — check browser permission.", "error");
+          return;
+        }
+        await registerPushToken(token);
+        localStorage.setItem(pushTokenKey(phone), token);
+        setPushEnabled(true);
+        toast("Push notifications enabled");
+      } else {
+        const token = localStorage.getItem(pushTokenKey(phone));
+        if (token) {
+          await unregisterPushToken(token);
+          localStorage.removeItem(pushTokenKey(phone));
+        }
+        setPushEnabled(false);
+        toast("Push notifications disabled", "info");
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Push notification update failed", "error");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function handleChangePassword() {
     if (pwNew !== pwConfirm) {
       setPwMsg({ ok: false, text: "New passwords do not match." });
@@ -206,6 +255,30 @@ export function SettingsPage() {
 
           {activeTab === "notifications" && (
             <div>
+              <SectionHeader title="Delivery Channels" desc="Choose how you're notified when an AI analysis finishes. Email is on by default." />
+              <FieldGroup
+                label="Email"
+                hint={emailVal ? `Sent to ${emailVal}` : "Add an email address in Profile to enable this."}
+              >
+                <Toggle checked={settings.channelEmail} onChange={(v) => patch("channelEmail", v)} />
+              </FieldGroup>
+              <FieldGroup
+                label="Push Notifications"
+                hint={
+                  pushPermissionState() === "denied"
+                    ? "Blocked in your browser's site settings — allow notifications for this site to enable."
+                    : "Get a browser notification on this device the moment an AI analysis finishes."
+                }
+              >
+                <Toggle checked={pushEnabled} onChange={(v) => { if (!pushBusy) void handleTogglePush(v); }} />
+              </FieldGroup>
+              <FieldGroup
+                label="SMS"
+                hint={phoneVal ? `Sent to ${phoneVal}` : "A short text the moment an AI analysis finishes."}
+              >
+                <Toggle checked={settings.channelSms} onChange={(v) => patch("channelSms", v)} />
+              </FieldGroup>
+
               <SectionHeader title="Notification Preferences" desc="Control which alerts and updates you receive." />
               {([
                 { key: "notifyInspections", label: "Inspection Reports", hint: "Notify when an AI inspection report is generated" },

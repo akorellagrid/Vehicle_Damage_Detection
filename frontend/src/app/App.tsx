@@ -24,6 +24,8 @@ import { hydrateInsurance, resetInsurance } from "./lib/insuranceStore";
 import { getCurrentUser, logout, verifySession, type AuthUser } from "./lib/authStore";
 import { watchIdle } from "./lib/idleLogout";
 import { getSettings, subscribeSettings, hydrateSettings, resetSettings, type AppSettings } from "./lib/settingsStore";
+import { onForegroundPush, pushPermissionState } from "./lib/firebase";
+import { toast } from "./lib/toast";
 import type { VehicleRegistration } from "./types/vehicle";
 
 type Page = string;
@@ -128,6 +130,19 @@ export default function App() {
       if (state === "invalid") handleLogout();
     });
     return watchIdle(30 * 60 * 1000, handleLogout);
+  }, [user?.phone]);
+
+  // Foreground push: if this browser already has push enabled (permission
+  // granted via Settings → Notifications), surface pushes that arrive while
+  // the tab is open as a toast. Pushes that arrive with the tab closed/
+  // backgrounded are handled instead by public/firebase-messaging-sw.js.
+  useEffect(() => {
+    if (!user || pushPermissionState() !== "granted") return;
+    let unsub = () => {};
+    void onForegroundPush((payload) => {
+      toast(payload.body ?? payload.title ?? "New notification", "info");
+    }).then((u) => { unsub = u; });
+    return () => unsub();
   }, [user?.phone]);
 
   // Per-section document title. MUST run on every render (before the auth early

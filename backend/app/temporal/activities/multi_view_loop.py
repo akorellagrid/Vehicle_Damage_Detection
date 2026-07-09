@@ -369,6 +369,9 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
         import os
 
         from backend.app.services.email_service import send_analysis_complete_email_for_user
+        from backend.app.services.notification_prefs import get_channel_prefs
+        from backend.app.services.push_service import send_analysis_complete_push_for_user
+        from backend.app.services.sms_service import send_analysis_complete_sms_for_user
 
         frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
         total_min = report.get("total_min")
@@ -383,11 +386,34 @@ def persist_multi_view_report_activity(job_id: str, result: AssessResult) -> Non
             if status == "pending_review"
             else cost_line
         )
+        result_url = f"{frontend_url}/users?page=reports"
 
-        send_analysis_complete_email_for_user(
+        email_enabled, sms_enabled = get_channel_prefs(recipient_user_id)
+
+        if email_enabled:
+            send_analysis_complete_email_for_user(
+                user_id=recipient_user_id,
+                job_id=job_id[:8],
+                result_url=result_url,
+                damage_summary=summary,
+                claim_id=recipient_claim_id,
+            )
+
+        # Browser push (Firebase) — self-gated, mirrors persistence.py's
+        # single-image path. See the comment there.
+        send_analysis_complete_push_for_user(
             user_id=recipient_user_id,
             job_id=job_id[:8],
-            result_url=f"{frontend_url}/users?page=reports",
+            result_url=result_url,
             damage_summary=summary,
             claim_id=recipient_claim_id,
         )
+
+        if sms_enabled:
+            send_analysis_complete_sms_for_user(
+                user_id=recipient_user_id,
+                job_id=job_id[:8],
+                result_url=result_url,
+                damage_summary=summary,
+                claim_id=recipient_claim_id,
+            )

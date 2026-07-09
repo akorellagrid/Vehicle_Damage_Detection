@@ -36,3 +36,16 @@ temporalio>=1.7.0
 
 # Email automation (password reset, analysis-complete notifications)
 sendgrid
+
+# Push notifications (Firebase Cloud Messaging — analysis-complete alerts)
+firebase-admin
+# firebase-admin's own deps pull in a newer protobuf that conflicts with
+# temporalio's `protobuf<7.0.0` pin (pip won't surface this as an install
+# error, only a resolver warning) — pin explicitly so `pip install` doesn't
+# silently leave a broken combo for the next person. messaging.send() only
+# needs the REST path (google-auth + httpx), not the grpc/firestore stack
+# that wants protobuf 7.x, so this stays compatible with both packages.
+protobuf<7.0.0,>=3.20
+
+# SMS notifications (Twilio — analysis-complete alerts)
+twilio

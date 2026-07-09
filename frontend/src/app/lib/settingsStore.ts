@@ -9,6 +9,13 @@ import { setActiveCurrency } from "./currency";
 export interface AppSettings {
   // Profile extras not held by the auth record.
   organisation: string;
+  // Delivery channels for analysis-complete alerts — Email defaults on,
+  // Push/SMS are opt-in. Push itself is additionally gated by browser
+  // permission + FCM token registration (see SettingsPage's push toggle);
+  // these two booleans are read server-side to decide whether to send at
+  // all (backend/app/temporal/activities/persistence.py).
+  channelEmail: boolean;
+  channelSms: boolean;
   // Notification toggles.
   notifyInspections: boolean;
   notifyClaims: boolean;
@@ -33,6 +40,8 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   organisation: "",
+  channelEmail: true,
+  channelSms: false,
   notifyInspections: true,
   notifyClaims: true,
   notifyRenewals: true,
