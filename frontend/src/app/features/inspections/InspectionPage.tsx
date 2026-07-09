@@ -18,7 +18,6 @@ import {
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
 import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
-import { ReviewPanel } from "./ReviewPanel";
 import {
   getInspectionState,
   setInspectionState,
@@ -26,6 +25,7 @@ import {
   addPhoto,
   removePhoto,
   runAnalysis,
+  resetInspection,
   MAX_PHOTOS,
   type DisplayResult,
 } from "../../lib/inspectionStore";
@@ -105,9 +105,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     maskUrl, maskFailed, mergedUrl, mergedFailed, imageView,
     totalMin, totalMax, approval, warnings, error,
     internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
-    reviewSessionId, reviewFindings,
+    reviewSessionId,
     incidentDescription, incidentAssessment, view, viewConfidence,
-    logLines,
+    logLines, intakeFailed, intakeFailureReason,
   } = getInspectionState();
 
   // ── Multi-photo handlers ──────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     try {
       const report = await assessDamageMulti(
         provided,
-        { claimId: thisClaimId, incidentDescription: getInspectionState().incidentDescription,
+        { claimId: thisClaimId, vehicleId: selectedVehicle?.id, incidentDescription: getInspectionState().incidentDescription,
           onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); },
           onLogUpdate: (lines) => setInspectionState({ logLines: lines }) },
         (elapsed) => setInspectionState({ progress: Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90) }),
@@ -206,6 +206,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         warnings: report.warnings ?? [],
         internalInferences: report.internal_damage_inferences ?? [],
         savedClaimId: thisClaimId,
+        intakeFailed: report.intake_failed ?? false,
+        intakeFailureReason: report.intake_failure_reason ?? null,
       });
 
       toast(
@@ -216,6 +218,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
       // Save claim in the background — never block the UI. One thumbnail +
       // detection set per uploaded view so Claims/Reports can show every photo.
+      // Skip entirely on an upload-integrity rejection (wrong/no vehicle, or
+      // mismatched views) — there's no valid assessment to record.
+      if (!report.intake_failed)
       try {
         const perViewDets = report.per_view_detections ?? {};
         const views: ClaimView[] = await Promise.all(
@@ -358,7 +363,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // "ADVISORY: ..."). Only the prefixes below actually explain WHY a claim escalated;
   // "ESCALATED: " itself is redundant with the banner title above it, so it's stripped.
   const escalationReasons = warnings
-    .filter((w) => /^(ESCALATED:|INCIDENT_MISMATCH:|EMPTY_DAMAGE_MAP:|FORCED_HUMAN_REVIEW:)/.test(w))
+    .filter((w) => /^(ESCALATED:|INCIDENT_MISMATCH:|EMPTY_DAMAGE_MAP:|FORCED_HUMAN_REVIEW:|NOT_A_VEHICLE:|DUPLICATE_VIEW:|VEHICLE_MISMATCH_COLOR:|VEHICLE_COLOR_MISMATCH:|VEHICLE_MAKE_MISMATCH:)/.test(w))
     .map((w) => w.replace(/^ESCALATED:\s*/, ""));
   const topRank = detections.reduce((m, d) => Math.max(m, SEV_RANK[String(d.severity).toLowerCase()] ?? 0), 0);
 
@@ -829,6 +834,33 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       return <LiveLogPanel lines={logLines} photos={logViewPhotos} multiView={viewMode === "multi"} />;
     }
 
+    // Upload-integrity hard stop: not a vehicle, wrong vehicle, or duplicate/
+    // mismatched views. Show ONLY the reason + a re-upload prompt — never the
+    // (possibly bogus) damage analysis, since the photo itself is in question.
+    if (intakeFailed) {
+      return (
+        <div style={{ textAlign: "center", padding: "48px 24px" }}>
+          <AlertTriangle size={36} color={RED} style={{ marginBottom: "16px" }} />
+          <div style={{ fontSize: "16px", fontWeight: 700, color: "#b91c1c", marginBottom: "10px" }}>
+            Upload rejected
+          </div>
+          <p style={{ fontSize: "13px", color: SUB, maxWidth: "460px", margin: "0 auto 24px", lineHeight: 1.6 }}>
+            {intakeFailureReason || "The uploaded photo(s) could not be verified against this claim."}
+          </p>
+          <button
+            onClick={() => resetInspection(selectedVehicle)}
+            style={{
+              background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
+              border: "none", borderRadius: "10px", padding: "10px 22px", fontSize: "13px",
+              fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "8px",
+            }}
+          >
+            <Camera size={15} /> Re-upload photos
+          </button>
+        </div>
+      );
+    }
+
     // Analyze done / Report — annotated stage with view chips
     return (
       <div>
@@ -868,7 +900,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         ) : detections.length === 0 && results.length === 0 ? (
           <div>
             <AnnotatedImage src={preview} detections={[]} />
-            <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected in this photo.</div>
+            <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>
+              {warnings.some((w) => w.startsWith("NOT_A_VEHICLE:"))
+                ? "This photo doesn't appear to show a vehicle."
+                : "No visible damage was detected in this photo."}
+            </div>
           </div>
         ) : (activeView === "heatmap3d") ? (
           <div>
@@ -932,9 +968,15 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           );
         })()}
 
-        {/* TEMP: human review to collect GEPA ground truth (single-image escalations only). */}
         {step === "analyze" && viewMode === "single" && reviewSessionId && (
-          <ReviewPanel sessionId={reviewSessionId} initialFindings={reviewFindings} />
+          <div style={{ marginTop: "14px", padding: "12px 14px", background: "#fef6e7", border: "1px solid #f5d58a", borderRadius: "12px" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#92600a", marginBottom: "4px" }}>
+              Escalated for human review
+            </div>
+            <p style={{ fontSize: "11px", color: "#92600a", margin: 0 }}>
+              This assessment needs verification by a claims reviewer before it's finalized. You'll be notified once it's reviewed.
+            </p>
+          </div>
         )}
 
         {step === "report" && <ReportExtras />}
@@ -1083,6 +1125,30 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
   // ── Right panel content (per step) ───────────────────────────────────────────
   function Panel() {
+    if (analysisDone && intakeFailed) {
+      return (
+        <div style={{ ...card, padding: "20px", display: "flex", flexDirection: "column", gap: "12px", height: "100%" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <AlertTriangle size={18} color={RED} />
+            <div style={{ fontSize: "14px", fontWeight: 700, color: "#b91c1c" }}>Upload rejected</div>
+          </div>
+          <p style={{ fontSize: "11.5px", color: SUB, lineHeight: 1.6 }}>
+            {intakeFailureReason || "The uploaded photo(s) could not be verified against this claim."}
+          </p>
+          <div style={{ flex: 1 }} />
+          <button
+            onClick={() => resetInspection(selectedVehicle)}
+            style={{
+              background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
+              border: "none", borderRadius: "10px", padding: "11px", fontSize: "13px", fontWeight: 700,
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
+            }}
+          >
+            <Camera size={15} /> Re-upload photos
+          </button>
+        </div>
+      );
+    }
     const title = step === "select" ? "Get started" : step === "upload" ? "Ready to analyse" : step === "analyze" ? (analysisDone ? "Assessment complete" : "AI Assessment") : "Inspection report";
     const detectedCount = Math.max(0, activeResults.length - removedFindings.size);
     const subtitle = step === "select" ? "Pick a vehicle and a photo" : step === "upload" ? "Run the vision model on your photo" : analysisDone ? `${detectedCount} ${detectedCount === 1 ? "region" : "regions"} detected` : "AI vision assessment";

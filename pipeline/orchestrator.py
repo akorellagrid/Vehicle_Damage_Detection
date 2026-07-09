@@ -911,13 +911,90 @@ def run(
     # ── Stage 1: VLM brain loop (Qwen, free-form tools) ────────────────────────
     _load_models(config)   # Ollama health check (raises if not reachable)
 
+    # ── Stage -1: vehicle-presence gate ─────────────────────────────────────────
+    # Cheap, deterministic check: is there even a vehicle in this photo? Catches
+    # people, pets, documents, random objects uploaded by mistake. Fails open on
+    # any uncertainty — never blocks a legitimate car photo.
+    vehicle_present = True
+    vehicle_check_reason = ""
+    if not skip_view_reconcile:
+        _log("🚗 Checking for a vehicle in the photo…")
+        from models.vlm_reasoning.pi_agent import detect_vehicle_presence
+        vehicle_info = detect_vehicle_presence(image_path, config)
+        vehicle_present = vehicle_info.get("is_vehicle", True)
+        vehicle_check_reason = vehicle_info.get("reason", "")
+        if not vehicle_present:
+            logger.warning(
+                f"Stage -1: NOT_A_VEHICLE (confidence={vehicle_info.get('confidence')}, "
+                f"reason='{vehicle_check_reason}')"
+            )
+            _log("🚫 No vehicle detected in this photo")
+            warnings_list.append(
+                "NOT_A_VEHICLE: this photo does not appear to show a vehicle"
+                + (f" ({vehicle_check_reason})." if vehicle_check_reason else ".")
+                + " Escalating for human review."
+            )
+
+    # ── Stage -0.5: registered-vehicle identity check ───────────────────────────
+    # If the caller resolved a registered vehicle's color/make (claim_metadata
+    # ["registered_vehicle"] — a plain dict, no DB access happens in this module),
+    # compare it against what's actually in THIS photo. Catches the "uploaded
+    # photos are of a different vehicle than the one on file" case — e.g. a KIA
+    # badge visible in the photo but the claim is registered against a Maruti.
+    identity_warnings: List[str] = []
+    registered_vehicle = (claim_metadata or {}).get("registered_vehicle")
+    if vehicle_present and registered_vehicle and not skip_view_reconcile:
+        _log("🔎 Checking vehicle identity against registration…")
+        from models.vlm_reasoning.pi_agent import detect_vehicle_identity
+        from pipeline.vehicle_consistency import check_registered_vehicle_match
+        identity_info = detect_vehicle_identity(image_path, config)
+        identity_warnings = check_registered_vehicle_match(
+            {"main": identity_info}, registered_vehicle
+        )
+        if identity_warnings:
+            logger.warning(f"Stage -0.5: registered-vehicle mismatch — {identity_warnings}")
+            _log("⚠️ Uploaded photo may not match the registered vehicle")
+            warnings_list.extend(identity_warnings)
+
+    # ── Hard stop: upload-integrity failure ─────────────────────────────────────
+    # Skip the entire damage-reasoning loop, cost calc, and SAM2/merge — none of
+    # it will ever be shown to the user, and it's wasted VLM/GPU time on a photo
+    # that may not even be the vehicle the claim is for.
+    if identity_warnings:
+        from pipeline.vehicle_consistency import extract_intake_failure_reason
+        elapsed = round(time.time() - t_start, 2)
+        _log("🚫 Upload rejected — vehicle identity mismatch")
+        return FinalDamageReport(
+            image_path=image_path,
+            damage_part_map=[],
+            detections_with_bbox=[],
+            merged_detections=[],
+            total_min=0,
+            total_max=0,
+            currency="INR",
+            approval_decision="ESCALATE_TO_HUMAN",
+            tool_call_log=[],
+            iterations=[],
+            total_inference_s=elapsed,
+            warnings=list(dict.fromkeys(warnings_list)),
+            raw_vlm_response=None,
+            annotated_image_path=image_path,
+            merged_image_path=None,
+            masked_image_path=None,
+            view="ambiguous",
+            view_confidence=0.0,
+            intake_failed=True,
+            intake_failure_reason=extract_intake_failure_reason(warnings_list),
+        ).model_dump()
+
     # ── Stage 0: corner-view classification (perception prior) ─────────────────
     # A stateless, deterministic VLM call fixes which parts can physically appear in
     # the frame. Used in Stage 1b to mirror side-mislabeled parts and flag impossible
     # ones. Skipped for the grid inner pass (skip_view_reconcile) → view = ambiguous.
+    # Also skipped when Stage -1 found no vehicle at all — nothing to classify.
     view_label   = "ambiguous"
     view_conf    = 0.0
-    if not skip_view_reconcile:
+    if not skip_view_reconcile and vehicle_present:
         _log("🧭 Classifying vehicle angle…")
         from models.vlm_reasoning.pi_agent import classify_view
         view_info  = classify_view(image_path, config)
@@ -933,21 +1010,31 @@ def run(
         if view_label != "ambiguous":
             _log(f"📸 View detected: {view_label.replace('_', ' ')}")
 
-    logger.info("Stage 1: PiAgent brain loop (Qwen via Ollama, free-form tools)")
-    _log("🤖 Starting AI damage assessment…")
-    from models.vlm_reasoning.pi_agent import PiAgent
-    from pipeline.feedback_reader import get_few_shot_examples
-    few_shot = get_few_shot_examples(
-        corrections_log_path=config.get("feedback", {}).get(
-            "corrections_log", "data/feedback/corrections_log.jsonl"
-        ),
-        n=5,
-    )
-    if few_shot:
-        logger.info("Temporal prompt: injecting few-shot corrections into system prompt")
-    agent    = PiAgent(config, progress_callback=progress_callback, few_shot_examples=few_shot,
-                       log_cb=log_cb)
-    loop_out = agent.run(image_path=image_path, trajectory_steps=trajectory_steps)
+    if vehicle_present:
+        logger.info("Stage 1: PiAgent brain loop (Qwen via Ollama, free-form tools)")
+        _log("🤖 Starting AI damage assessment…")
+        from models.vlm_reasoning.pi_agent import PiAgent
+        from pipeline.feedback_reader import get_few_shot_examples
+        few_shot = get_few_shot_examples(
+            corrections_log_path=config.get("feedback", {}).get(
+                "corrections_log", "data/feedback/corrections_log.jsonl"
+            ),
+            n=5,
+        )
+        if few_shot:
+            logger.info("Temporal prompt: injecting few-shot corrections into system prompt")
+        agent    = PiAgent(config, progress_callback=progress_callback, few_shot_examples=few_shot,
+                           log_cb=log_cb)
+        loop_out = agent.run(image_path=image_path, trajectory_steps=trajectory_steps)
+    else:
+        # No vehicle in frame — skip the damage-reasoning loop entirely (saves
+        # 8-35s of VLM calls and avoids Qwen inventing "damage" on a non-car image).
+        logger.info("Stage 1: skipped — Stage -1 found no vehicle in the photo")
+        loop_out = {
+            "damage_items": [], "vlm_detections": [], "internal_inferences": [],
+            "annotated_image_path": image_path, "tool_calls": [], "warnings": [],
+            "raw_vlm_response": None,
+        }
     warnings_list.extend(loop_out["warnings"])
 
     vlm_damage_items    = loop_out.get("damage_items", [])
@@ -1171,6 +1258,12 @@ def run(
                 "run_damage_detection — may be VLM class-name variance."
             )
 
+    # Registered-vehicle mismatch overrides everything below it — a wrong-vehicle
+    # upload isn't a cost/severity judgment call, it needs a human to check the
+    # actual photo against the claim, regardless of what else was found.
+    if identity_warnings and approval != "ESCALATE_TO_HUMAN":
+        approval = "ESCALATE_TO_HUMAN"
+
     # Cost threshold gate: large repairs need human sign-off regardless.
     threshold = config.get("approval", {}).get("auto_approve_threshold_inr", 50000)
     if approval == "AUTO_APPROVED" and total_max > threshold:
@@ -1263,6 +1356,9 @@ def run(
     _inr = f"₹{total_min:,} – ₹{total_max:,}" if total_min or total_max else "₹0"
     _log(f"{_verdict} — {_inr} | {len(costed)} part(s) assessed")
 
+    from pipeline.vehicle_consistency import extract_intake_failure_reason
+    _intake_reason = extract_intake_failure_reason(warnings_list)
+
     return FinalDamageReport(
         image_path                  = image_path,
         damage_part_map             = costed,
@@ -1289,4 +1385,6 @@ def run(
         incident_assessment         = (
             IncidentAssessment(**incident_assessment) if incident_assessment else None
         ),
+        intake_failed               = bool(_intake_reason),
+        intake_failure_reason       = _intake_reason,
     ).model_dump()

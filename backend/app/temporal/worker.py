@@ -35,6 +35,8 @@ from temporalio.worker.workflow_sandbox import SandboxedWorkflowRunner, SandboxR
 from .client import get_temporal_client
 from .activities.vlm_loop import (
     get_image_activity,
+    check_intake_activity,
+    build_rejected_report_activity,
     init_conversation_activity,
     init_conversation_with_corrections_activity,
     vlm_turn_activity,
@@ -50,6 +52,8 @@ from .activities.persistence import (
 )
 from .activities.multi_view_loop import (
     get_view_images_activity,
+    check_multi_view_intake_activity,
+    build_rejected_multi_view_report_activity,
     run_view_activity,
     finalize_multi_view_report_activity,
     persist_view_images_activity,
@@ -107,6 +111,8 @@ async def start_worker() -> None:
         workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
+            check_intake_activity,
+            build_rejected_report_activity,
             init_conversation_activity,
             init_conversation_with_corrections_activity,
             vlm_turn_activity,
@@ -119,6 +125,8 @@ async def start_worker() -> None:
             update_job_status_activity,
             notify_activity,
             get_view_images_activity,
+            check_multi_view_intake_activity,
+            build_rejected_multi_view_report_activity,
             run_view_activity,
             finalize_multi_view_report_activity,
             persist_view_images_activity,
@@ -169,6 +177,8 @@ async def _main() -> None:
         workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
+            check_intake_activity,
+            build_rejected_report_activity,
             init_conversation_activity,
             init_conversation_with_corrections_activity,
             vlm_turn_activity,
@@ -181,6 +191,8 @@ async def _main() -> None:
             update_job_status_activity,
             notify_activity,
             get_view_images_activity,
+            check_multi_view_intake_activity,
+            build_rejected_multi_view_report_activity,
             run_view_activity,
             finalize_multi_view_report_activity,
             persist_view_images_activity,

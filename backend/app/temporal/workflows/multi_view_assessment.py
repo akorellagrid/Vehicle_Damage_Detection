@@ -44,6 +44,8 @@ from temporalio.common import RetryPolicy
 with workflow.unsafe.imports_passed_through():
     from backend.app.temporal.activities.multi_view_loop import (
         get_view_images_activity,
+        check_multi_view_intake_activity,
+        build_rejected_multi_view_report_activity,
         run_view_activity,
         finalize_multi_view_report_activity,
         persist_view_images_activity,
@@ -96,6 +98,50 @@ class MultiViewAssessmentWorkflow:
         except Exception as exc:
             return await self._fail(inp.job_id, f"get_view_images failed: {exc}")
 
+        # ── Stage 0.5: upload-integrity gate ───────────────────────────────────
+        # Is each photo a vehicle? Do they agree on color (same vehicle)? Any
+        # duplicated side? Does it match the registered vehicle? Checked with
+        # cheap single-shot VLM reads BEFORE any per-view damage-reasoning pass
+        # (each of which is a full multi-iteration loop, ~20-40s) even starts.
+        try:
+            intake: dict = await workflow.execute_activity(
+                check_multi_view_intake_activity,
+                args=[inp.job_id, view_paths, inp.vehicle_id],
+                start_to_close_timeout=timedelta(seconds=90),
+                retry_policy=_FAST_RETRY,
+            )
+        except Exception as exc:
+            workflow.logger.warning(f"Job {inp.job_id}: check_multi_view_intake failed — {exc}. Proceeding anyway.")
+            intake = {"reject_warnings": [], "info_warnings": [], "view_paths": view_paths}
+
+        if intake.get("reject_warnings"):
+            try:
+                report_dict: dict = await workflow.execute_activity(
+                    build_rejected_multi_view_report_activity,
+                    args=[inp.job_id, intake["reject_warnings"]],
+                    start_to_close_timeout=timedelta(seconds=10),
+                    retry_policy=_FAST_RETRY,
+                )
+            except Exception as exc:
+                return await self._fail(inp.job_id, f"build_rejected_multi_view_report failed: {exc}")
+
+            result = AssessResult(report=report_dict, approval_decision="ESCALATE_TO_HUMAN")
+            self._report = report_dict
+
+            await workflow.execute_activity(
+                persist_multi_view_report_activity,
+                args=[inp.job_id, result],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=RetryPolicy(maximum_attempts=3),
+            )
+
+            self._status = "pending_review"
+            return WorkflowState(status="pending_review", report=self._report, session_id=None)
+
+        # Deduped view set + carry-forward info notes (e.g. dedup) into the final report.
+        view_paths = intake["view_paths"]
+        info_warnings: list[str] = intake.get("info_warnings", [])
+
         # ── Stage 1: one full orchestrator pass per view, sequential ──────────
         # Ollama is single-threaded — parallel activities would just queue behind
         # each other anyway, so sequential keeps the Temporal timeline readable
@@ -127,7 +173,7 @@ class MultiViewAssessmentWorkflow:
             report_dict: dict = await workflow.execute_activity(
                 finalize_multi_view_report_activity,
                 args=[inp.job_id, per_view_reports, total_elapsed, inp.claim_id,
-                      inp.incident_description],
+                      inp.incident_description, inp.vehicle_id, info_warnings],
                 start_to_close_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )

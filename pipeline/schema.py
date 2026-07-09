@@ -165,6 +165,12 @@ class FinalDamageReport(BaseModel):
     view_confidence: float = 0.0               # min(end_confidence, side_confidence)
     # Story-verification (only present when an incident description was provided).
     incident_assessment: Optional[IncidentAssessment] = None
+    # Upload-integrity hard-stop: set when the photo isn't a vehicle at all, or
+    # doesn't match the vehicle the claim is registered against (wrong make/color).
+    # When True, the UI should show ONLY intake_failure_reason + a re-upload
+    # prompt — never the damage analysis, since the photo itself is in question.
+    intake_failed: bool = False
+    intake_failure_reason: Optional[str] = None
 
 
 # ── HITL Layer ────────────────────────────────────────────────────────────────
@@ -437,3 +443,9 @@ class MultiViewDamageReport(BaseModel):
     warnings: List[str]
     # Story-verification over the unified damage map (one per claim, if provided).
     incident_assessment: Optional[IncidentAssessment] = None
+    # Upload-integrity hard-stop: set when uploaded views don't agree with each
+    # other (different vehicles, duplicate side) or don't match the vehicle the
+    # claim is registered against. UI should show ONLY intake_failure_reason
+    # + a re-upload prompt — never the damage analysis.
+    intake_failed: bool = False
+    intake_failure_reason: Optional[str] = None

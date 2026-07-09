@@ -114,6 +114,152 @@ def _refetch_view_image(job_id: str, view_name: str, fallback_path: str) -> str:
         db.close()
 
 
+# ── Activity 1b: upload-integrity gate (BEFORE any per-view orchestrator pass) ─
+# Is each photo even a vehicle? Do they all agree on color (same vehicle)? Is
+# any side duplicated under a different slot name? Does any of it match the
+# vehicle the claim is registered against? All checked with cheap, single-shot
+# VLM reads (no zoom/detection loop) BEFORE burning a full multi-iteration
+# damage-reasoning pass on views that turn out to be pointless.
+
+@activity.defn(name="check_multi_view_intake")
+def check_multi_view_intake_activity(
+    job_id: str, view_paths: dict[str, str], vehicle_id: str | None,
+) -> dict:
+    """
+    Returns {
+      "reject_warnings": list[str],   # non-empty → whole claim is rejected
+      "info_warnings": list[str],     # non-fatal notes (e.g. dedup), always kept
+      "view_paths": dict[str, str],   # deduped — use THIS for the per-view loop
+    }
+    """
+    from backend.app.core import config as app_config
+    from models.vlm_reasoning.pi_agent import (
+        classify_view, detect_vehicle_presence, detect_vehicle_identity,
+    )
+    from pipeline.vehicle_consistency import (
+        dedupe_duplicate_views, check_cross_view_consistency,
+        check_registered_vehicle_match,
+    )
+
+    cfg = app_config.load_config()
+    reject_warnings: list[str] = []
+
+    # ── Is each photo even a vehicle? ───────────────────────────────────────
+    for slot, path in view_paths.items():
+        try:
+            vinfo = detect_vehicle_presence(path, cfg)
+            if not vinfo.get("is_vehicle", True):
+                reason = vinfo.get("reason", "")
+                reject_warnings.append(
+                    f"NOT_A_VEHICLE: the '{slot}' photo does not appear to show a vehicle"
+                    + (f" ({reason})." if reason else ".")
+                    + " Escalating for human review."
+                )
+        except Exception as e:
+            logger.warning(f"Job {job_id}: detect_vehicle_presence failed for '{slot}' — {e}")
+
+    if reject_warnings:
+        logger.warning(f"Job {job_id}: multi-view intake REJECTED — {reject_warnings}")
+        return {"reject_warnings": reject_warnings, "info_warnings": [], "view_paths": view_paths}
+
+    # ── Corner-view classify + vehicle identity (color/make) per slot ───────
+    per_view_views: dict[str, str] = {}
+    per_view_identities: dict[str, dict] = {}
+    for slot, path in view_paths.items():
+        try:
+            vinfo = classify_view(path, cfg)
+            per_view_views[slot] = vinfo.get("view", "ambiguous")
+        except Exception as e:
+            logger.warning(f"Job {job_id}: classify_view failed for '{slot}' — {e}")
+            per_view_views[slot] = "ambiguous"
+        try:
+            per_view_identities[slot] = detect_vehicle_identity(path, cfg)
+        except Exception as e:
+            logger.warning(f"Job {job_id}: detect_vehicle_identity failed for '{slot}' — {e}")
+            per_view_identities[slot] = {}
+
+    # ── Dedupe: same side uploaded twice under different slot names ────────
+    # NOT a hard reject — drop the duplicate(s) and analyze the survivors.
+    deduped_paths, info_warnings = dedupe_duplicate_views(view_paths, per_view_views)
+    if info_warnings:
+        logger.info(f"Job {job_id}: {info_warnings}")
+    deduped_identities = {s: per_view_identities[s] for s in deduped_paths if s in per_view_identities}
+
+    # ── Cross-photo color mismatch (different vehicles in one claim) ───────
+    reject_warnings.extend(check_cross_view_consistency(deduped_identities))
+
+    # ── Registered-vehicle mismatch ─────────────────────────────────────────
+    if not reject_warnings and vehicle_id:
+        try:
+            from backend.app.db import SessionLocal
+            from backend.app.models import Vehicle
+            db = SessionLocal()
+            try:
+                veh = db.query(Vehicle).filter(Vehicle.client_id == vehicle_id).first()
+                registered_vehicle = None
+                if veh and isinstance(veh.data, dict):
+                    reg = {}
+                    if veh.data.get("color"):
+                        reg["color"] = veh.data["color"]
+                    if veh.data.get("make"):
+                        reg["make"] = veh.data["make"]
+                    if reg:
+                        registered_vehicle = reg
+            finally:
+                db.close()
+            if registered_vehicle:
+                reject_warnings.extend(
+                    check_registered_vehicle_match(deduped_identities, registered_vehicle)
+                )
+        except Exception as e:
+            logger.warning(f"Job {job_id}: registered-vehicle check failed — {e}")
+
+    if reject_warnings:
+        logger.warning(f"Job {job_id}: multi-view intake REJECTED — {reject_warnings}")
+    else:
+        logger.info(f"Job {job_id}: multi-view intake passed ({len(deduped_paths)} view(s) to analyze)")
+
+    return {
+        "reject_warnings": reject_warnings,
+        "info_warnings": info_warnings,
+        "view_paths": deduped_paths,
+    }
+
+
+# ── Activity 1c: build a minimal report for a rejected multi-view upload ──────
+# No VLM calls — pure Python.
+
+@activity.defn(name="build_rejected_multi_view_report")
+def build_rejected_multi_view_report_activity(
+    job_id: str, warnings: list[str],
+) -> dict:
+    from pipeline.schema import MultiViewDamageReport
+    from pipeline.vehicle_consistency import extract_intake_failure_reason
+
+    report = MultiViewDamageReport(
+        claim_id=None,
+        views_processed=[],
+        part_observations={},
+        impact_zones=[],
+        contradictions=[],
+        corroboration_map={},
+        unified_damage_map=[],
+        internal_damage_inferences=[],
+        per_view_detections={},
+        per_view_views={},
+        total_min=0,
+        total_max=0,
+        currency="INR",
+        approval_decision="ESCALATE_TO_HUMAN",
+        total_inference_s=0.0,
+        warnings=list(dict.fromkeys(warnings)),
+        intake_failed=True,
+        intake_failure_reason=extract_intake_failure_reason(warnings),
+    )
+    logger.info(f"Job {job_id}: rejected multi-view report built — skipping per-view loop entirely")
+    return report.model_dump()
+
+
 # ── Activity 2: full orchestrator pass for one view ───────────────────────────
 
 @activity.defn(name="run_view")
@@ -204,17 +350,25 @@ def finalize_multi_view_report_activity(
     total_inference_s: float,
     claim_id: str | None,
     incident_description: str | None = None,
+    vehicle_id: str | None = None,
+    extra_warnings: list[str] | None = None,
 ) -> dict[str, Any]:
+    # NOTE: the registered-vehicle / cross-view color / duplicate-view checks now
+    # all run upfront in check_multi_view_intake_activity — BEFORE any per-view
+    # orchestrator pass starts. By the time this activity runs, intake has
+    # already passed, so there's nothing left to resolve/check here.
     from backend.app.core import config as app_config
     from pipeline.multi_view import build_multi_view_report
 
     cfg = app_config.load_config()
+
     multi_report = build_multi_view_report(
         per_view_reports=per_view_reports,
         total_inference_s=total_inference_s,
         config=cfg,
         claim_id=claim_id,
         incident_description=incident_description,
+        extra_warnings=extra_warnings or [],
     )
     logger.info(
         f"Job {job_id}: multi-view merge complete — "

@@ -407,6 +407,7 @@ def build_multi_view_report(
     config: dict,
     claim_id: Optional[str] = None,
     incident_description: Optional[str] = None,
+    extra_warnings: Optional[List[str]] = None,
 ) -> MultiViewDamageReport:
     """
     Merge per-view FinalDamageReport dicts into a MultiViewDamageReport.
@@ -415,9 +416,12 @@ def build_multi_view_report(
                       (only provided views are required — min 2 recommended)
     incident_description: claimant free text — the story-verification check runs
                       ONCE here over the unified damage map (not per view).
+    extra_warnings: non-fatal notes computed upstream (e.g. a duplicate view was
+                      dropped by check_multi_view_intake_activity) — carried
+                      forward into the final report as-is.
     """
     views_processed = sorted(per_view_reports.keys())
-    warnings: List[str] = []
+    warnings: List[str] = list(extra_warnings or [])
 
     # Carry forward warnings from individual view runs.
     for view, report in per_view_reports.items():
@@ -430,6 +434,11 @@ def build_multi_view_report(
         slot: report.get("view", "ambiguous")
         for slot, report in per_view_reports.items()
     }
+
+    # NOTE: upload-integrity checks (not-a-vehicle, wrong-vehicle, duplicate
+    # views) now run upfront in check_multi_view_intake_activity — BEFORE any
+    # per-view orchestrator pass starts — so by the time this function runs,
+    # intake has already passed. No need to repeat those (VLM-call) checks here.
 
     # Core pipeline (visibility-weighted by the corner view each slot was classified as)
     part_observations    = _merge_views(per_view_reports, per_view_views)
@@ -520,6 +529,9 @@ def build_multi_view_report(
         for view, report in per_view_reports.items()
     }
 
+    from pipeline.vehicle_consistency import extract_intake_failure_reason
+    _intake_reason = extract_intake_failure_reason(warnings)
+
     return MultiViewDamageReport(
         claim_id=claim_id,
         views_processed=views_processed,
@@ -543,4 +555,6 @@ def build_multi_view_report(
         incident_assessment=(
             IncidentAssessment(**incident_assessment) if incident_assessment else None
         ),
+        intake_failed=bool(_intake_reason),
+        intake_failure_reason=_intake_reason,
     )

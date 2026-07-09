@@ -854,6 +854,201 @@ def classify_view(image_path: str, config: dict) -> dict:
     }
 
 
+# ── Stage -1: vehicle-presence gate (stateless, deterministic) ─────────────────
+
+_VEHICLE_CONF_FLOOR = 0.5   # below this, treat as uncertain → fail open (assume vehicle)
+
+VEHICLE_PRESENCE_PROMPT = """You are looking at ONE photo. Answer a single perceptual
+question: does this photo show a car, truck, SUV, van, motorcycle, or other motor
+vehicle (any part of one — even a close-up crop of a bumper, door, or wheel counts)?
+
+Answer "no" for photos of anything else — people, animals, buildings, receipts,
+documents, interiors of a home, random objects, screenshots, etc. — even if the
+photo is otherwise clear and well-lit.
+
+Output ONLY this JSON:
+{
+  "is_vehicle": true | false,
+  "confidence": 0.0-1.0,
+  "reason": "short phrase, e.g. 'front bumper and grille visible' or 'shows a cat, no vehicle'"
+}"""
+
+
+def detect_vehicle_presence(image_path: str, config: dict) -> dict:
+    """
+    Stateless, DETERMINISTIC gate: does this photo contain a vehicle at all?
+
+    Runs before the damage-reasoning loop so non-vehicle uploads (pets, people,
+    documents, random objects) get a clear NOT_A_VEHICLE flag instead of silently
+    falling through as "no damage found". Fails OPEN on any error/uncertainty —
+    never blocks a legitimate upload just because this cheap pre-check hiccuped.
+
+    Returns: {is_vehicle: bool, confidence: float, reason: str}
+    """
+    default = {"is_vehicle": True, "confidence": 0.0, "reason": ""}
+
+    vlm_cfg = config.get("vlm", {})
+    max_dim = int(vlm_cfg.get("image_max_dim", 640))
+
+    try:
+        vlm_path = _resize_for_vlm(image_path, max_dim)
+        b64      = encode_image(vlm_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": VEHICLE_PRESENCE_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=150,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"detect_vehicle_presence: VLM call failed → assuming vehicle ({e})")
+        return default
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("detect_vehicle_presence: unparseable response → assuming vehicle")
+        return default
+
+    try:
+        confidence = float(parsed.get("confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+    is_vehicle = bool(parsed.get("is_vehicle", True))
+    reason = str(parsed.get("reason", ""))[:200]
+
+    # Low confidence → fail open (don't block a real upload on a shaky read).
+    if confidence < _VEHICLE_CONF_FLOOR:
+        is_vehicle = True
+
+    return {"is_vehicle": is_vehicle, "confidence": round(confidence, 4), "reason": reason}
+
+
+# ── Vehicle identity (color/body-type) — cross-view & registration checks ─────
+
+_IDENTITY_CONF_FLOOR = 0.5
+
+VEHICLE_IDENTITY_PROMPT = """You are looking at ONE photo of a vehicle. Answer three
+simple perceptual questions about THIS specific vehicle:
+
+1. COLOR — the vehicle's paint color. Use ONE simple common word: white, black,
+   silver, grey, red, blue, green, yellow, orange, brown, gold, maroon, or other.
+   Ignore reflections/lighting tint — judge the base paint color.
+2. BODY_TYPE — the vehicle's body style: sedan, suv, hatchback, pickup, van,
+   coupe, wagon, motorcycle, truck, or other.
+3. MAKE — the vehicle manufacturer/brand, ONLY if you can actually read a badge,
+   logo, or grille emblem in the photo (e.g. "kia", "maruti", "hyundai", "tata",
+   "honda", "toyota", "ford", "mahindra", "volkswagen", "renault", "skoda", "mg",
+   "nissan", "chevrolet", "bmw", "audi", "mercedes"). If NO badge/logo is legible
+   in this photo, return an empty string "" for make — do NOT guess from body
+   shape alone, that is unreliable.
+
+If the photo is too close-up/cropped to tell color or body_type confidently,
+still give your best guess but LOWER the confidence for that field.
+
+Output ONLY this JSON:
+{
+  "color": "...",
+  "color_confidence": 0.0-1.0,
+  "body_type": "...",
+  "body_type_confidence": 0.0-1.0,
+  "make": "... or empty string if no badge/logo visible",
+  "make_confidence": 0.0-1.0
+}"""
+
+
+def detect_vehicle_identity(image_path: str, config: dict) -> dict:
+    """
+    Stateless, DETERMINISTIC read of a photo's vehicle color + body type + (if a
+    badge/logo is legible) manufacturer.
+
+    Used to catch upload-integrity issues: photos of two different vehicles mixed
+    into one claim, or a claim's photos not matching the color/make on file for
+    the registered vehicle. Fails OPEN (empty/low-confidence) on any error — this
+    is a fraud/consistency signal, never a hard blocker.
+
+    Returns: {color, color_confidence, body_type, body_type_confidence, make, make_confidence}
+    """
+    empty = {
+        "color": "", "color_confidence": 0.0, "body_type": "", "body_type_confidence": 0.0,
+        "make": "", "make_confidence": 0.0,
+    }
+
+    vlm_cfg = config.get("vlm", {})
+    max_dim = int(vlm_cfg.get("image_max_dim", 640))
+
+    try:
+        vlm_path = _resize_for_vlm(image_path, max_dim)
+        b64      = encode_image(vlm_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": VEHICLE_IDENTITY_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=150,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"detect_vehicle_identity: VLM call failed → empty ({e})")
+        return empty
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("detect_vehicle_identity: unparseable response → empty")
+        return empty
+
+    color      = str(parsed.get("color", "")).strip().lower()
+    body_type  = str(parsed.get("body_type", "")).strip().lower()
+    make       = str(parsed.get("make", "")).strip().lower()
+    try:
+        color_conf = float(parsed.get("color_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        color_conf = 0.0
+    try:
+        body_conf  = float(parsed.get("body_type_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        body_conf = 0.0
+    try:
+        make_conf  = float(parsed.get("make_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        make_conf = 0.0
+
+    if color_conf < _IDENTITY_CONF_FLOOR:
+        color = ""
+    if body_conf < _IDENTITY_CONF_FLOOR:
+        body_type = ""
+    if make_conf < _IDENTITY_CONF_FLOOR:
+        make = ""
+
+    return {
+        "color": color, "color_confidence": round(color_conf, 4),
+        "body_type": body_type, "body_type_confidence": round(body_conf, 4),
+        "make": make, "make_confidence": round(make_conf, 4),
+    }
+
+
 def _zoom_region(image_path: str, bbox: List[float], padding: float = 0.12) -> str:
     """
     PIL crop + upscale to min 320px, max 512px.

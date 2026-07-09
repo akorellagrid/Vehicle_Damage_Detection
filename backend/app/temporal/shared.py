@@ -44,6 +44,7 @@ class MultiViewAssessInput:
     orchestrator.run() per view has no seed-items hook for multi-view re-runs."""
     job_id: str
     claim_id: str | None = None
+    vehicle_id: str | None = None
     # Claimant free-text incident description — checked ONCE over the unified map.
     incident_description: str | None = None
 

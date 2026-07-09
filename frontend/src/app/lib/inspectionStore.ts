@@ -88,6 +88,10 @@ export interface InspectionState {
   reviewFindings: DamagePartEntry[];
   // Live log lines streamed from the backend while the pipeline is running.
   logLines: string[];
+  // Upload-integrity hard-stop (not a vehicle / wrong vehicle / duplicate views).
+  // When true, the UI shows ONLY the reason + a re-upload prompt.
+  intakeFailed: boolean;
+  intakeFailureReason: string | null;
 }
 
 const DEFAULT: InspectionState = {
@@ -126,6 +130,8 @@ const DEFAULT: InspectionState = {
   reviewSessionId: null,
   reviewFindings: [],
   logLines: [],
+  intakeFailed: false,
+  intakeFailureReason: null,
 };
 
 let _state: InspectionState = { ...DEFAULT };
@@ -359,6 +365,8 @@ export async function runAnalysis(
       incidentAssessment: report.incident_assessment ?? null,
       view: report.view ?? "ambiguous",
       viewConfidence: report.view_confidence ?? 0,
+      intakeFailed: report.intake_failed ?? false,
+      intakeFailureReason: report.intake_failure_reason ?? null,
       progress: 100,
       analysisDone: true,
       analyzing: false,
@@ -371,7 +379,10 @@ export async function runAnalysis(
         : "Analysis complete — no damage detected",
     );
 
-    // Save claim in the background — never block the UI.
+    // Save claim in the background — never block the UI. Skip entirely on an
+    // upload-integrity rejection (wrong/no vehicle): there's no valid damage
+    // assessment to record, and persisting it would create a bogus claim row.
+    if (report.intake_failed) return;
     try {
       const thumb = await makeThumbnail(file);
       const [maskThumb, mergedThumb] = boxes.length

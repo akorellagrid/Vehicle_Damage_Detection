@@ -51,6 +51,7 @@ async def assess_multi_view(
     rear:  Optional[UploadFile] = File(None),
     claim_id: Optional[str] = Form(default=None),
     incident_description: Optional[str] = Form(default=None),
+    vehicle_id: Optional[str] = Form(default=None),
     db: DBSession = Depends(get_db),
     user: User | None = Depends(optional_user),
 ):
@@ -110,6 +111,7 @@ async def assess_multi_view(
         db.add(AssessmentJob(
             job_id=job_id,
             claim_id=claim_id,
+            vehicle_id=vehicle_id,
             status="processing",
             user_id=user.id if user else None,
         ))
@@ -125,7 +127,7 @@ async def assess_multi_view(
     }
 
     if _temporal_enabled():
-        await _start_multi_view_workflow(job_id, claim_id, incident_description)
+        await _start_multi_view_workflow(job_id, claim_id, incident_description, vehicle_id)
     else:
         # Legacy plain-asyncio fallback (TEMPORAL_ENABLED=false) still needs
         # filesystem paths — services/multi_view.run_multi_view_job predates
@@ -142,7 +144,7 @@ async def assess_multi_view(
             view_paths[view_name] = save_path
         asyncio.create_task(run_multi_view_job(
             job_id, view_paths, cfg, claim_id,
-            incident_description=incident_description))
+            incident_description=incident_description, vehicle_id=vehicle_id))
 
     logger.info(
         f"Multi-view job queued: {job_id} | "
@@ -159,6 +161,7 @@ async def _start_multi_view_workflow(
     job_id: str,
     claim_id: Optional[str],
     incident_description: Optional[str] = None,
+    vehicle_id: Optional[str] = None,
 ) -> None:
     from temporalio.exceptions import WorkflowAlreadyStartedError
     from ..temporal.client import get_temporal_client
@@ -169,7 +172,7 @@ async def _start_multi_view_workflow(
         client = await get_temporal_client()
         await client.start_workflow(
             MultiViewAssessmentWorkflow.run,
-            MultiViewAssessInput(job_id=job_id, claim_id=claim_id,
+            MultiViewAssessInput(job_id=job_id, claim_id=claim_id, vehicle_id=vehicle_id,
                                  incident_description=incident_description),
             id=job_id,          # workflow_id == job_id → free dedup + idempotency
             task_queue=TASK_QUEUE,
