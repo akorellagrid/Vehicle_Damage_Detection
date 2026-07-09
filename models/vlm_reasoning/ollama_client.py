@@ -184,18 +184,54 @@ def chat(
 DEFAULT_EMBED_MODEL = "nomic-embed-text"
 
 
-def embed(
-    text: str,
-    model: str    = DEFAULT_EMBED_MODEL,
-    base_url: str = DEFAULT_BASE_URL,
-) -> List[float]:
-    """
-    POST /api/embed and return the embedding vector for a single text input.
+# Embed models auto-provisioned in THIS process (so a fresh checkout pulls the
+# model at most once, not on every embed call).
+_PULLED_MODELS: set = set()
 
-    Raises:
-        RuntimeError: On HTTP errors, connection failures, or an empty result
-        (e.g. the model isn't pulled — `ollama pull nomic-embed-text`).
+
+def pull_model(model: str, base_url: str = DEFAULT_BASE_URL, timeout: int = 90) -> bool:
     """
+    Download `model` via Ollama's /api/pull (streams progress, blocks until done).
+    Best-effort: returns True on success, False on any failure (never raises).
+
+    This is what lets a teammate `git pull && run` the app WITHOUT a manual
+    `ollama pull nomic-embed-text` — the first embedding auto-provisions the model.
+    """
+    logger.info(f"Ollama: model '{model}' not present — pulling it (one-time download)…")
+    try:
+        req = urllib.request.Request(
+            f"{base_url}/api/pull",
+            data    = json.dumps({"model": model, "stream": True}).encode("utf-8"),
+            headers = {"Content-Type": "application/json"},
+            method  = "POST",
+        )
+        last = None
+        # stream=True emits NDJSON progress lines, so data keeps flowing and the
+        # socket read never idles out mid-download; we watch for the final status.
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            for raw in resp:
+                line = raw.decode().strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                if obj.get("error"):
+                    logger.warning(f"Ollama pull '{model}' error: {obj['error']}")
+                    return False
+                last = obj.get("status", last)
+        logger.info(f"Ollama pull '{model}': {last}")
+        return last == "success"
+    except Exception as e:
+        logger.warning(
+            f"Ollama auto-pull of '{model}' failed: {e}. Run `ollama pull {model}` manually."
+        )
+        return False
+
+
+def _embed_once(text: str, model: str, base_url: str) -> List[float]:
+    """One /api/embed call. Raises RuntimeError on failure (incl. model-not-pulled)."""
     payload = {"model": model, "input": text}
     body    = json.dumps(payload).encode("utf-8")
     req     = urllib.request.Request(
@@ -231,3 +267,28 @@ def embed(
     vector  = embeddings[0]
     logger.info(f"Ollama embed | model={model} | dim={len(vector)} | wall={elapsed}s")
     return vector
+
+
+def embed(
+    text: str,
+    model: str    = DEFAULT_EMBED_MODEL,
+    base_url: str = DEFAULT_BASE_URL,
+) -> List[float]:
+    """
+    POST /api/embed and return the embedding vector for a single text input.
+
+    If the embed model simply isn't pulled yet, auto-provision it once (via
+    pull_model) and retry — so the comparative-analysis feature works out of the
+    box on a fresh checkout without a manual `ollama pull`. Raises RuntimeError on
+    genuine failures (Ollama down, network, etc.).
+    """
+    try:
+        return _embed_once(text, model, base_url)
+    except RuntimeError as e:
+        msg = str(e).lower()
+        looks_missing = any(s in msg for s in ("not found", "no embedding", "is it pulled", "try pulling"))
+        if looks_missing and model not in _PULLED_MODELS:
+            _PULLED_MODELS.add(model)   # one auto-pull attempt per model per process
+            if pull_model(model, base_url):
+                return _embed_once(text, model, base_url)
+        raise
