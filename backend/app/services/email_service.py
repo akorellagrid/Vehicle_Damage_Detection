@@ -11,6 +11,10 @@ to Postgres (see _fetch_user_contact), not the app's SQLAlchemy engine/
 session machinery. That keeps this module usable standalone with nothing
 but a Postgres connection and a SendGrid key.
 
+No record of any send attempt is persisted anywhere — not a file, not a DB
+table. _send() only logs to the process console (ephemeral); recipient
+addresses and content never get written to disk.
+
 Two template types:
 
 1. Password Reset  (RESET_TEMPLATE_ID)
@@ -169,55 +173,21 @@ def verify_hmac_token(token: str) -> tuple[bool, str | None, str | None]:
     return True, user_id, None
 
 
-# ── Audit log (append-only JSONL, same convention as feedback_log.jsonl) ──────
-
-def _write_email_log(
-    email_type: str, to_email: str, success: bool,
-    status_code: int | None = None, error: str | None = None,
-) -> None:
-    """
-    Record every send attempt — console logs scroll away, this is the
-    durable, reviewable trail. Best-effort: a logging failure must never
-    break the actual email send, so this never raises.
-    """
-    try:
-        import datetime
-        import json
-
-        from ..core import config
-
-        entry = {
-            "timestamp":   datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "type":        email_type,
-            "to_email":    to_email,
-            "success":     success,
-            "status_code": status_code,
-            "error":       error,
-        }
-        config.EMAIL_LOG.parent.mkdir(parents=True, exist_ok=True)
-        with open(config.EMAIL_LOG, "a") as f:
-            f.write(json.dumps(entry) + "\n")
-    except Exception as exc:
-        logger.error("[email] Could not write to email log: %s", exc)
-
-
 # ── Internal SendGrid helper ──────────────────────────────────────────────────
 
 def _send(email_type: str, template_id: str, to_email: str, to_name: str, data: dict) -> bool:
     """
     Send a single dynamic-template email via SendGrid.
-    Returns True on success, False on failure (never raises). Every outcome
-    — success, missing config, or a SendGrid-side error — is written to
-    EMAIL_LOG in addition to the usual logger calls.
+    Returns True on success, False on failure (never raises). Outcomes only
+    go to the process logger (console) — no send attempt, recipient address,
+    or content is persisted anywhere (no file, no database table).
     """
     if not SENDGRID_API_KEY or not FROM_EMAIL:
         logger.warning("[email] SendGrid credentials missing — skipping email to %s.", to_email)
-        _write_email_log(email_type, to_email, False, error="SendGrid credentials missing")
         return False
 
     if not template_id:
         logger.warning("[email] Template ID is empty — skipping email to %s.", to_email)
-        _write_email_log(email_type, to_email, False, error="Template ID is empty")
         return False
 
     try:
@@ -239,24 +209,19 @@ def _send(email_type: str, template_id: str, to_email: str, to_name: str, data: 
                 "[email] Sent template %s to %s (HTTP %s)",
                 template_id, to_email, response.status_code,
             )
-            _write_email_log(email_type, to_email, True, status_code=response.status_code)
             return True
 
         logger.error(
             "[email] Unexpected HTTP %s when sending template %s to %s",
             response.status_code, template_id, to_email,
         )
-        _write_email_log(email_type, to_email, False, status_code=response.status_code,
-                          error=f"Unexpected HTTP {response.status_code}")
         return False
 
     except ImportError:
         logger.error("[email] sendgrid not installed. Run: pip install sendgrid")
-        _write_email_log(email_type, to_email, False, error="sendgrid package not installed")
         return False
     except Exception as exc:
         logger.error("[email] Failed to send to %s: %s", to_email, exc)
-        _write_email_log(email_type, to_email, False, error=str(exc))
         return False
 
 
