@@ -150,7 +150,7 @@ embeddings:
   model_id: "nomic-embed-text"
   ollama_base_url: "http://127.0.0.1:11434"
   dim: 768              # nomic-embed-text output size — must match claim_vectors.embedding column
-  top_k: 5               # default number of comparable claims to surface
+  top_k: 2               # default number of comparable claims to surface (2 nearest)
 
 # Qwen (VLM) is the SOLE brain. SAM2 below runs ONLY in the backend to produce the
 # segmentation masks and the merged-union (VLM ∪ SAM2) boxes shown in the UI — it is
