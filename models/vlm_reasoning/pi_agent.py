@@ -249,7 +249,10 @@ OPTIONAL TOOLS (use any, none, or repeat — your choice):
 VERIFY BEFORE YOU FINISH (do not just detect-then-terminate):
   • Before calling Terminate, mentally sweep EVERY visible panel — hood, both
     fenders, both bumpers, every visible door, grille, headlights/taillights,
-    mirrors, wheels — not just the first 1-2 obvious damages you noticed. A
+    mirrors, wheels, windshield AND rear windshield, every visible window,
+    roof panel, trunk lid/tailgate, rocker panel — not just the first 1-2
+    obvious damages you noticed. Cracked or shattered GLASS is easy to skip
+    once you've already found exterior body damage — check it explicitly. A
     photo often has more than one damaged panel; stopping after the most
     severe hit is the most common way real damage gets missed.
   • After run_damage_detection, look at each damage you found. For any that is

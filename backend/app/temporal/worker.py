@@ -35,6 +35,7 @@ from temporalio.worker.workflow_sandbox import SandboxedWorkflowRunner, SandboxR
 from .client import get_temporal_client
 from .activities.vlm_loop import (
     get_image_activity,
+    preprocess_image_activity,
     check_intake_activity,
     build_rejected_report_activity,
     init_conversation_activity,
@@ -111,6 +112,7 @@ async def start_worker() -> None:
         workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
+            preprocess_image_activity,
             check_intake_activity,
             build_rejected_report_activity,
             init_conversation_activity,
@@ -177,6 +179,7 @@ async def _main() -> None:
         workflows=[ClaimAssessmentWorkflow, MultiViewAssessmentWorkflow],
         activities=[
             get_image_activity,
+            preprocess_image_activity,
             check_intake_activity,
             build_rejected_report_activity,
             init_conversation_activity,

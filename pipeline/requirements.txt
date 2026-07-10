@@ -3,3 +3,17 @@ pydantic>=2.0
 pyyaml>=6.0
 faker>=19.0.0
 pandas>=2.0.0
+
+# Background removal (pipeline/bg_removal.py, rembg/u2net). Opt-in via config
+# (perception.remove_background) — fails open to the original image if absent,
+# but must be installed for the feature to actually do anything.
+# rembg does NOT pull in an inference backend itself — onnxruntime is required
+# too, or rembg raises "No onnxruntime backend found" on first real use.
+rembg>=2.0.50
+onnxruntime>=1.20.0
+
+# Grounding DINO text-prompted part localization (pipeline/grounding_dino.py,
+# pipeline/dino_localizer.py) via HuggingFace transformers — NOT the classic
+# pip `groundingdino` package. First use downloads the model weights
+# (IDEA-Research/grounding-dino-tiny, ~170MB) from the HF hub and caches them.
+transformers>=4.40.0

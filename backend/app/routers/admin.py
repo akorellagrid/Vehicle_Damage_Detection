@@ -1055,9 +1055,14 @@ def override_decision(
     return {"status": "updated", "decision": body.decision, "job_id": job_id}
 
 
+class SyncClaimBody(BaseModel):
+    user_id: Optional[str] = None   # admin override when auto-resolution fails
+
+
 @router.post("/jobs/{job_id}/sync-claim")
 def sync_claim_from_job(
     job_id: str,
+    body: SyncClaimBody = SyncClaimBody(),
     db: DBSession = Depends(get_db),
     admin: AdminUsers = Depends(current_admin),
 ):
@@ -1070,6 +1075,7 @@ def sync_claim_from_job(
       2. VehicleId match: claims.data->>'vehicleId' == job.vehicle_id (JSONB)
       3. Not found → CREATE the claim (user resolved via vehicles table)
          Thumbnail is built from claim_images using PIL (downscaled JPEG).
+      body.user_id overrides auto-resolution when the job has no vehicle/user.
     """
     import base64
     import io as _io
@@ -1257,6 +1263,16 @@ def sync_claim_from_job(
         veh = db.query(Vehicle).filter(Vehicle.client_id == job.vehicle_id).first()
         if veh:
             user_id = veh.user_id
+
+    # 3. fall back to the user_id stored directly on the job
+    if user_id is None and job.user_id:
+        user_id = job.user_id
+
+    # 4. admin-supplied override (when job was submitted without user/vehicle context)
+    if user_id is None and body.user_id:
+        exists = db.get(User, body.user_id)
+        if exists:
+            user_id = body.user_id
 
     if user_id is None:
         raise HTTPException(

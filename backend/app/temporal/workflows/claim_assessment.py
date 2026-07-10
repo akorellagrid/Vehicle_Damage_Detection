@@ -41,6 +41,7 @@ from temporalio.common import RetryPolicy
 with workflow.unsafe.imports_passed_through():
     from backend.app.temporal.activities.vlm_loop import (
         get_image_activity,
+        preprocess_image_activity,
         check_intake_activity,
         build_rejected_report_activity,
         init_conversation_activity,
@@ -108,6 +109,28 @@ class ClaimAssessmentWorkflow:
         except Exception as exc:
             self._status = "failed"
             self._error = f"get_image failed: {exc}"
+            await workflow.execute_activity(
+                update_job_status_activity,
+                args=[inp.job_id, "failed", None, self._error],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=_FAST_RETRY,
+            )
+            return WorkflowState(status="failed", error=self._error)
+
+        # ── Stage 0a.5: preprocess (RGB normalize + optional bg removal) ───────
+        # Mirrors pipeline/orchestrator.py's own preprocessing order — this
+        # workflow never calls orchestrator.run(), so without this activity
+        # perception.remove_background=true silently did nothing here.
+        try:
+            image_path = await workflow.execute_activity(
+                preprocess_image_activity,
+                args=[inp.job_id, image_path],
+                start_to_close_timeout=timedelta(seconds=60),
+                retry_policy=_FAST_RETRY,
+            )
+        except Exception as exc:
+            self._status = "failed"
+            self._error = f"preprocess_image failed: {exc}"
             await workflow.execute_activity(
                 update_job_status_activity,
                 args=[inp.job_id, "failed", None, self._error],

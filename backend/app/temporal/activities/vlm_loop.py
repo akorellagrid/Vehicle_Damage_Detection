@@ -108,6 +108,24 @@ def get_image_activity(job_id: str) -> str:
     return path
 
 
+# ── Activity 1a.5: preprocess (color-mode normalize + optional bg removal) ─────
+# Mirrors pipeline/orchestrator.py's own preprocessing order exactly (RGB
+# normalize, then rembg background removal if enabled) — this Temporal path
+# never calls orchestrator.run(), so without this activity that preprocessing
+# silently never happened here even when perception.remove_background=true.
+
+@activity.defn(name="preprocess_image")
+def preprocess_image_activity(job_id: str, image_path: str) -> str:
+    from backend.app.core import config as app_config
+    from pipeline.orchestrator import _preprocess_image
+    from pipeline.bg_removal import remove_background
+
+    cfg = app_config.load_config()
+    image_path = _preprocess_image(image_path)  # raises on a genuinely bad/tiny image
+    image_path = remove_background(image_path, cfg)  # fails open internally
+    return image_path
+
+
 # ── Activity 1b: upload-integrity gate (BEFORE the damage-reasoning loop) ──────
 # Is this even a vehicle, and does it match the vehicle the claim is registered
 # against? Runs first so a bad upload (wrong car, no car) is rejected in ~5-10s
