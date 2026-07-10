@@ -11,10 +11,10 @@ vlm:
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
   thinking: false
-  temperature: 0.1             # 0.7 dropped findings at Terminate; 0.2 collapsed to one
+  temperature: 0.4          # 0.7 dropped findings at Terminate; 0.2 collapsed to one
                                  # repeated label ("crumpled/severe/95%" on everything). 0.4 is
                                  # the balance — and the orchestrator salvage path now backstops
-                                 # any Terminate drops, so temp no longer has to fight that.
+                                # any Terminate drops, so temp no longer has to fight that.
   top_p: 0.8
   top_k: 20
   presence_penalty: 1.5               # curbs endless-repetition failure mode
@@ -194,6 +194,26 @@ plate_rc_detection:
   weights_path: "models/plate_rc_detection/plate.pt"
   device: "cpu"
   enabled: false                        # set to true only when model is ready
+
+# Grounding DINO (HuggingFace transformers, IDEA-Research/grounding-dino-tiny).
+# Backend-only, UI/geometry aid — same role as SAM2 above, NOT a decision tool.
+# The VLM already decides WHICH part is damaged; this text-prompts DINO with
+# that part name to find WHERE it actually is, and the crop-tile UI prefers
+# this box over the VLM's own (often loose/mislabeled) damage bbox when present.
+# enabled=false -> skip entirely, crop tiles fall back to the VLM's own bbox
+# (current behavior, no change). First enable downloads ~170MB from HF hub.
+grounding_dino:
+  enabled: false
+  model_id: "IDEA-Research/grounding-dino-tiny"
+  box_threshold: 0.25
+  text_threshold: 0.25
+
+# Pure frontend rendering toggle — no pipeline behavior changes either way.
+# false → original view chips only (Boxes/Mask/Merged/3D), unchanged.
+# true  → adds a "Crops" chip: zoomed-in cropped tiles per detected damage,
+#         instead of relying solely on boxes drawn over the full photo.
+ui:
+  show_crop_view: true
 
 # NOTE: the database connection is NOT configured here. It comes solely from the
 # DATABASE_URL env var (see .env / .env.example) → Docker Postgres `damage_ai`.

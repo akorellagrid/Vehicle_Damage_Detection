@@ -2,6 +2,30 @@ import { useState } from "react";
 import { prettifyLabel, jobMaskedImageUrl, jobMergedImageUrl } from "../../lib/api";
 import type { Claim } from "../../lib/claimsStore";
 import { AnnotatedImage } from "./AnnotatedImage";
+import { DamageCropTile } from "./DamageCropTile";
+import { groupDetectionsByPart } from "../../lib/groupDetections";
+
+// Cropped-damage tiles for one photo — same grouping/drill-down-free display as
+// the live Inspection page's "Crops" tab, reused here for a saved claim/report.
+// `sourceSize` is the ORIGINAL (bbox) coordinate space; `src` is the (possibly
+// downscaled) stored thumbnail — DamageCropTile rescales internally.
+function CropTiles({ src, detections, sourceSize }: { src: string; detections: Claim["detections"]; sourceSize: { w: number; h: number } }) {
+  const groups = groupDetectionsByPart(detections);
+  if (!groups.length) return null;
+  return (
+    <div style={{ marginTop: "12px" }}>
+      <div style={overlayLabel}>Cropped Damage</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+        {groups.map((g, i) => (
+          <div key={i}>
+            <DamageCropTile src={src} bbox={g.partRoi ?? g.bbox} sourceSize={sourceSize} damages={g.damages} confidence={g.confidence} width={160} />
+            <div style={{ marginTop: "4px", fontSize: "10px", fontWeight: 700, color: "#0a0a0a" }}>{prettifyLabel(g.part)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const overlayLabel: React.CSSProperties = {
   fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase",
@@ -32,6 +56,7 @@ export function ClaimImages({ claim }: { claim: Claim }) {
     return (
       <div>
         <AnnotatedImage src={claim.thumbnail} detections={claim.detections} naturalSize={{ w: claim.imgW, h: claim.imgH }} />
+        <CropTiles src={claim.thumbnail} detections={claim.detections} sourceSize={{ w: claim.imgW, h: claim.imgH }} />
         {claim.maskThumbnail && (
           <div style={{ marginTop: "20px" }}>
             <div style={{ fontSize: "11px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>
@@ -62,6 +87,7 @@ export function ClaimImages({ claim }: { claim: Claim }) {
               {label} view · {v.detections.length} region{v.detections.length === 1 ? "" : "s"}
             </div>
             <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
+            <CropTiles src={v.thumbnail} detections={v.detections} sourceSize={{ w: v.imgW, h: v.imgH }} />
             {claim.jobId && (
               <>
                 <OverlayImage label="SAM2 Damage Mask" src={jobMaskedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${label} SAM2 mask`} />

@@ -333,7 +333,7 @@ export function DashboardPage({ onNavigate, activeVehicle, onSelectVehicle }: Da
                 <button onClick={() => onNavigate("reports")} style={ghostBtn} onMouseEnter={(e) => (e.currentTarget.style.background = SOFT)} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
                   View full report <ArrowRight size={15} />
                 </button>
-                <button onClick={() => { exportReportPdf(latest); toast(`Report ${latest.id} exported`); }} style={blackBtn} onMouseEnter={lift} onMouseLeave={drop}>
+                <button onClick={async () => { await exportReportPdf(latest); toast(`Report ${latest.id} exported`); }} style={blackBtn} onMouseEnter={lift} onMouseLeave={drop}>
                   <FileDown size={15} /> Export PDF
                 </button>
               </div>

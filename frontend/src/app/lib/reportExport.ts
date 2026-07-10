@@ -5,6 +5,8 @@
 import { formatCostRange, prettifyLabel, capitalize, significantComponents, internalExpectedTotals } from "./api";
 import { CLASS_COLORS } from "../features/inspections/AnnotatedImage";
 import { LOGO_DATA_URI } from "./logoDataUri";
+import { groupDetectionsByPart } from "./groupDetections";
+import { cropToDataUrl } from "./cropMath";
 import type { Claim, ClaimDetection, ClaimView } from "./claimsStore";
 
 function esc(s: string): string {
@@ -84,6 +86,56 @@ function photoBlock(c: Claim): string {
     return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">${cells}</div>`;
   }
   return annotatedImg(c.thumbnail, c.detections, c.imgW, c.imgH) || '<p class="muted">No photo attached.</p>';
+}
+
+/**
+ * Zoomed-in crop tile per damaged part — same grouping/crop-math as the live
+ * app's Crops view, baked here as static <img> data URLs (not <canvas>) since
+ * Word documents don't execute JS or render canvas, and a PDF opened later
+ * shouldn't depend on script re-running).
+ */
+async function cropsSection(
+  detections: ClaimDetection[],
+  thumbnail: string,
+  imgW: number,
+  imgH: number,
+): Promise<string> {
+  if (!thumbnail || !detections?.length) return "";
+  const groups = groupDetectionsByPart(detections);
+  const tiles = await Promise.all(
+    groups.map(async (g) => {
+      const url = await cropToDataUrl(thumbnail, g.partRoi ?? g.bbox, { w: imgW, h: imgH }, 200);
+      if (!url) return "";
+      return (
+        `<div style="display:inline-block;vertical-align:top;margin:0 10px 10px 0;">` +
+        `<img src="${url}" style="display:block;border-radius:8px;border:1px solid rgba(0,0,0,0.08);" />` +
+        `<div style="font-size:10px;font-weight:700;color:#0a0a0a;margin-top:4px;">${esc(prettifyLabel(g.part))}</div>` +
+        `<div style="font-size:9px;color:#888;text-transform:capitalize;">${esc(g.damages.map((d) => d.replace(/_/g, " ")).join(" + "))}</div>` +
+        `</div>`
+      );
+    }),
+  );
+  const rendered = tiles.filter(Boolean).join("");
+  if (!rendered) return "";
+  return `<div style="margin-top:14px;">` +
+    `<div style="font-size:10px;font-weight:700;color:#0a0a0a;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Cropped Damage</div>` +
+    rendered +
+    `</div>`;
+}
+
+/** Crop tiles for every view (multi-view) or the single photo, mirroring photoBlock's structure. */
+async function cropsBlock(c: Claim): Promise<string> {
+  if (c.views && c.views.length > 0) {
+    const sections = await Promise.all(
+      c.views.map(async (v: ClaimView) => {
+        const inner = await cropsSection(v.detections, v.thumbnail, v.imgW, v.imgH);
+        if (!inner) return "";
+        return `<div style="margin-top:10px;"><div style="font-size:10px;font-weight:700;color:#0a0a0a;text-transform:uppercase;letter-spacing:0.06em;">${esc(v.name)} view</div>${inner}</div>`;
+      }),
+    );
+    return sections.join("");
+  }
+  return cropsSection(c.detections, c.thumbnail, c.imgW, c.imgH);
 }
 
 /** Impact Zones / Severity Contradictions / View Corroboration — multi-view-specific analysis. */
@@ -454,7 +506,8 @@ export function buildExecutiveSummary(c: Claim): string {
 }
 
 /** Build the full report as a standalone HTML document. */
-export function buildReportHtml(c: Claim, forPrint = false): string {
+export async function buildReportHtml(c: Claim, forPrint = false): Promise<string> {
+  const cropsHtml = await cropsBlock(c);
   const conf = avgConfidence(c);
   const summary = buildExecutiveSummary(c);
   const rejected = c.adminDecision === "ADMIN_REJECTED";
@@ -539,6 +592,7 @@ ${printScript}
 
   <h2>${c.views?.length ? `Damage Photos (${c.views.length} views)` : "Damage Photo"}</h2>
   ${photoBlock(c)}
+  ${cropsHtml}
 
   ${
     c.maskThumbnail
@@ -583,21 +637,25 @@ ${printScript}
 }
 
 /** Export the report as a PDF via the browser print dialog ("Save as PDF"). */
-export function exportReportPdf(c: Claim): void {
-  const html = buildReportHtml(c, true);
+export async function exportReportPdf(c: Claim): Promise<void> {
+  // window.open() must happen synchronously in the click handler — browsers
+  // block popups opened after an `await`, since it's no longer considered
+  // user-initiated by the time the (crop-generating) promise resolves.
   const w = window.open("", "_blank", "width=900,height=1000");
   if (!w) {
     alert("Please allow pop-ups to export the PDF.");
     return;
   }
+  w.document.write("<p style=\"font-family:sans-serif;padding:40px;color:#666;\">Generating report…</p>");
+  const html = await buildReportHtml(c, true);
   w.document.open();
   w.document.write(html);
   w.document.close();
 }
 
 /** Export the report as a downloadable Word .doc document. */
-export function exportReportWord(c: Claim): void {
-  const html = buildReportHtml(c, false);
+export async function exportReportWord(c: Claim): Promise<void> {
+  const html = await buildReportHtml(c, false);
   // Leading BOM forces Word to read the file as UTF-8 (so ₹ renders correctly).
   const blob = new Blob(["﻿", html], { type: "application/msword" });
   const url = URL.createObjectURL(blob);

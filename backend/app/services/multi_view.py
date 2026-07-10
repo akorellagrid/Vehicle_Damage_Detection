@@ -116,6 +116,7 @@ async def run_multi_view_job(
     config: dict,
     claim_id: str | None,
     incident_description: str | None = None,
+    vehicle_id: str | None = None,
 ) -> None:
     """
     For each provided view: run the single-image orchestrator in the threadpool,
@@ -129,6 +130,106 @@ async def run_multi_view_job(
         ).isoformat()
 
         t_start = _time.monotonic()
+
+        # ── Upload-integrity gate — BEFORE any per-view damage-reasoning pass ──
+        # Cheap single-shot VLM reads (vehicle presence, color/make, corner view)
+        # per photo. Rejects a bad claim (or dedupes a duplicated side) before
+        # burning a full multi-iteration orchestrator pass on views that would
+        # turn out to be pointless.
+        from models.vlm_reasoning.pi_agent import (
+            classify_view, detect_vehicle_presence, detect_vehicle_identity,
+        )
+        from pipeline.vehicle_consistency import (
+            dedupe_duplicate_views, check_cross_view_consistency,
+            check_registered_vehicle_match, extract_intake_failure_reason,
+        )
+
+        str_paths = {name: str(p.resolve()) for name, p in view_paths.items()}
+        reject_warnings: list[str] = []
+        for view_name, path in str_paths.items():
+            try:
+                vinfo = detect_vehicle_presence(path, config)
+                if not vinfo.get("is_vehicle", True):
+                    reason = vinfo.get("reason", "")
+                    reject_warnings.append(
+                        f"NOT_A_VEHICLE: the '{view_name}' photo does not appear to show a "
+                        f"vehicle" + (f" ({reason})." if reason else ".") + " Escalating for human review."
+                    )
+            except Exception as e:
+                logger.warning(f"Multi-view job {job_id}: detect_vehicle_presence failed for '{view_name}' — {e}")
+
+        per_view_views: Dict[str, str] = {}
+        per_view_identities: Dict[str, dict] = {}
+        if not reject_warnings:
+            for view_name, path in str_paths.items():
+                try:
+                    per_view_views[view_name] = classify_view(path, config).get("view", "ambiguous")
+                except Exception:
+                    per_view_views[view_name] = "ambiguous"
+                try:
+                    per_view_identities[view_name] = detect_vehicle_identity(path, config)
+                except Exception:
+                    per_view_identities[view_name] = {}
+
+            deduped_paths, info_warnings = dedupe_duplicate_views(str_paths, per_view_views)
+            deduped_identities = {s: per_view_identities[s] for s in deduped_paths if s in per_view_identities}
+            reject_warnings.extend(check_cross_view_consistency(deduped_identities))
+
+            if not reject_warnings and vehicle_id:
+                try:
+                    from ..models import Vehicle
+                    _db = SessionLocal()
+                    try:
+                        _veh = _db.query(Vehicle).filter(Vehicle.client_id == vehicle_id).first()
+                        registered_vehicle = None
+                        if _veh and isinstance(_veh.data, dict):
+                            _reg = {}
+                            if _veh.data.get("color"):
+                                _reg["color"] = _veh.data["color"]
+                            if _veh.data.get("make"):
+                                _reg["make"] = _veh.data["make"]
+                            if _reg:
+                                registered_vehicle = _reg
+                    finally:
+                        _db.close()
+                    if registered_vehicle:
+                        reject_warnings.extend(
+                            check_registered_vehicle_match(deduped_identities, registered_vehicle)
+                        )
+                except Exception as _ve:
+                    logger.warning(f"Multi-view job {job_id}: registered-vehicle check failed — {_ve}")
+        else:
+            deduped_paths, info_warnings = str_paths, []
+
+        if reject_warnings:
+            logger.warning(f"Multi-view job {job_id}: intake REJECTED — {reject_warnings}")
+            from pipeline.schema import MultiViewDamageReport
+            rejected = MultiViewDamageReport(
+                claim_id=claim_id, views_processed=[], part_observations={},
+                impact_zones=[], contradictions=[], corroboration_map={},
+                unified_damage_map=[], internal_damage_inferences=[],
+                per_view_detections={}, per_view_views={},
+                total_min=0, total_max=0, currency="INR",
+                approval_decision="ESCALATE_TO_HUMAN", total_inference_s=0.0,
+                warnings=list(dict.fromkeys(reject_warnings)),
+                intake_failed=True,
+                intake_failure_reason=extract_intake_failure_reason(reject_warnings),
+            )
+            result = rejected.model_dump()
+            state.jobs[job_id]["status"] = "complete"
+            state.jobs[job_id]["result"] = result
+            import datetime as _dt
+            completed_at = _dt.datetime.now(_dt.timezone.utc)
+            state.jobs[job_id]["completed_at"] = completed_at.isoformat()
+            await run_in_threadpool(
+                _update_job_row, job_id,
+                status="pending_review", approval_decision="ESCALATE_TO_HUMAN",
+                total_min=0, total_max=0, report=result, completed_at=completed_at,
+            )
+            return
+
+        # Only re-analyze the deduped set of paths (drops any duplicate side).
+        view_paths = {name: p for name, p in view_paths.items() if name in deduped_paths}
 
         # Run orchestrator for each view sequentially (Ollama is single-threaded).
         from pipeline.orchestrator import run as orchestrator_run
@@ -153,7 +254,9 @@ async def run_multi_view_job(
 
         total_elapsed = round(_time.monotonic() - t_start, 2)
 
-        # Merge into a MultiViewDamageReport.
+        # Merge into a MultiViewDamageReport. (Registered-vehicle / cross-view
+        # color / duplicate-view checks already ran upfront, before any of the
+        # per-view orchestrator passes above — nothing left to check here.)
         from pipeline.multi_view import build_multi_view_report
         multi_report = build_multi_view_report(
             per_view_reports=per_view_reports,
@@ -161,6 +264,7 @@ async def run_multi_view_job(
             config=config,
             claim_id=claim_id,
             incident_description=incident_description,
+            extra_warnings=info_warnings,
         )
 
         result = multi_report.model_dump()

@@ -16,9 +16,11 @@ import {
   type DetectionWithBBox,
 } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
+import { DamageCropTile } from "./DamageCropTile";
+import { groupDetectionsByPart, type PartGroup } from "../../lib/groupDetections";
+import { getUiConfig } from "../../lib/uiConfigStore";
 import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
-import { ReviewPanel } from "./ReviewPanel";
 import {
   getInspectionState,
   setInspectionState,
@@ -26,6 +28,7 @@ import {
   addPhoto,
   removePhoto,
   runAnalysis,
+  resetInspection,
   MAX_PHOTOS,
   type DisplayResult,
 } from "../../lib/inspectionStore";
@@ -105,9 +108,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     maskUrl, maskFailed, mergedUrl, mergedFailed, imageView,
     totalMin, totalMax, approval, warnings, error,
     internalInferences, internalExpectedMin, internalExpectedMax, teardownRequired,
-    reviewSessionId, reviewFindings,
+    reviewSessionId,
     incidentDescription, incidentAssessment, view, viewConfidence,
-    logLines,
+    logLines, intakeFailed, intakeFailureReason,
   } = getInspectionState();
 
   // ── Multi-photo handlers ──────────────────────────────────────────────────────
@@ -174,7 +177,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     try {
       const report = await assessDamageMulti(
         provided,
-        { claimId: thisClaimId, incidentDescription: getInspectionState().incidentDescription,
+        { claimId: thisClaimId, vehicleId: selectedVehicle?.id, incidentDescription: getInspectionState().incidentDescription,
           onJobStart: (jobId) => { capturedJobId = jobId; setInspectionState({ jobId }); },
           onLogUpdate: (lines) => setInspectionState({ logLines: lines }) },
         (elapsed) => setInspectionState({ progress: Math.min(88, (elapsed / (Object.keys(provided).length * 45)) * 90) }),
@@ -206,6 +209,8 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         warnings: report.warnings ?? [],
         internalInferences: report.internal_damage_inferences ?? [],
         savedClaimId: thisClaimId,
+        intakeFailed: report.intake_failed ?? false,
+        intakeFailureReason: report.intake_failure_reason ?? null,
       });
 
       toast(
@@ -216,6 +221,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
       // Save claim in the background — never block the UI. One thumbnail +
       // detection set per uploaded view so Claims/Reports can show every photo.
+      // Skip entirely on an upload-integrity rejection (wrong/no vehicle, or
+      // mismatched views) — there's no valid assessment to record.
+      if (!report.intake_failed)
       try {
         const perViewDets = report.per_view_detections ?? {};
         const perViewViews = report.per_view_views ?? {};
@@ -309,7 +317,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       })),
     [multiReport],
   );
-  const [multiView, setMultiView] = useState<"boxes" | "masks" | "merged" | "3d">("boxes");
+  const [multiView, setMultiView] = useState<"boxes" | "crops" | "masks" | "merged" | "3d">("boxes");
+  // Crop-tile drill-down: click a part's tile to see each individual damage
+  // instance on it cropped separately (e.g. 3 distinct dents on one bumper).
+  const [cropDetail, setCropDetail] = useState<{ src: string; group: PartGroup } | null>(null);
 
   // ── User-adjustable estimate: per-part repair/replace + remove, total recomputes live ──
   const [removedFindings, setRemovedFindings] = useState<Set<number>>(new Set());
@@ -365,7 +376,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   // "ADVISORY: ..."). Only the prefixes below actually explain WHY a claim escalated;
   // "ESCALATED: " itself is redundant with the banner title above it, so it's stripped.
   const escalationReasons = warnings
-    .filter((w) => /^(ESCALATED:|INCIDENT_MISMATCH:|EMPTY_DAMAGE_MAP:|FORCED_HUMAN_REVIEW:)/.test(w))
+    .filter((w) => /^(ESCALATED:|INCIDENT_MISMATCH:|EMPTY_DAMAGE_MAP:|FORCED_HUMAN_REVIEW:|NOT_A_VEHICLE:|DUPLICATE_VIEW:|VEHICLE_MISMATCH_COLOR:|VEHICLE_COLOR_MISMATCH:|VEHICLE_MAKE_MISMATCH:)/.test(w))
     .map((w) => w.replace(/^ESCALATED:\s*/, ""));
   const topRank = detections.reduce((m, d) => Math.max(m, SEV_RANK[String(d.severity).toLowerCase()] ?? 0), 0);
 
@@ -375,8 +386,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   };
 
   // ── Image view toggles (vertical chips) ──────────────────────────────────────
+  const showCropView = getUiConfig().showCropView;
   const views = [
     { key: "boxes" as const, label: "Boxes", show: true },
+    { key: "crops" as const, label: "Crops", show: showCropView && detections.length > 0 },
     { key: "mask" as const, label: "Mask", show: !!maskUrl && !maskFailed },
     { key: "merged" as const, label: "Merged", show: !!mergedUrl && !mergedFailed },
     { key: "heatmap3d" as const, label: "3D", show: detections.length > 0 },
@@ -579,6 +592,20 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return (
       <>
         {activeView === "boxes" && <AnnotatedImage src={preview} detections={detections} />}
+        {activeView === "crops" && preview && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+            {groupDetectionsByPart(detections).map((g, i) => (
+              <div key={i} onClick={() => setCropDetail({ src: preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+                <DamageCropTile src={preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+                <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
+                  {prettifyLabel(g.part)}
+                  {g.instances.length > 1 && <span style={{ fontSize: "9px", fontWeight: 700, color: SUB, background: SOFT, borderRadius: "999px", padding: "1px 7px" }}>{g.instances.length}</span>}
+                </div>
+                <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(g.severity)} {g.damages.map((d) => d.replace(/_/g, " ")).join(" + ")}</div>
+              </div>
+            ))}
+          </div>
+        )}
         {activeView === "heatmap3d" && <SeverityHeatmap3D detections={detections} />}
         {activeView === "mask" && maskUrl && <img src={maskUrl} alt="SAM2 mask" onError={() => setInspectionState({ maskFailed: true })} style={overlayImgStyle} />}
         {activeView === "merged" && mergedUrl && <img src={mergedUrl} alt="Merged overlay" onError={() => setInspectionState({ mergedFailed: true })} style={overlayImgStyle} />}
@@ -636,6 +663,40 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             </div>
           );
         })}
+      </div>
+    );
+  }
+
+  // ── Multi-view: zoomed-in crop tile per detected damage, grouped by side ────
+  function MultiViewCropGrid() {
+    if (!namedPhotos.length) return null;
+    const perViewDets = multiReport?.per_view_detections ?? {};
+    // One tile per (side, part) — a part with multiple damage instances on
+    // the SAME photo becomes one crop covering all of them, same as single-image.
+    const tiles = namedPhotos.flatMap((p) => {
+      const view = p.side.toLowerCase();
+      const dets: any[] = (perViewDets[view] ?? []).map((d: any) => ({
+        bbox: d.bbox ?? [], damage: d.damage ?? "", part: d.part ?? "",
+        severity: d.severity ?? "", confidence: d.confidence ?? 0, part_roi: d.part_roi ?? null,
+      }));
+      return groupDetectionsByPart(dets).map((g, i) => ({ p, g, key: `${p.id}-${i}` }));
+    });
+    if (!tiles.length) {
+      return <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>;
+    }
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+        {tiles.map(({ p, g, key }) => (
+          <div key={key} onClick={() => setCropDetail({ src: p.preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+            <DamageCropTile src={p.preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+            <div style={{ marginTop: "6px", fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.04em" }}>{p.side}</div>
+            <div style={{ fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
+              {prettifyLabel(g.part)}
+              {g.instances.length > 1 && <span style={{ fontSize: "9px", fontWeight: 700, color: SUB, background: SOFT, borderRadius: "999px", padding: "1px 7px" }}>{g.instances.length}</span>}
+            </div>
+            <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(g.severity)} {g.damages.map((d) => d.replace(/_/g, " ")).join(" + ")}</div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -841,6 +902,33 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       return <LiveLogPanel lines={logLines} photos={logViewPhotos} multiView={viewMode === "multi"} />;
     }
 
+    // Upload-integrity hard stop: not a vehicle, wrong vehicle, or duplicate/
+    // mismatched views. Show ONLY the reason + a re-upload prompt — never the
+    // (possibly bogus) damage analysis, since the photo itself is in question.
+    if (intakeFailed) {
+      return (
+        <div style={{ textAlign: "center", padding: "48px 24px" }}>
+          <AlertTriangle size={36} color={RED} style={{ marginBottom: "16px" }} />
+          <div style={{ fontSize: "16px", fontWeight: 700, color: "#b91c1c", marginBottom: "10px" }}>
+            Upload rejected
+          </div>
+          <p style={{ fontSize: "13px", color: SUB, maxWidth: "460px", margin: "0 auto 24px", lineHeight: 1.6 }}>
+            {intakeFailureReason || "The uploaded photo(s) could not be verified against this claim."}
+          </p>
+          <button
+            onClick={() => resetInspection(selectedVehicle)}
+            style={{
+              background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
+              border: "none", borderRadius: "10px", padding: "10px 22px", fontSize: "13px",
+              fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "8px",
+            }}
+          >
+            <Camera size={15} /> Re-upload photos
+          </button>
+        </div>
+      );
+    }
+
     // Analyze done / Report — annotated stage with view chips
     return (
       <div>
@@ -849,8 +937,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>
           ) : (
             (() => {
-              const opts: { key: "boxes" | "masks" | "merged" | "3d"; label: string }[] = [
+              const opts: { key: "boxes" | "crops" | "masks" | "merged" | "3d"; label: string }[] = [
                 { key: "boxes", label: "Boxes" },
+                ...(showCropView && multiAllDetections.length > 0 ? [{ key: "crops" as const, label: "Crops" }] : []),
                 { key: "masks", label: "Masks" },
                 { key: "merged", label: "Union" },
                 ...(multiAllDetections.length > 0 ? [{ key: "3d" as const, label: "3D" }] : []),
@@ -870,6 +959,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                     })}
                   </div>
                   {view === "boxes" && MultiViewGrid()}
+                  {view === "crops" && MultiViewCropGrid()}
                   {view === "masks" && MultiViewImageGrid({ kind: "masked" })}
                   {view === "merged" && MultiViewImageGrid({ kind: "merged" })}
                   {view === "3d" && <SeverityHeatmap3D detections={multiAllDetections} />}
@@ -880,7 +970,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         ) : detections.length === 0 && results.length === 0 ? (
           <div>
             <AnnotatedImage src={preview} detections={[]} />
-            <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected in this photo.</div>
+            <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>
+              {warnings.some((w) => w.startsWith("NOT_A_VEHICLE:"))
+                ? "This photo doesn't appear to show a vehicle."
+                : "No visible damage was detected in this photo."}
+            </div>
           </div>
         ) : (activeView === "heatmap3d") ? (
           <div>
@@ -944,9 +1038,15 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           );
         })()}
 
-        {/* TEMP: human review to collect GEPA ground truth (single-image escalations only). */}
         {step === "analyze" && viewMode === "single" && reviewSessionId && (
-          <ReviewPanel sessionId={reviewSessionId} initialFindings={reviewFindings} />
+          <div style={{ marginTop: "14px", padding: "12px 14px", background: "#fef6e7", border: "1px solid #f5d58a", borderRadius: "12px" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#92600a", marginBottom: "4px" }}>
+              Escalated for human review
+            </div>
+            <p style={{ fontSize: "11px", color: "#92600a", margin: 0 }}>
+              This assessment needs verification by a claims reviewer before it's finalized. You'll be notified once it's reviewed.
+            </p>
+          </div>
         )}
 
         {step === "report" && <ReportExtras />}
@@ -1095,6 +1195,30 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
 
   // ── Right panel content (per step) ───────────────────────────────────────────
   function Panel() {
+    if (analysisDone && intakeFailed) {
+      return (
+        <div style={{ ...card, padding: "20px", display: "flex", flexDirection: "column", gap: "12px", height: "100%" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <AlertTriangle size={18} color={RED} />
+            <div style={{ fontSize: "14px", fontWeight: 700, color: "#b91c1c" }}>Upload rejected</div>
+          </div>
+          <p style={{ fontSize: "11.5px", color: SUB, lineHeight: 1.6 }}>
+            {intakeFailureReason || "The uploaded photo(s) could not be verified against this claim."}
+          </p>
+          <div style={{ flex: 1 }} />
+          <button
+            onClick={() => resetInspection(selectedVehicle)}
+            style={{
+              background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)",
+              border: "none", borderRadius: "10px", padding: "11px", fontSize: "13px", fontWeight: 700,
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
+            }}
+          >
+            <Camera size={15} /> Re-upload photos
+          </button>
+        </div>
+      );
+    }
     const title = step === "select" ? "Get started" : step === "upload" ? "Ready to analyse" : step === "analyze" ? (analysisDone ? "Assessment complete" : "AI Assessment") : "Inspection report";
     const detectedCount = Math.max(0, activeResults.length - removedFindings.size);
     const subtitle = step === "select" ? "Pick a vehicle and a photo" : step === "upload" ? "Run the vision model on your photo" : analysisDone ? `${detectedCount} ${detectedCount === 1 ? "region" : "regions"} detected` : "AI vision assessment";
@@ -1288,6 +1412,34 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         );
       })()}
 
+      {cropDetail && (
+        <div
+          onClick={() => setCropDetail(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(10,15,20,0.72)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ ...card, maxWidth: "800px", maxHeight: "85vh", overflowY: "auto", padding: "22px", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "14px" }}>
+              <div>
+                <div style={{ fontSize: "15px", fontWeight: 700, color: INK }}>{prettifyLabel(cropDetail.group.part)}</div>
+                <div style={{ fontSize: "11.5px", color: SUB, marginTop: "2px" }}>
+                  {cropDetail.group.instances.length} individual damage spot{cropDetail.group.instances.length !== 1 ? "s" : ""} on this part
+                </div>
+              </div>
+              <button onClick={() => setCropDetail(null)} aria-label="Close" style={{ width: "30px", height: "30px", borderRadius: "999px", border: "none", background: SOFT, color: SUB, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+              {cropDetail.group.instances.map((inst, i) => (
+                <div key={i}>
+                  <DamageCropTile src={cropDetail.src} bbox={inst.bbox} damages={[inst.damage]} confidence={inst.confidence} width={200} />
+                  <div style={{ marginTop: "6px", fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(inst.severity)} {inst.damage.replace(/_/g, " ")}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -41,6 +41,10 @@ export interface DetectionWithBBox {
   part: string;
   severity: string;
   confidence: number; // 0.0–1.0
+  // Grounding DINO's text-prompted box for this item's PART (pixel coords),
+  // when available — the crop-tile UI prefers this over `bbox` since it's the
+  // part's actual geometric location, not the VLM's own (looser) damage box.
+  part_roi?: number[] | null;
 }
 
 export interface InternalComponentEntry {
@@ -129,6 +133,10 @@ export interface FinalDamageReport {
   view?: string;                 // front_left|front_right|back_left|back_right|ambiguous
   view_confidence?: number;
   incident_assessment?: IncidentAssessment | null;
+  // Upload-integrity hard-stop (not a vehicle / wrong vehicle / duplicate views).
+  // When true, show ONLY intake_failure_reason + a re-upload prompt.
+  intake_failed?: boolean;
+  intake_failure_reason?: string | null;
 }
 
 // A completed job's `result` is the report directly, OR wraps it when escalated.
@@ -340,6 +348,8 @@ export interface MultiViewDamageReport {
   total_inference_s: number;
   warnings: string[];
   incident_assessment?: IncidentAssessment | null;
+  intake_failed?: boolean;
+  intake_failure_reason?: string | null;
 }
 
 /**
@@ -349,7 +359,7 @@ export interface MultiViewDamageReport {
  */
 export async function assessDamageMulti(
   views: { front?: File; left?: File; right?: File; rear?: File },
-  opts: { claimId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void; onLogUpdate?: (lines: string[]) => void } = {},
+  opts: { claimId?: string; vehicleId?: string; incidentDescription?: string; onJobStart?: (jobId: string) => void; onLogUpdate?: (lines: string[]) => void } = {},
   onProgress?: (elapsedS: number) => void,
   signal?: AbortSignal,
 ): Promise<MultiViewDamageReport> {
@@ -359,6 +369,7 @@ export async function assessDamageMulti(
   if (views.right) form.append("right", views.right);
   if (views.rear)  form.append("rear",  views.rear);
   if (opts.claimId) form.append("claim_id", opts.claimId);
+  if (opts.vehicleId) form.append("vehicle_id", opts.vehicleId);
   if (opts.incidentDescription?.trim())
     form.append("incident_description", opts.incidentDescription.trim());
 

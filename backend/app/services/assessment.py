@@ -46,6 +46,26 @@ async def run_assessment_job(
             claim_metadata["claim_id"] = claim_id
         if vehicle_id:
             claim_metadata["vehicle_id"] = vehicle_id
+            # Resolve the registered vehicle's color/make so the orchestrator can flag
+            # a photo that doesn't match the vehicle on file. Fail open on any DB hiccup.
+            try:
+                from ..models import Vehicle
+                from ..db import SessionLocal
+                _db = SessionLocal()
+                try:
+                    _veh = _db.query(Vehicle).filter(Vehicle.client_id == vehicle_id).first()
+                    if _veh and isinstance(_veh.data, dict):
+                        _reg = {}
+                        if _veh.data.get("color"):
+                            _reg["color"] = _veh.data["color"]
+                        if _veh.data.get("make"):
+                            _reg["make"] = _veh.data["make"]
+                        if _reg:
+                            claim_metadata["registered_vehicle"] = _reg
+                finally:
+                    _db.close()
+            except Exception as _ve:
+                logger.warning(f"Job {job_id}: could not resolve vehicle {vehicle_id!r}: {_ve}")
 
         def _log_cb(msg: str) -> None:
             state.push_log(job_id, msg)

@@ -247,6 +247,11 @@ OPTIONAL TOOLS (use any, none, or repeat — your choice):
   }
 
 VERIFY BEFORE YOU FINISH (do not just detect-then-terminate):
+  • Before calling Terminate, mentally sweep EVERY visible panel — hood, both
+    fenders, both bumpers, every visible door, grille, headlights/taillights,
+    mirrors, wheels — not just the first 1-2 obvious damages you noticed. A
+    photo often has more than one damaged panel; stopping after the most
+    severe hit is the most common way real damage gets missed.
   • After run_damage_detection, look at each damage you found. For any that is
     small, faint, partially hidden, or whose SEVERITY or CLASS you are not sure of,
     call zoom_region on it and look closer before you decide. Resolve your
@@ -852,6 +857,310 @@ def classify_view(image_path: str, config: dict) -> dict:
         "side_confidence": round(nose_c, 4),   # side_confidence == nose_confidence
         "landmarks": landmarks,
     }
+
+
+# ── Stage -1: vehicle-presence gate (stateless, deterministic) ─────────────────
+
+_VEHICLE_CONF_FLOOR = 0.5   # below this, treat as uncertain → fail open (assume vehicle)
+
+VEHICLE_PRESENCE_PROMPT = """You are looking at ONE photo. Answer a single perceptual
+question: does this photo show a car, truck, SUV, van, motorcycle, or other motor
+vehicle (any part of one — even a close-up crop of a bumper, door, or wheel counts)?
+
+Answer "no" for photos of anything else — people, animals, buildings, receipts,
+documents, interiors of a home, random objects, screenshots, etc. — even if the
+photo is otherwise clear and well-lit.
+
+Output ONLY this JSON:
+{
+  "is_vehicle": true | false,
+  "confidence": 0.0-1.0,
+  "reason": "short phrase, e.g. 'front bumper and grille visible' or 'shows a cat, no vehicle'"
+}"""
+
+
+def detect_vehicle_presence(image_path: str, config: dict) -> dict:
+    """
+    Stateless, DETERMINISTIC gate: does this photo contain a vehicle at all?
+
+    Runs before the damage-reasoning loop so non-vehicle uploads (pets, people,
+    documents, random objects) get a clear NOT_A_VEHICLE flag instead of silently
+    falling through as "no damage found". Fails OPEN on any error/uncertainty —
+    never blocks a legitimate upload just because this cheap pre-check hiccuped.
+
+    Returns: {is_vehicle: bool, confidence: float, reason: str}
+    """
+    default = {"is_vehicle": True, "confidence": 0.0, "reason": ""}
+
+    vlm_cfg = config.get("vlm", {})
+    max_dim = int(vlm_cfg.get("image_max_dim", 640))
+
+    try:
+        vlm_path = _resize_for_vlm(image_path, max_dim)
+        b64      = encode_image(vlm_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": VEHICLE_PRESENCE_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=150,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"detect_vehicle_presence: VLM call failed → assuming vehicle ({e})")
+        return default
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("detect_vehicle_presence: unparseable response → assuming vehicle")
+        return default
+
+    try:
+        confidence = float(parsed.get("confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+    is_vehicle = bool(parsed.get("is_vehicle", True))
+    reason = str(parsed.get("reason", ""))[:200]
+
+    # Low confidence → fail open (don't block a real upload on a shaky read).
+    if confidence < _VEHICLE_CONF_FLOOR:
+        is_vehicle = True
+
+    return {"is_vehicle": is_vehicle, "confidence": round(confidence, 4), "reason": reason}
+
+
+# ── Vehicle identity (color/body-type) — cross-view & registration checks ─────
+
+_IDENTITY_CONF_FLOOR = 0.5
+
+VEHICLE_IDENTITY_PROMPT = """You are looking at ONE photo of a vehicle. Answer three
+simple perceptual questions about THIS specific vehicle:
+
+1. COLOR — the vehicle's paint color. Use ONE simple common word: white, black,
+   silver, grey, red, blue, green, yellow, orange, brown, gold, maroon, or other.
+   Ignore reflections/lighting tint — judge the base paint color.
+2. BODY_TYPE — the vehicle's body style: sedan, suv, hatchback, pickup, van,
+   coupe, wagon, motorcycle, truck, or other.
+3. MAKE — the vehicle manufacturer/brand, ONLY if you can actually read a badge,
+   logo, or grille emblem in the photo (e.g. "kia", "maruti", "hyundai", "tata",
+   "honda", "toyota", "ford", "mahindra", "volkswagen", "renault", "skoda", "mg",
+   "nissan", "chevrolet", "bmw", "audi", "mercedes"). If NO badge/logo is legible
+   in this photo, return an empty string "" for make — do NOT guess from body
+   shape alone, that is unreliable.
+
+If the photo is too close-up/cropped to tell color or body_type confidently,
+still give your best guess but LOWER the confidence for that field.
+
+Output ONLY this JSON:
+{
+  "color": "...",
+  "color_confidence": 0.0-1.0,
+  "body_type": "...",
+  "body_type_confidence": 0.0-1.0,
+  "make": "... or empty string if no badge/logo visible",
+  "make_confidence": 0.0-1.0
+}"""
+
+
+def detect_vehicle_identity(image_path: str, config: dict) -> dict:
+    """
+    Stateless, DETERMINISTIC read of a photo's vehicle color + body type + (if a
+    badge/logo is legible) manufacturer.
+
+    Used to catch upload-integrity issues: photos of two different vehicles mixed
+    into one claim, or a claim's photos not matching the color/make on file for
+    the registered vehicle. Fails OPEN (empty/low-confidence) on any error — this
+    is a fraud/consistency signal, never a hard blocker.
+
+    Returns: {color, color_confidence, body_type, body_type_confidence, make, make_confidence}
+    """
+    empty = {
+        "color": "", "color_confidence": 0.0, "body_type": "", "body_type_confidence": 0.0,
+        "make": "", "make_confidence": 0.0,
+    }
+
+    vlm_cfg = config.get("vlm", {})
+    max_dim = int(vlm_cfg.get("image_max_dim", 640))
+
+    try:
+        vlm_path = _resize_for_vlm(image_path, max_dim)
+        b64      = encode_image(vlm_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": VEHICLE_IDENTITY_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=150,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"detect_vehicle_identity: VLM call failed → empty ({e})")
+        return empty
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("detect_vehicle_identity: unparseable response → empty")
+        return empty
+
+    color      = str(parsed.get("color", "")).strip().lower()
+    body_type  = str(parsed.get("body_type", "")).strip().lower()
+    make       = str(parsed.get("make", "")).strip().lower()
+    try:
+        color_conf = float(parsed.get("color_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        color_conf = 0.0
+    try:
+        body_conf  = float(parsed.get("body_type_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        body_conf = 0.0
+    try:
+        make_conf  = float(parsed.get("make_confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        make_conf = 0.0
+
+    if color_conf < _IDENTITY_CONF_FLOOR:
+        color = ""
+    if body_conf < _IDENTITY_CONF_FLOOR:
+        body_type = ""
+    if make_conf < _IDENTITY_CONF_FLOOR:
+        make = ""
+
+    return {
+        "color": color, "color_confidence": round(color_conf, 4),
+        "body_type": body_type, "body_type_confidence": round(body_conf, 4),
+        "make": make, "make_confidence": round(make_conf, 4),
+    }
+
+
+# ── Per-detection part verification (catches label/bbox mismatch) ──────────────
+
+_PART_VERIFY_CONF_FLOOR = 0.5
+# Tiny detections (e.g. a 17x14px "detached part" sliver) still need a real,
+# recognizable crop — a small percentage padding on a near-zero box gives
+# almost no extra context, and _zoom_region's own upscale then blows a
+# blurry sliver up ~20x. Pad up to at least this many px on each side first.
+_PART_VERIFY_MIN_CROP_PX = 220
+
+_PART_VERIFY_PROMPT = """You are looking at a CROPPED close-up region of a
+damaged vehicle. Identify which SINGLE vehicle part this crop actually shows —
+ignore any damage-type reasoning, just answer "what part is this a photo of".
+
+Valid parts (pick exactly one):
+""" + " | ".join(sorted(VALID_PARTS)) + """
+
+Output ONLY this JSON:
+{
+  "part": "...",
+  "confidence": 0.0-1.0
+}
+If genuinely unclear (e.g. too close-up to tell), still give your best guess but
+lower the confidence."""
+
+
+def verify_detection_part(image_path: str, bbox_pct: List[float], config: dict) -> dict:
+    """
+    Independent check: crop the image to THIS detection's own bbox and ask the
+    VLM what part that crop actually shows, then the caller compares it against
+    the part label the main damage-reasoning loop assigned. Catches cases where
+    the loop's bbox drifted onto a different part than the one it named (e.g. a
+    wheel close-up mislabeled "front_bumper").
+
+    Stateless, deterministic (temp=0). Fails open (empty part, confidence 0.0)
+    on any error or low confidence — never blocks the pipeline; caller decides
+    what to do with an empty result (skip correction).
+    """
+    empty = {"part": "", "confidence": 0.0}
+
+    try:
+        with Image.open(image_path) as img:
+            iw, ih = img.size
+        x1 = bbox_pct[0] / 100.0 * iw
+        y1 = bbox_pct[1] / 100.0 * ih
+        x2 = bbox_pct[2] / 100.0 * iw
+        y2 = bbox_pct[3] / 100.0 * ih
+
+        # Floor the box up to a minimum absolute size (centered on the original
+        # box) BEFORE handing it to _zoom_region, so a tiny detection still
+        # gets a real, identifiable crop instead of a wildly-upscaled blur.
+        bw, bh = x2 - x1, y2 - y1
+        pad_x = max((_PART_VERIFY_MIN_CROP_PX - bw) / 2, 0.0)
+        pad_y = max((_PART_VERIFY_MIN_CROP_PX - bh) / 2, 0.0)
+        bbox_px = [x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y]
+
+        cropped_path = _zoom_region(image_path, bbox_px, padding=0.15)
+    except Exception as e:
+        logger.warning(f"verify_detection_part: crop failed → skip ({e})")
+        return empty
+
+    vlm_cfg = config.get("vlm", {})
+    try:
+        b64 = encode_image(cropped_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": _PART_VERIFY_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=100,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"verify_detection_part: VLM call failed → skip ({e})")
+        return empty
+    finally:
+        import os as _os
+        try:
+            _os.remove(cropped_path)
+        except Exception:
+            pass
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("verify_detection_part: unparseable response → skip")
+        return empty
+
+    part = str(parsed.get("part", "")).strip().lower()
+    try:
+        conf = float(parsed.get("confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        conf = 0.0
+
+    if part not in VALID_PARTS or conf < _PART_VERIFY_CONF_FLOOR:
+        return empty
+
+    return {"part": part, "confidence": round(conf, 4)}
 
 
 def _zoom_region(image_path: str, bbox: List[float], padding: float = 0.12) -> str:

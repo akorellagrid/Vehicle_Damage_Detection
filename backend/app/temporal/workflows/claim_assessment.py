@@ -41,6 +41,8 @@ from temporalio.common import RetryPolicy
 with workflow.unsafe.imports_passed_through():
     from backend.app.temporal.activities.vlm_loop import (
         get_image_activity,
+        check_intake_activity,
+        build_rejected_report_activity,
         init_conversation_activity,
         init_conversation_with_corrections_activity,
         vlm_turn_activity,
@@ -113,6 +115,65 @@ class ClaimAssessmentWorkflow:
                 retry_policy=_FAST_RETRY,
             )
             return WorkflowState(status="failed", error=self._error)
+
+        # ── Stage 0a-1: upload-integrity gate ─────────────────────────────────
+        # Is this even a vehicle, and does it match the vehicle the claim is
+        # registered against? Checked BEFORE the damage-reasoning loop so a bad
+        # upload is rejected in ~5-10s instead of only being caught after the
+        # full 6-iteration VLM loop (~20-40s) already ran for nothing.
+        try:
+            intake: dict = await workflow.execute_activity(
+                check_intake_activity,
+                args=[inp.job_id, image_path, inp.vehicle_id],
+                start_to_close_timeout=timedelta(seconds=60),
+                retry_policy=_FAST_RETRY,
+            )
+        except Exception as exc:
+            workflow.logger.warning(f"Job {inp.job_id}: check_intake failed — {exc}. Proceeding anyway.")
+            intake = {"warnings": []}
+
+        if intake.get("warnings"):
+            try:
+                report_dict: dict = await workflow.execute_activity(
+                    build_rejected_report_activity,
+                    args=[inp.job_id, image_path, intake["warnings"]],
+                    start_to_close_timeout=timedelta(seconds=10),
+                    retry_policy=_FAST_RETRY,
+                )
+            except Exception as exc:
+                self._status = "failed"
+                self._error = f"build_rejected_report failed: {exc}"
+                await workflow.execute_activity(
+                    update_job_status_activity,
+                    args=[inp.job_id, "failed", None, self._error],
+                    start_to_close_timeout=timedelta(seconds=10),
+                    retry_policy=_FAST_RETRY,
+                )
+                return WorkflowState(status="failed", error=self._error)
+
+            result = AssessResult(report=report_dict, approval_decision="ESCALATE_TO_HUMAN")
+            self._report = report_dict
+
+            try:
+                session_id: str | None = await workflow.execute_activity(
+                    persist_images_activity,
+                    args=[inp.job_id, result],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=_FAST_RETRY,
+                )
+                self._session_id = session_id
+            except Exception as exc:
+                workflow.logger.warning(f"Job {inp.job_id}: image persist failed — {exc}")
+
+            await workflow.execute_activity(
+                persist_report_activity,
+                args=[inp.job_id, result, self._session_id],
+                start_to_close_timeout=timedelta(seconds=10),
+                retry_policy=RetryPolicy(maximum_attempts=3),
+            )
+
+            self._status = "pending_review"
+            return WorkflowState(status="pending_review", report=self._report, session_id=self._session_id)
 
         # ── Stage 0b: initialise conversation state ───────────────────────────
         # Admin correction re-runs seed the VLM with reviewer-confirmed detections

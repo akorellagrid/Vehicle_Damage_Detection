@@ -108,6 +108,107 @@ def get_image_activity(job_id: str) -> str:
     return path
 
 
+# ── Activity 1b: upload-integrity gate (BEFORE the damage-reasoning loop) ──────
+# Is this even a vehicle, and does it match the vehicle the claim is registered
+# against? Runs first so a bad upload (wrong car, no car) is rejected in ~5-10s
+# instead of only being caught after the full 6-iteration VLM loop (~20-40s) has
+# already run to completion for nothing.
+
+@activity.defn(name="check_intake")
+def check_intake_activity(job_id: str, image_path: str, vehicle_id: str | None) -> dict:
+    """Returns {"warnings": list[str]} — non-empty means the upload is rejected."""
+    from backend.app.core import config as app_config
+    from models.vlm_reasoning.pi_agent import detect_vehicle_presence, detect_vehicle_identity
+    from pipeline.vehicle_consistency import check_registered_vehicle_match
+
+    cfg = app_config.load_config()
+    warnings: list[str] = []
+
+    try:
+        vinfo = detect_vehicle_presence(image_path, cfg)
+        if not vinfo.get("is_vehicle", True):
+            reason = vinfo.get("reason", "")
+            warnings.append(
+                "NOT_A_VEHICLE: this photo does not appear to show a vehicle"
+                + (f" ({reason})." if reason else ".")
+                + " Escalating for human review."
+            )
+    except Exception as e:
+        logger.warning(f"Job {job_id}: detect_vehicle_presence failed — {e} — skipping this check")
+
+    if not warnings and vehicle_id:
+        try:
+            from backend.app.db import SessionLocal
+            from backend.app.models import Vehicle
+            db = SessionLocal()
+            try:
+                veh = db.query(Vehicle).filter(Vehicle.client_id == vehicle_id).first()
+                registered_vehicle = None
+                if veh and isinstance(veh.data, dict):
+                    reg = {}
+                    if veh.data.get("color"):
+                        reg["color"] = veh.data["color"]
+                    if veh.data.get("make"):
+                        reg["make"] = veh.data["make"]
+                    if reg:
+                        registered_vehicle = reg
+            finally:
+                db.close()
+            if registered_vehicle:
+                identity_info = detect_vehicle_identity(image_path, cfg)
+                warnings.extend(
+                    check_registered_vehicle_match({"main": identity_info}, registered_vehicle)
+                )
+        except Exception as e:
+            logger.warning(f"Job {job_id}: registered-vehicle check failed — {e}")
+
+    if warnings:
+        logger.warning(f"Job {job_id}: intake check REJECTED — {warnings}")
+    else:
+        logger.info(f"Job {job_id}: intake check passed")
+    return {"warnings": warnings}
+
+
+# ── Activity 1c: build a minimal report for a rejected upload ──────────────────
+# No VLM calls — pure Python. Used when check_intake_activity finds a problem,
+# so the workflow can skip straight to persistence without ever starting the
+# damage-reasoning loop.
+
+@activity.defn(name="build_rejected_report")
+def build_rejected_report_activity(job_id: str, image_path: str, warnings: list[str]) -> dict:
+    from pipeline.schema import FinalDamageReport
+    from pipeline.vehicle_consistency import extract_intake_failure_reason
+
+    report = FinalDamageReport(
+        image_path=image_path,
+        damage_part_map=[],
+        detections_with_bbox=[],
+        merged_detections=[],
+        total_min=0,
+        total_max=0,
+        currency="INR",
+        approval_decision="ESCALATE_TO_HUMAN",
+        tool_call_log=[],
+        iterations=[],
+        total_inference_s=0.0,
+        warnings=list(dict.fromkeys(warnings)),
+        raw_vlm_response=None,
+        annotated_image_path=None,
+        merged_image_path=None,
+        masked_image_path=None,
+        view="ambiguous",
+        view_confidence=0.0,
+        intake_failed=True,
+        intake_failure_reason=extract_intake_failure_reason(warnings),
+    )
+    logger.info(f"Job {job_id}: rejected report built — skipping VLM loop entirely")
+    try:
+        os.unlink(_img_path(job_id))
+    except Exception:
+        pass
+    return report.model_dump()
+
+
 # ── Activity 2: build initial conversation ────────────────────────────────────
 
 @activity.defn(name="init_conversation")
@@ -491,6 +592,41 @@ def finalize_report_activity(
             f"Job {job_id}: fallback to {len(damage_items)} vlm_detection(s) from detection pass"
         )
 
+    # Dedup near-duplicate Terminate items: the VLM routinely emits multiple
+    # entries for the SAME physical damage (same part, heavily overlapping
+    # box, sometimes a different damage_type label each time) — left unmerged
+    # this inflates cost and produces duplicate-looking crop tiles in the UI.
+    if damage_items:
+        from pipeline.dedup_detections import dedupe_damage_items
+        damage_items, dedup_warnings = dedupe_damage_items(damage_items)
+        if dedup_warnings:
+            logger.info(f"Job {job_id}: {dedup_warnings}")
+        warnings_list.extend(dedup_warnings)
+
+    # Part verification: does each detection's OWN crop actually show the part
+    # it's labeled with? Catches the loop's bbox drifting onto a different part
+    # than the one it named (e.g. a wheel closeup labeled "front_bumper"). One
+    # extra VLM call per detection — deliberate accuracy/latency tradeoff
+    # (confirmed). Auto-corrects on a confident disagreement; leaves the label
+    # alone on any failure/low confidence.
+    if damage_items:
+        from models.vlm_reasoning.pi_agent import verify_detection_part
+        for item in damage_items:
+            labeled_part = str(item.get("part", ""))
+            bbox_pct = item.get("bbox_pct")
+            if not labeled_part or not bbox_pct:
+                continue
+            result = verify_detection_part(image_path, bbox_pct, cfg)
+            seen_part = result.get("part", "")
+            if seen_part and seen_part != labeled_part:
+                item["part"] = seen_part
+                item["_needs_review"] = True
+                warnings_list.append(
+                    f"PART_MISMATCH: labeled '{labeled_part}' but the crop actually "
+                    f"shows '{seen_part}' ({round(result['confidence'] * 100)}% confidence) "
+                    "— corrected, flagged for review."
+                )
+
     # ── Stage 0 + 1b: corner-view classify + reconcile part sides ──────────────
     from models.vlm_reasoning.pi_agent import classify_view
     from pipeline.view_parts import reconcile_part
@@ -518,6 +654,29 @@ def finalize_report_activity(
                     f"VIEW_PART_MISMATCH: '{item['part']}' cannot normally appear in "
                     f"view '{view_label}' — kept but flagged for review."
                 )
+
+    # NOTE: the registered-vehicle identity check now runs upfront in
+    # check_intake_activity (before the damage-reasoning loop even starts — see
+    # ClaimAssessmentWorkflow). By the time this activity runs, intake has
+    # already passed, so there's no need to repeat that check here.
+
+    # ── Grounding DINO: real geometric box per PART (opt-in) ───────────────────
+    # The VLM already decided WHICH part is damaged; ground THAT part's actual
+    # location in the photo instead of trusting its own (often loose/mislabeled)
+    # damage bbox for crop-tile display. One DINO call per UNIQUE part (not per
+    # item). No-op when grounding_dino.enabled is false.
+    if damage_items:
+        from pipeline.grounding_dino import ground_and_refine_part
+        part_roi_cache: dict = {}
+        for item in damage_items:
+            part = str(item.get("part", ""))
+            if not part:
+                continue
+            if part not in part_roi_cache:
+                part_roi_cache[part] = ground_and_refine_part(image_path, part, cfg)
+            roi = part_roi_cache[part]
+            if roi:
+                item["_part_roi_px"] = roi
 
     # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ────
     # Group damages by part (one physical unit → one repair/replace decision + one
@@ -681,6 +840,7 @@ def finalize_report_activity(
             cost_min=pa.get("cost_min", 0),
             cost_max=pa.get("cost_max", 0),
             needs_review=bool(item.get("_needs_review", False)),
+            part_roi=item.get("_part_roi_px"),
         ))
 
     # costed: ONE entry per part (grouped), WITH breakdown + repair/replace decision.
@@ -808,6 +968,11 @@ def finalize_report_activity(
         if det_classes and str(it.get("damage_type", "")).lower() not in det_classes
     ]
     if not damage_items:
+        # NOTE: "is this even a vehicle" is now checked upfront in
+        # check_intake_activity, before the damage-reasoning loop ever starts —
+        # if that check had failed we'd never reach this activity. Zero damage
+        # items here means a genuine vehicle with no visible damage
+        # (EMPTY_DAMAGE_MAP warning already appended above).
         approval = "ESCALATE_TO_HUMAN"
     elif uncorroborated:
         approval = "ESCALATE_TO_HUMAN"
@@ -881,6 +1046,9 @@ def finalize_report_activity(
         f"items={len(costed)} min={total_min} max={total_max} INR"
     )
 
+    from pipeline.vehicle_consistency import extract_intake_failure_reason
+    _intake_reason = extract_intake_failure_reason(warnings_list)
+
     report = FinalDamageReport(
         image_path=image_path,
         damage_part_map=costed,
@@ -907,6 +1075,8 @@ def finalize_report_activity(
         incident_assessment=(
             IncidentAssessment(**incident_assessment) if incident_assessment else None
         ),
+        intake_failed=bool(_intake_reason),
+        intake_failure_reason=_intake_reason,
     )
 
     # Clean up all temp files for this job.
