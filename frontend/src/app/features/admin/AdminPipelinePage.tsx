@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Cpu, BarChart2, Clock, Repeat, Wrench, RefreshCw } from "lucide-react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
-  LineChart, Line, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
+  LineChart, Line,
 } from "recharts";
 import { AdminSidebar } from "./AdminSidebar";
 import { getPerformanceStats, PerformanceStats } from "./adminApi";
@@ -72,12 +72,6 @@ export function AdminPipelinePage({ adminName, onNavigate, onLogout }: Props) {
     label: new Date(d.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   }));
   const totalToolCalls = (perf?.tool_usage ?? []).reduce((s, t) => s + t.calls, 0);
-  const radarData = (perf?.tool_usage ?? []).map((t) => ({
-    tool: t.tool.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-    avg_calls_per_job: t.avg_calls_per_job,
-    success_rate: t.success_rate,
-    avg_elapsed_s: t.avg_elapsed_s,
-  }));
   const hasPerfData = (perf?.jobs_analyzed ?? 0) > 0;
 
   const tooltipStyle: React.CSSProperties = {
@@ -164,21 +158,6 @@ export function AdminPipelinePage({ adminName, onNavigate, onLogout }: Props) {
                 </ChartCard>
               </div>
 
-              <ChartCard title="Tool Usage Profile" subtitle="Average calls per job, by VLM tool (hover for success rate &amp; latency)">
-                {radarData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={300}>
-                    <RadarChart data={radarData} outerRadius="72%">
-                      <PolarGrid stroke={LINE} />
-                      <PolarAngleAxis dataKey="tool" tick={{ fontSize: 12, fill: SUB }} />
-                      <PolarRadiusAxis tick={{ fontSize: 10, fill: FAINT }} axisLine={false} />
-                      <Radar name="Avg calls/job" dataKey="avg_calls_per_job" stroke={PASTEL.blue} fill={PASTEL.blue} fillOpacity={0.35} />
-                      <Tooltip formatter={(val: number, _n, p: any) => [`${val} calls/job · ${p?.payload?.success_rate}% success · ${p?.payload?.avg_elapsed_s}s avg`, "Tool"]} contentStyle={tooltipStyle} />
-                    </RadarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div style={{ height: "220px", display: "flex", alignItems: "center", justifyContent: "center", color: FAINT, fontSize: "13px" }}>No tool calls recorded yet</div>
-                )}
-              </ChartCard>
             </>
           )}
         </div>

@@ -925,29 +925,6 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
 
         <div style={{ flex: 1 }} />
 
-        {/* Re-run AI — polling shows spinner+elapsed inline */}
-        <button
-          onClick={handleRerun}
-          disabled={rerunning || rerunPhase === "polling"}
-          style={{
-            display: "flex", alignItems: "center", gap: "6px",
-            padding: "7px 14px", borderRadius: "8px", border: "none",
-            fontSize: "12px", fontWeight: 700, cursor: rerunPhase === "polling" ? "default" : "pointer",
-            background: rerunPhase === "polling" ? "#eaf1fd" : "#232323",
-            color: rerunPhase === "polling" ? "#1d4ed8" : "#ffffff",
-            opacity: (rerunning) ? 0.7 : 1,
-          }}
-        >
-          {(rerunning || rerunPhase === "polling") ? <SpinIcon color={rerunPhase === "polling" ? "#1d4ed8" : "#ffffff"} /> : <RefreshCw size={12} />}
-          {rerunning
-            ? "Starting…"
-            : rerunPhase === "polling"
-              ? `AI Analyzing… ${rerunElapsed}s`
-              : rerunPhase === "done"
-                ? "Re-run Again"
-                : "Re-run AI"}
-        </button>
-
         {/* Sync to user */}
         <button
           onClick={handleSync}

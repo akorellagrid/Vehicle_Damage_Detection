@@ -31,9 +31,8 @@ import { AdminExportPage }        from "./AdminExportPage";
 import { AdminNotificationsPage } from "./AdminNotificationsPage";
 import { AdminSettingsPage }      from "./AdminSettingsPage";
 import { AdminChatPage }          from "./AdminChatPage";
-import { AdminComparativePage }   from "./AdminComparativePage";
 
-type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "pipeline" | "export" | "notifications" | "settings" | "chats" | "comparative";
+type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "pipeline" | "export" | "notifications" | "settings" | "chats";
 
 // The /admin and /users portals must never hold two live identities in the
 // same browser at once — otherwise editing the URL silently rides on
@@ -230,16 +229,6 @@ export function AdminApp() {
     return <AdminChatPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
   }
 
-  if (page === "comparative") {
-    return (
-      <AdminComparativePage
-        adminName={adminName}
-        onNavigate={handleNavigate}
-        onLogout={handleLogout}
-        onSelectJob={(id) => handleSelectJob(id, "comparative")}
-      />
-    );
-  }
 
   // Default: overview
   return (

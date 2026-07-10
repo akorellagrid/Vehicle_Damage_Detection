@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { CheckCircle, Clock, AlertTriangle, RefreshCw, Search, ClipboardList, Copy, Check } from "lucide-react";
-import { listJobs, JobSummary, overrideDecision } from "./adminApi";
+import { Clock, AlertTriangle, RefreshCw, Search, ClipboardList, Copy, Check } from "lucide-react";
+import { listJobs, JobSummary } from "./adminApi";
 import { AdminSidebar } from "./AdminSidebar";
-import { PASTEL, PASTEL_TINT, PASTEL_BADGE, ADMIN_BG, ADMIN_ACCENT } from "./adminTheme";
+import { PASTEL, PASTEL_TINT, PASTEL_BADGE, ADMIN_BG } from "./adminTheme";
 
 interface Props {
   onSelectJob: (jobId: string) => void;
@@ -122,9 +122,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
   const [searchQuery,     setSearchQuery]     = useState("");
   const [statusFilter,    setStatusFilter]    = useState("");
   const [decisionFilter,  setDecisionFilter]  = useState("");
-  const [selected,        setSelected]        = useState<Set<string>>(new Set());
-  const [batchLoading,    setBatchLoading]    = useState(false);
-  const [confirmAction,   setConfirmAction]   = useState<"ADMIN_APPROVED" | "ADMIN_REJECTED" | null>(null);
 
   async function loadJobs() {
     setLoading(true);
@@ -132,7 +129,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
     try {
       const data = await listJobs(uncorrectedOnly);
       setJobs(data.jobs);
-      setSelected(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load jobs");
     } finally {
@@ -178,53 +174,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
     processing: jobs.filter((j) => j.status === "processing" || j.status === "queued").length,
   };
 
-  // ── Batch ops ─────────────────────────────────────────────────────────────
-
-  const completeVisible = filtered.filter((j) => j.status === "complete");
-  const allCompleteSelected = completeVisible.length > 0 && completeVisible.every((j) => selected.has(j.job_id));
-
-  function toggleSelectAll() {
-    if (allCompleteSelected) {
-      setSelected((prev) => {
-        const next = new Set(prev);
-        completeVisible.forEach((j) => next.delete(j.job_id));
-        return next;
-      });
-    } else {
-      setSelected((prev) => {
-        const next = new Set(prev);
-        completeVisible.forEach((j) => next.add(j.job_id));
-        return next;
-      });
-    }
-  }
-
-  function toggleSelect(jobId: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(jobId)) next.delete(jobId); else next.add(jobId);
-      return next;
-    });
-  }
-
-  async function batchDecision(decision: "ADMIN_APPROVED" | "ADMIN_REJECTED") {
-    setBatchLoading(true);
-    try {
-      await Promise.all([...selected].map((id) => overrideDecision(id, decision)));
-      await loadJobs();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Batch operation failed");
-    } finally {
-      setBatchLoading(false);
-      setConfirmAction(null);
-    }
-  }
-
-  // Selected-job summary for the confirmation dialog
-  const selectedJobs  = jobs.filter((j) => selected.has(j.job_id));
-  const selTotalMin   = selectedJobs.reduce((s, j) => s + (j.total_min ?? 0), 0);
-  const selTotalMax   = selectedJobs.reduce((s, j) => s + (j.total_max ?? 0), 0);
-
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: ADMIN_BG, overflow: "hidden" }}>
       <AdminSidebar adminName={adminName} activePage="jobs" onNavigate={onNavigate} onLogout={onLogout} />
@@ -237,21 +186,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
             <div style={{ fontSize: "11px", color: "#685D54" }}>Review and manage assessment jobs</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {selected.size > 0 && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "4px" }}>
-                <span style={{ fontSize: "13px", color: "#685D54" }}>{selected.size} selected</span>
-                <button disabled={batchLoading}
-                  onClick={() => setConfirmAction("ADMIN_APPROVED")}
-                  style={{ padding: "6px 14px", background: ADMIN_ACCENT, color: "#232323", border: "none", borderRadius: "7px", fontSize: "12px", fontWeight: 700, cursor: batchLoading ? "not-allowed" : "pointer", opacity: batchLoading ? 0.7 : 1 }}>
-                  Approve Selected
-                </button>
-                <button disabled={batchLoading}
-                  onClick={() => setConfirmAction("ADMIN_REJECTED")}
-                  style={{ padding: "6px 14px", background: PASTEL.pink, color: "#232323", border: "none", borderRadius: "7px", fontSize: "12px", fontWeight: 700, cursor: batchLoading ? "not-allowed" : "pointer", opacity: batchLoading ? 0.7 : 1 }}>
-                  Reject Selected
-                </button>
-              </div>
-            )}
             {loading && <RefreshCw size={14} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa", flexShrink: 0 }} />}
           </div>
         </div>
@@ -308,13 +242,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr style={{ position: "sticky", top: 0, zIndex: 1 }}>
-                    {/* Checkbox column */}
-                    <th style={{ padding: "9px 12px", textAlign: "center", borderBottom: "1px solid rgba(0,0,0,0.05)", width: "36px", background: "#EFE8DC", position: "sticky", top: 0 }}>
-                      <input type="checkbox"
-                        checked={allCompleteSelected}
-                        onChange={toggleSelectAll}
-                        style={{ accentColor: "#232323", width: "14px", height: "14px", cursor: "pointer" }} />
-                    </th>
                     {["Job ID", "Claim ID", "Status", "Detections", "Decision", "Cost (INR)", "Age", "Created", "Action"].map((h) => (
                       <th key={h} style={{ padding: "9px 16px", textAlign: "left", fontSize: "10px", fontWeight: 700, color: "#685D54", letterSpacing: "0.06em", borderBottom: "1px solid rgba(0,0,0,0.05)", whiteSpace: "nowrap", background: "#EFE8DC", position: "sticky", top: 0 }}>{h}</th>
                     ))}
@@ -323,7 +250,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                 <tbody>
                   {filtered.length === 0 && !loading && (
                     <tr>
-                      <td colSpan={10} style={{ padding: "48px", textAlign: "center", color: "#aaaaaa", fontSize: "14px" }}>
+                      <td colSpan={9} style={{ padding: "48px", textAlign: "center", color: "#aaaaaa", fontSize: "14px" }}>
                         No jobs found.
                       </td>
                     </tr>
@@ -331,21 +258,11 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                   {filtered.map((job, idx) => {
                     const sla = slaText(job.created_at, job.status);
                     const borderColor = rowBorderColor(job);
-                    const isSelected = selected.has(job.job_id);
                     return (
                       <tr key={job.job_id}
-                        style={{ borderBottom: idx < filtered.length - 1 ? "1px solid rgba(130,110,88,0.07)" : "none", borderLeft: `3px solid ${borderColor}`, background: isSelected ? PASTEL_TINT.gold : "transparent" }}
-                        onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "#EFE8DC"; }}
-                        onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}>
-
-                        {/* Checkbox */}
-                        <td style={{ padding: "12px 12px", textAlign: "center" }}>
-                          {job.status === "complete" && (
-                            <input type="checkbox" checked={isSelected}
-                              onChange={() => toggleSelect(job.job_id)}
-                              style={{ accentColor: "#232323", width: "14px", height: "14px", cursor: "pointer" }} />
-                          )}
-                        </td>
+                        style={{ borderBottom: idx < filtered.length - 1 ? "1px solid rgba(130,110,88,0.07)" : "none", borderLeft: `3px solid ${borderColor}`, background: "transparent" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "#EFE8DC"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
 
                         {/* Job ID + copy */}
                         <td style={{ padding: "12px 16px" }}>
@@ -382,9 +299,9 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                         <td style={{ padding: "12px 16px" }}>
                           {(job.status === "complete" || job.status === "pending_review")
                             ? <button id={`review-btn-${job.job_id}`} onClick={() => onSelectJob(job.job_id)}
-                                style={{ padding: "7px 16px", background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-                                onMouseEnter={(e) => { e.currentTarget.style.background = "#000000"; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.background = "#232323"; }}>
+                                style={{ padding: "7px 16px", background: "var(--admin-accent, #232323)", color: "var(--admin-accent-fg, #ffffff)", border: "none", borderRadius: "8px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", transition: "opacity 0.15s" }}
+                                onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}>
                                 Review
                               </button>
                             : <span style={{ color: "#aaaaaa", fontSize: "12px" }}>—</span>}
@@ -404,42 +321,6 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
           </div>
         </div>
       </div>
-
-      {/* Batch confirmation dialog */}
-      {confirmAction && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
-          onClick={() => { if (!batchLoading) setConfirmAction(null); }}>
-          <div onClick={(e) => e.stopPropagation()}
-            style={{ background: "#ffffff", borderRadius: "14px", padding: "24px", width: "380px", maxWidth: "90vw", boxShadow: "0 12px 40px rgba(0,0,0,0.25)", fontFamily: "inherit" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
-              <div style={{ width: "36px", height: "36px", borderRadius: "9px", background: confirmAction === "ADMIN_APPROVED" ? PASTEL_TINT.green : PASTEL_TINT.pink, display: "flex", alignItems: "center", justifyContent: "center", color: confirmAction === "ADMIN_APPROVED" ? PASTEL_BADGE.green[1] : PASTEL_BADGE.pink[1], flexShrink: 0 }}>
-                {confirmAction === "ADMIN_APPROVED" ? <CheckCircle size={18} /> : <AlertTriangle size={18} />}
-              </div>
-              <div style={{ fontSize: "16px", fontWeight: 700, color: "#232323" }}>
-                {confirmAction === "ADMIN_APPROVED" ? "Approve selected jobs?" : "Reject selected jobs?"}
-              </div>
-            </div>
-            <div style={{ fontSize: "13px", color: "#685D54", lineHeight: 1.6, marginBottom: "20px" }}>
-              You are about to <strong>{confirmAction === "ADMIN_APPROVED" ? "approve" : "reject"}</strong> <strong>{selected.size}</strong> job{selected.size === 1 ? "" : "s"}.
-              {(selTotalMin > 0 || selTotalMax > 0) && (
-                <> Combined estimated cost: <strong>₹{selTotalMin.toLocaleString()}–{selTotalMax.toLocaleString()}</strong>.</>
-              )}
-              <br />This overrides the current decision and cannot be undone here.
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-              <button disabled={batchLoading} onClick={() => setConfirmAction(null)}
-                style={{ padding: "8px 16px", background: "#EFE8DC", color: "#232323", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 600, cursor: batchLoading ? "not-allowed" : "pointer" }}>
-                Cancel
-              </button>
-              <button disabled={batchLoading} onClick={() => batchDecision(confirmAction)}
-                style={{ padding: "8px 18px", background: confirmAction === "ADMIN_APPROVED" ? PASTEL.green : PASTEL.pink, color: "#232323", border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 700, cursor: batchLoading ? "not-allowed" : "pointer", opacity: batchLoading ? 0.7 : 1, display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                {batchLoading && <RefreshCw size={13} style={{ animation: "spin 1s linear infinite" }} />}
-                {confirmAction === "ADMIN_APPROVED" ? "Approve" : "Reject"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
