@@ -593,10 +593,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       <>
         {activeView === "boxes" && <AnnotatedImage src={preview} detections={detections} />}
         {activeView === "crops" && preview && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "12px" }}>
             {groupDetectionsByPart(detections).map((g, i) => (
-              <div key={i} onClick={() => setCropDetail({ src: preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
-                <DamageCropTile src={preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+              <div key={i} onClick={() => setCropDetail({ src: preview, group: g })} style={{ cursor: "pointer", minWidth: 0 }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+                <DamageCropTile src={preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} fill />
                 <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
                   {prettifyLabel(g.part)}
                   {g.instances.length > 1 && <span style={{ fontSize: "9px", fontWeight: 700, color: SUB, background: SOFT, borderRadius: "999px", padding: "1px 7px" }}>{g.instances.length}</span>}
@@ -685,10 +685,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       return <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>;
     }
     return (
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "12px" }}>
         {tiles.map(({ p, g, key }) => (
-          <div key={key} onClick={() => setCropDetail({ src: p.preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
-            <DamageCropTile src={p.preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+          <div key={key} onClick={() => setCropDetail({ src: p.preview, group: g })} style={{ cursor: "pointer", minWidth: 0 }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+            <DamageCropTile src={p.preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} fill />
             <div style={{ marginTop: "6px", fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.04em" }}>{p.side}</div>
             <div style={{ fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
               {prettifyLabel(g.part)}
@@ -1429,10 +1429,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                 <X size={15} />
               </button>
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "12px" }}>
               {cropDetail.group.instances.map((inst, i) => (
-                <div key={i}>
-                  <DamageCropTile src={cropDetail.src} bbox={inst.bbox} damages={[inst.damage]} confidence={inst.confidence} width={200} />
+                <div key={i} style={{ minWidth: 0 }}>
+                  <DamageCropTile src={cropDetail.src} bbox={inst.bbox} damages={[inst.damage]} confidence={inst.confidence} fill />
                   <div style={{ marginTop: "6px", fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(inst.severity)} {inst.damage.replace(/_/g, " ")}</div>
                 </div>
               ))}

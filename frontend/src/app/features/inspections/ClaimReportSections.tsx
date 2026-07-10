@@ -15,10 +15,10 @@ function CropTiles({ src, detections, sourceSize }: { src: string; detections: C
   return (
     <div style={{ marginTop: "12px" }}>
       <div style={overlayLabel}>Cropped Damage</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "10px" }}>
         {groups.map((g, i) => (
-          <div key={i}>
-            <DamageCropTile src={src} bbox={g.partRoi ?? g.bbox} sourceSize={sourceSize} damages={g.damages} confidence={g.confidence} width={160} />
+          <div key={i} style={{ minWidth: 0 }}>
+            <DamageCropTile src={src} bbox={g.partRoi ?? g.bbox} sourceSize={sourceSize} damages={g.damages} confidence={g.confidence} fill />
             <div style={{ marginTop: "4px", fontSize: "10px", fontWeight: 700, color: "#0a0a0a" }}>{prettifyLabel(g.part)}</div>
           </div>
         ))}

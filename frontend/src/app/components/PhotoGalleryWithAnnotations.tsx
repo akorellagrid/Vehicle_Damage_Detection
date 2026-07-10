@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ZoomIn, ZoomOut, Maximize2, Box as BoxIcon, Layers, Camera, Boxes } from "lucide-react";
+import { ZoomIn, ZoomOut, Maximize2, Box as BoxIcon, Layers, Camera, Boxes, Crop } from "lucide-react";
 import { jobMaskedImageUrl, jobMergedImageUrl, prettifyLabel } from "../lib/api";
 import type { Claim, ClaimDetection } from "../lib/claimsStore";
 import { SeverityHeatmap3D } from "../features/inspections/SeverityHeatmap3D";
+import { DamageCropTile } from "../features/inspections/DamageCropTile";
+import { groupDetectionsByPart } from "../lib/groupDetections";
 
 const CLASS_COLORS: Record<string, string> = {
   dent: "#dd8a37", scratch: "#759e1d", crack: "#1775ba", glass_shatter: "#7e53d4",
@@ -11,7 +13,7 @@ const CLASS_COLORS: Record<string, string> = {
 };
 const colorFor = (d: string) => CLASS_COLORS[d?.toLowerCase()] ?? "#ef4444";
 
-type Mode = "original" | "boxes" | "masks" | "union" | "3d";
+type Mode = "original" | "boxes" | "crops" | "masks" | "union" | "3d";
 
 interface Photo {
   name: string;
@@ -57,6 +59,7 @@ export function PhotoGalleryWithAnnotations({ claim }: { claim: Claim }) {
   const modes: { key: Mode; label: string; icon: React.ReactNode; show: boolean }[] = [
     { key: "original", label: "Original", icon: <Camera size={13} />, show: true },
     { key: "boxes", label: "Boxes", icon: <BoxIcon size={13} />, show: anyDet },
+    { key: "crops", label: "Close-ups", icon: <Crop size={13} />, show: anyDet },
     { key: "masks", label: "Masks", icon: <Layers size={13} />, show: anyMask },
     { key: "union", label: "Union", icon: <Layers size={13} />, show: anyUnion },
     { key: "3d", label: "3D", icon: <Boxes size={13} />, show: anyDet },
@@ -174,9 +177,9 @@ export function PhotoGalleryWithAnnotations({ claim }: { claim: Claim }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: mode === "boxes" ? "minmax(0, 1.7fr) minmax(240px, 1fr)" : "1fr", gap: "18px", alignItems: "start" }}>
       {/* ── Left: viewer ────────────────────────────────────────────────────── */}
-      {/* Boxes keeps the 2-col grid; Original/Masks/Union go full-width but are
-          capped so a landscape photo doesn't blow up huge (3D fills fully). */}
-      <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "10px", width: "100%", maxWidth: mode === "boxes" || mode === "3d" ? "none" : "860px", margin: mode === "boxes" || mode === "3d" ? "0" : "0 auto" }}>
+      {/* Boxes keeps the 2-col grid; Close-ups/3D fill full width; Original/Masks/
+          Union go full-width but are capped so a landscape photo doesn't blow up huge. */}
+      <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "10px", width: "100%", maxWidth: mode === "boxes" || mode === "3d" || mode === "crops" ? "none" : "860px", margin: mode === "boxes" || mode === "3d" || mode === "crops" ? "0" : "0 auto" }}>
         {/* Overlay toggles */}
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           {modes.map((m) => (
@@ -188,6 +191,8 @@ export function PhotoGalleryWithAnnotations({ claim }: { claim: Claim }) {
 
         {mode === "3d" ? (
           <SeverityHeatmap3D detections={allDetections} />
+        ) : mode === "crops" ? (
+          <CropsView photos={photos} />
         ) : (
           <>
             {/* Zoomable viewport */}
@@ -347,6 +352,49 @@ export function PhotoGalleryWithAnnotations({ claim }: { claim: Claim }) {
         </div>
       </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * "Close-ups" tab — one zoomed, aspect-uniform crop per damaged PART (a part
+ * with several damage instances becomes one crop covering all of them). Reuses
+ * DamageCropTile so these match the live Inspection page and the exported report.
+ * `imgW/imgH` is the ORIGINAL bbox coordinate space; DamageCropTile rescales
+ * against the (possibly downscaled) stored thumbnail internally.
+ */
+function CropsView({ photos }: { photos: Photo[] }) {
+  const withDamage = photos.filter((p) => p.detections.length > 0);
+  if (!withDamage.length) {
+    return (
+      <div style={{ padding: "32px", textAlign: "center", color: "#685D54", fontSize: "13px", background: "#ffffff", border: "1px solid #E5DED2", borderRadius: "12px" }}>
+        No damage close-ups for this claim.
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+      {withDamage.map((p) => {
+        const groups = groupDetectionsByPart(p.detections);
+        return (
+          <div key={p.name}>
+            {photos.length > 1 && (
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "10px" }}>
+                {prettifyLabel(p.name)} · {groups.length} area{groups.length === 1 ? "" : "s"}
+              </div>
+            )}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px" }}>
+              {groups.map((g, i) => (
+                <div key={i} style={{ minWidth: 0 }}>
+                  <DamageCropTile src={p.src} bbox={g.partRoi ?? g.bbox} sourceSize={{ w: p.imgW, h: p.imgH }} damages={g.damages} confidence={g.confidence} fill />
+                  <div style={{ marginTop: "6px", fontSize: "11.5px", fontWeight: 700, color: "#232323" }}>{prettifyLabel(g.part)}</div>
+                  <div style={{ fontSize: "10px", color: "#685D54", textTransform: "capitalize" }}>{g.severity} · {g.damages.map((d) => d.replace(/_/g, " ")).join(" + ")}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
