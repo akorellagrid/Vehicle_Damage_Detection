@@ -41,6 +41,10 @@ export interface DetectionWithBBox {
   part: string;
   severity: string;
   confidence: number; // 0.0–1.0
+  // Grounding DINO's text-prompted box for this item's PART (pixel coords),
+  // when available — the crop-tile UI prefers this over `bbox` since it's the
+  // part's actual geometric location, not the VLM's own (looser) damage box.
+  part_roi?: number[] | null;
 }
 
 export interface InternalComponentEntry {

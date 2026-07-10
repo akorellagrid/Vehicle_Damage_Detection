@@ -592,6 +592,41 @@ def finalize_report_activity(
             f"Job {job_id}: fallback to {len(damage_items)} vlm_detection(s) from detection pass"
         )
 
+    # Dedup near-duplicate Terminate items: the VLM routinely emits multiple
+    # entries for the SAME physical damage (same part, heavily overlapping
+    # box, sometimes a different damage_type label each time) — left unmerged
+    # this inflates cost and produces duplicate-looking crop tiles in the UI.
+    if damage_items:
+        from pipeline.dedup_detections import dedupe_damage_items
+        damage_items, dedup_warnings = dedupe_damage_items(damage_items)
+        if dedup_warnings:
+            logger.info(f"Job {job_id}: {dedup_warnings}")
+        warnings_list.extend(dedup_warnings)
+
+    # Part verification: does each detection's OWN crop actually show the part
+    # it's labeled with? Catches the loop's bbox drifting onto a different part
+    # than the one it named (e.g. a wheel closeup labeled "front_bumper"). One
+    # extra VLM call per detection — deliberate accuracy/latency tradeoff
+    # (confirmed). Auto-corrects on a confident disagreement; leaves the label
+    # alone on any failure/low confidence.
+    if damage_items:
+        from models.vlm_reasoning.pi_agent import verify_detection_part
+        for item in damage_items:
+            labeled_part = str(item.get("part", ""))
+            bbox_pct = item.get("bbox_pct")
+            if not labeled_part or not bbox_pct:
+                continue
+            result = verify_detection_part(image_path, bbox_pct, cfg)
+            seen_part = result.get("part", "")
+            if seen_part and seen_part != labeled_part:
+                item["part"] = seen_part
+                item["_needs_review"] = True
+                warnings_list.append(
+                    f"PART_MISMATCH: labeled '{labeled_part}' but the crop actually "
+                    f"shows '{seen_part}' ({round(result['confidence'] * 100)}% confidence) "
+                    "— corrected, flagged for review."
+                )
+
     # ── Stage 0 + 1b: corner-view classify + reconcile part sides ──────────────
     from models.vlm_reasoning.pi_agent import classify_view
     from pipeline.view_parts import reconcile_part
@@ -624,6 +659,24 @@ def finalize_report_activity(
     # check_intake_activity (before the damage-reasoning loop even starts — see
     # ClaimAssessmentWorkflow). By the time this activity runs, intake has
     # already passed, so there's no need to repeat that check here.
+
+    # ── Grounding DINO: real geometric box per PART (opt-in) ───────────────────
+    # The VLM already decided WHICH part is damaged; ground THAT part's actual
+    # location in the photo instead of trusting its own (often loose/mislabeled)
+    # damage bbox for crop-tile display. One DINO call per UNIQUE part (not per
+    # item). No-op when grounding_dino.enabled is false.
+    if damage_items:
+        from pipeline.grounding_dino import ground_and_refine_part
+        part_roi_cache: dict = {}
+        for item in damage_items:
+            part = str(item.get("part", ""))
+            if not part:
+                continue
+            if part not in part_roi_cache:
+                part_roi_cache[part] = ground_and_refine_part(image_path, part, cfg)
+            roi = part_roi_cache[part]
+            if roi:
+                item["_part_roi_px"] = roi
 
     # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ────
     # Group damages by part (one physical unit → one repair/replace decision + one
@@ -787,6 +840,7 @@ def finalize_report_activity(
             cost_min=pa.get("cost_min", 0),
             cost_max=pa.get("cost_max", 0),
             needs_review=bool(item.get("_needs_review", False)),
+            part_roi=item.get("_part_roi_px"),
         ))
 
     # costed: ONE entry per part (grouped), WITH breakdown + repair/replace decision.

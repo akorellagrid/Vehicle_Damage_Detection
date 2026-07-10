@@ -30,6 +30,8 @@ import {
   type DetectionCorrection,
   type CorrectionType,
 } from "./adminApi";
+import { DamageCropTile } from "../inspections/DamageCropTile";
+import { groupDetectionsByPart } from "../../lib/groupDetections";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -117,7 +119,7 @@ function applyDrag(orig: number[], mode: DragMode, dx: number, dy: number): numb
 }
 
 type ImageTab = "original" | "annotated" | "masked" | "merged";
-type RightTab = "overview" | "detections" | "audit";
+type RightTab = "overview" | "detections" | "crops" | "audit";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -1118,7 +1120,7 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
         <div style={{ flex: "0 0 360px", display: "flex", flexDirection: "column", padding: "18px 18px 18px 10px", gap: "12px", overflow: "hidden", borderLeft: "1px solid #EAE0D2", background: "#faf8f4" }}>
 
           <TabBar
-            tabs={[["detections",`Detections (${activeDets.length})`],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
+            tabs={[["detections",`Detections (${activeDets.length})`],["crops","Crops"],["audit",`Audit (${auditLog.length})`]] as [RightTab,string][]}
             active={rightTab}
             onSelect={setRightTab}
           />
@@ -1166,6 +1168,25 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
                 <Plus size={13} /> Add Detection (Draw on Image)
               </button>
             </>}
+
+            {/* ── CROPS ────────────────────────────────────────────────── */}
+            {rightTab === "crops" && (
+              activeDets.length === 0 || !imgSrc
+                ? <Card title=""><div style={{ textAlign: "center", padding: "24px 0", color: "#aaaaaa" }}><Eye size={26} style={{ marginBottom: "8px" }} /><p style={{ fontSize: "12px" }}>No detections to crop{!imgSrc ? " (image not loaded)" : ""}.</p></div></Card>
+                : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    {groupDetectionsByPart(activeDets).map((g, i) => (
+                      <div key={i}>
+                        {/* imgSrc is the full-res original — bbox already matches its
+                            pixel space, so no sourceSize rescale is needed here (unlike
+                            Claims/Reports, which crop from a downscaled thumbnail). */}
+                        <DamageCropTile src={imgSrc} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} width={160} />
+                        <div style={{ marginTop: "4px", fontSize: "10px", fontWeight: 700, color: "#232323" }}>{prettify(g.part)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )
+            )}
 
             {/* ── AUDIT ────────────────────────────────────────────────── */}
             {rightTab === "audit" && (

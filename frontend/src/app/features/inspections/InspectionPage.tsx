@@ -16,6 +16,9 @@ import {
   type DetectionWithBBox,
 } from "../../lib/api";
 import { AnnotatedImage, CLASS_COLORS } from "./AnnotatedImage";
+import { DamageCropTile } from "./DamageCropTile";
+import { groupDetectionsByPart, type PartGroup } from "../../lib/groupDetections";
+import { getUiConfig } from "../../lib/uiConfigStore";
 import { SeverityHeatmap3D } from "./SeverityHeatmap3D";
 import { CostEstimationTable, DecisionBadge } from "./CostEstimationTable";
 import {
@@ -307,7 +310,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       })),
     [multiReport],
   );
-  const [multiView, setMultiView] = useState<"boxes" | "masks" | "merged" | "3d">("boxes");
+  const [multiView, setMultiView] = useState<"boxes" | "crops" | "masks" | "merged" | "3d">("boxes");
+  // Crop-tile drill-down: click a part's tile to see each individual damage
+  // instance on it cropped separately (e.g. 3 distinct dents on one bumper).
+  const [cropDetail, setCropDetail] = useState<{ src: string; group: PartGroup } | null>(null);
 
   // ── User-adjustable estimate: per-part repair/replace + remove, total recomputes live ──
   const [removedFindings, setRemovedFindings] = useState<Set<number>>(new Set());
@@ -373,8 +379,10 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   };
 
   // ── Image view toggles (vertical chips) ──────────────────────────────────────
+  const showCropView = getUiConfig().showCropView;
   const views = [
     { key: "boxes" as const, label: "Boxes", show: true },
+    { key: "crops" as const, label: "Crops", show: showCropView && detections.length > 0 },
     { key: "mask" as const, label: "Mask", show: !!maskUrl && !maskFailed },
     { key: "merged" as const, label: "Merged", show: !!mergedUrl && !mergedFailed },
     { key: "heatmap3d" as const, label: "3D", show: detections.length > 0 },
@@ -577,6 +585,20 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     return (
       <>
         {activeView === "boxes" && <AnnotatedImage src={preview} detections={detections} />}
+        {activeView === "crops" && preview && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+            {groupDetectionsByPart(detections).map((g, i) => (
+              <div key={i} onClick={() => setCropDetail({ src: preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+                <DamageCropTile src={preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+                <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
+                  {prettifyLabel(g.part)}
+                  {g.instances.length > 1 && <span style={{ fontSize: "9px", fontWeight: 700, color: SUB, background: SOFT, borderRadius: "999px", padding: "1px 7px" }}>{g.instances.length}</span>}
+                </div>
+                <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(g.severity)} {g.damages.map((d) => d.replace(/_/g, " ")).join(" + ")}</div>
+              </div>
+            ))}
+          </div>
+        )}
         {activeView === "heatmap3d" && <SeverityHeatmap3D detections={detections} />}
         {activeView === "mask" && maskUrl && <img src={maskUrl} alt="SAM2 mask" onError={() => setInspectionState({ maskFailed: true })} style={overlayImgStyle} />}
         {activeView === "merged" && mergedUrl && <img src={mergedUrl} alt="Merged overlay" onError={() => setInspectionState({ mergedFailed: true })} style={overlayImgStyle} />}
@@ -632,6 +654,40 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             </div>
           );
         })}
+      </div>
+    );
+  }
+
+  // ── Multi-view: zoomed-in crop tile per detected damage, grouped by side ────
+  function MultiViewCropGrid() {
+    if (!namedPhotos.length) return null;
+    const perViewDets = multiReport?.per_view_detections ?? {};
+    // One tile per (side, part) — a part with multiple damage instances on
+    // the SAME photo becomes one crop covering all of them, same as single-image.
+    const tiles = namedPhotos.flatMap((p) => {
+      const view = p.side.toLowerCase();
+      const dets: any[] = (perViewDets[view] ?? []).map((d: any) => ({
+        bbox: d.bbox ?? [], damage: d.damage ?? "", part: d.part ?? "",
+        severity: d.severity ?? "", confidence: d.confidence ?? 0, part_roi: d.part_roi ?? null,
+      }));
+      return groupDetectionsByPart(dets).map((g, i) => ({ p, g, key: `${p.id}-${i}` }));
+    });
+    if (!tiles.length) {
+      return <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>;
+    }
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+        {tiles.map(({ p, g, key }) => (
+          <div key={key} onClick={() => setCropDetail({ src: p.preview, group: g })} style={{ cursor: "pointer" }} title={g.instances.length > 1 ? `Click to see ${g.instances.length} individual damage spots` : undefined}>
+            <DamageCropTile src={p.preview} bbox={g.partRoi ?? g.bbox} damages={g.damages} confidence={g.confidence} />
+            <div style={{ marginTop: "6px", fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.04em" }}>{p.side}</div>
+            <div style={{ fontSize: "11px", fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: "5px" }}>
+              {prettifyLabel(g.part)}
+              {g.instances.length > 1 && <span style={{ fontSize: "9px", fontWeight: 700, color: SUB, background: SOFT, borderRadius: "999px", padding: "1px 7px" }}>{g.instances.length}</span>}
+            </div>
+            <div style={{ fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(g.severity)} {g.damages.map((d) => d.replace(/_/g, " ")).join(" + ")}</div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -869,8 +925,9 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
             <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>No visible damage was detected across the uploaded views.</div>
           ) : (
             (() => {
-              const opts: { key: "boxes" | "masks" | "merged" | "3d"; label: string }[] = [
+              const opts: { key: "boxes" | "crops" | "masks" | "merged" | "3d"; label: string }[] = [
                 { key: "boxes", label: "Boxes" },
+                ...(showCropView && multiAllDetections.length > 0 ? [{ key: "crops" as const, label: "Crops" }] : []),
                 { key: "masks", label: "Masks" },
                 { key: "merged", label: "Union" },
                 ...(multiAllDetections.length > 0 ? [{ key: "3d" as const, label: "3D" }] : []),
@@ -890,6 +947,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                     })}
                   </div>
                   {view === "boxes" && MultiViewGrid()}
+                  {view === "crops" && MultiViewCropGrid()}
                   {view === "masks" && MultiViewImageGrid({ kind: "masked" })}
                   {view === "merged" && MultiViewImageGrid({ kind: "merged" })}
                   {view === "3d" && <SeverityHeatmap3D detections={multiAllDetections} />}
@@ -1342,6 +1400,34 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         );
       })()}
 
+      {cropDetail && (
+        <div
+          onClick={() => setCropDetail(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(10,15,20,0.72)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ ...card, maxWidth: "800px", maxHeight: "85vh", overflowY: "auto", padding: "22px", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "14px" }}>
+              <div>
+                <div style={{ fontSize: "15px", fontWeight: 700, color: INK }}>{prettifyLabel(cropDetail.group.part)}</div>
+                <div style={{ fontSize: "11.5px", color: SUB, marginTop: "2px" }}>
+                  {cropDetail.group.instances.length} individual damage spot{cropDetail.group.instances.length !== 1 ? "s" : ""} on this part
+                </div>
+              </div>
+              <button onClick={() => setCropDetail(null)} aria-label="Close" style={{ width: "30px", height: "30px", borderRadius: "999px", border: "none", background: SOFT, color: SUB, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+              {cropDetail.group.instances.map((inst, i) => (
+                <div key={i}>
+                  <DamageCropTile src={cropDetail.src} bbox={inst.bbox} damages={[inst.damage]} confidence={inst.confidence} width={200} />
+                  <div style={{ marginTop: "6px", fontSize: "10px", color: SUB, textTransform: "capitalize" }}>{capitalize(inst.severity)} {inst.damage.replace(/_/g, " ")}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

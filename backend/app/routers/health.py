@@ -9,13 +9,24 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 async def health():
-    """Report whether the VLM has finished warming up."""
+    """Report whether the VLM has finished warming up, plus frontend-facing UI flags."""
     try:
         from pipeline.orchestrator import _model as vlm_model
         loaded = vlm_model is not None
     except ImportError:
         loaded = False
-    return {"status": "ready" if loaded else "warming_up", "vlm_loaded": loaded}
+
+    try:
+        cfg = config.load_config()
+        show_crop_view = bool(cfg.get("ui", {}).get("show_crop_view", False))
+    except Exception:
+        show_crop_view = False
+
+    return {
+        "status": "ready" if loaded else "warming_up",
+        "vlm_loaded": loaded,
+        "ui": {"show_crop_view": show_crop_view},
+    }
 
 
 @router.get("/")

@@ -23,6 +23,7 @@ import { hydrateInsurance, resetInsurance } from "./lib/insuranceStore";
 import { getCurrentUser, logout, verifySession, type AuthUser } from "./lib/authStore";
 import { watchIdle } from "./lib/idleLogout";
 import { getSettings, subscribeSettings, hydrateSettings, resetSettings, type AppSettings } from "./lib/settingsStore";
+import { hydrateUiConfig } from "./lib/uiConfigStore";
 import type { VehicleRegistration } from "./types/vehicle";
 
 type Page = string;
@@ -82,6 +83,11 @@ export default function App() {
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [activeVehicle, setActiveVehicle] = useState<VehicleRegistration | null>(getVehicles()[0] ?? null);
   const [settings, setSettings] = useState<AppSettings>(() => getSettings(getCurrentUser()?.phone ?? ""));
+
+  // Fetch frontend feature flags once (e.g. ui.show_crop_view) — doesn't need auth.
+  useEffect(() => {
+    void hydrateUiConfig();
+  }, []);
 
   // Keep vehicles + active selection in sync with the store.
   useEffect(() => {

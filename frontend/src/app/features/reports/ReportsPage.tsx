@@ -201,8 +201,8 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
         {/* Toolbar */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "26px" }}>
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <button onClick={() => { exportReportPdf(selected); toast(`Report ${selected.id} exported as PDF`); }} style={btnDark}><FileDown size={15} /> Export PDF</button>
-            <button onClick={() => { exportReportWord(selected); toast(`Report ${selected.id} exported as DOCX`); }} style={btnGhost}><FileType size={15} /> Export DOCX</button>
+            <button onClick={async () => { await exportReportPdf(selected); toast(`Report ${selected.id} exported as PDF`); }} style={btnDark}><FileDown size={15} /> Export PDF</button>
+            <button onClick={async () => { await exportReportWord(selected); toast(`Report ${selected.id} exported as DOCX`); }} style={btnGhost}><FileType size={15} /> Export DOCX</button>
             <button onClick={() => { downloadJson(selected); toast(`${selected.id}.json downloaded`); }} style={btnGhost}><Code size={15} /> API JSON</button>
           </div>
           <button onClick={() => setShowPreview(true)} style={btnGhost}><Eye size={15} /> Preview</button>

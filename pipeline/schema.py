@@ -316,6 +316,10 @@ class DetectionWithBBox(BaseModel):
     grounded: bool = False      # True if this damage falls inside a model-proposed region/ROI
     needs_review: bool = False  # True for ungrounded VLM claims or unconfirmed model regions
     anomaly_score: float = 0.0  # DINOv2 region-vs-vehicle distance (0.0 if unavailable)
+    # Grounding DINO's text-prompted localization of this item's PART (pixel
+    # coords), when pipeline.grounding_dino found a confident match. None when
+    # disabled/unavailable/no match — UI falls back to `bbox` in that case.
+    part_roi: Optional[List[float]] = None
 
 
 class RegionEvidence(BaseModel):

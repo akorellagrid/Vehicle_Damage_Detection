@@ -1049,6 +1049,115 @@ def detect_vehicle_identity(image_path: str, config: dict) -> dict:
     }
 
 
+# ── Per-detection part verification (catches label/bbox mismatch) ──────────────
+
+_PART_VERIFY_CONF_FLOOR = 0.5
+# Tiny detections (e.g. a 17x14px "detached part" sliver) still need a real,
+# recognizable crop — a small percentage padding on a near-zero box gives
+# almost no extra context, and _zoom_region's own upscale then blows a
+# blurry sliver up ~20x. Pad up to at least this many px on each side first.
+_PART_VERIFY_MIN_CROP_PX = 220
+
+_PART_VERIFY_PROMPT = """You are looking at a CROPPED close-up region of a
+damaged vehicle. Identify which SINGLE vehicle part this crop actually shows —
+ignore any damage-type reasoning, just answer "what part is this a photo of".
+
+Valid parts (pick exactly one):
+""" + " | ".join(sorted(VALID_PARTS)) + """
+
+Output ONLY this JSON:
+{
+  "part": "...",
+  "confidence": 0.0-1.0
+}
+If genuinely unclear (e.g. too close-up to tell), still give your best guess but
+lower the confidence."""
+
+
+def verify_detection_part(image_path: str, bbox_pct: List[float], config: dict) -> dict:
+    """
+    Independent check: crop the image to THIS detection's own bbox and ask the
+    VLM what part that crop actually shows, then the caller compares it against
+    the part label the main damage-reasoning loop assigned. Catches cases where
+    the loop's bbox drifted onto a different part than the one it named (e.g. a
+    wheel close-up mislabeled "front_bumper").
+
+    Stateless, deterministic (temp=0). Fails open (empty part, confidence 0.0)
+    on any error or low confidence — never blocks the pipeline; caller decides
+    what to do with an empty result (skip correction).
+    """
+    empty = {"part": "", "confidence": 0.0}
+
+    try:
+        with Image.open(image_path) as img:
+            iw, ih = img.size
+        x1 = bbox_pct[0] / 100.0 * iw
+        y1 = bbox_pct[1] / 100.0 * ih
+        x2 = bbox_pct[2] / 100.0 * iw
+        y2 = bbox_pct[3] / 100.0 * ih
+
+        # Floor the box up to a minimum absolute size (centered on the original
+        # box) BEFORE handing it to _zoom_region, so a tiny detection still
+        # gets a real, identifiable crop instead of a wildly-upscaled blur.
+        bw, bh = x2 - x1, y2 - y1
+        pad_x = max((_PART_VERIFY_MIN_CROP_PX - bw) / 2, 0.0)
+        pad_y = max((_PART_VERIFY_MIN_CROP_PX - bh) / 2, 0.0)
+        bbox_px = [x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y]
+
+        cropped_path = _zoom_region(image_path, bbox_px, padding=0.15)
+    except Exception as e:
+        logger.warning(f"verify_detection_part: crop failed → skip ({e})")
+        return empty
+
+    vlm_cfg = config.get("vlm", {})
+    try:
+        b64 = encode_image(cropped_path)
+        raw = ollama_chat(
+            messages=[{"role": "user", "content": _PART_VERIFY_PROMPT, "images": [b64]}],
+            model=vlm_cfg.get("model_id", "qwen3.5:9b"),
+            base_url=vlm_cfg.get("ollama_base_url", "http://localhost:11434"),
+            temperature=0.0,
+            num_predict=100,
+            think=False,
+            top_p=1.0,
+            top_k=1,
+            presence_penalty=0.0,
+            num_ctx=int(vlm_cfg.get("num_ctx", 8192)),
+        )
+    except Exception as e:
+        logger.warning(f"verify_detection_part: VLM call failed → skip ({e})")
+        return empty
+    finally:
+        import os as _os
+        try:
+            _os.remove(cropped_path)
+        except Exception:
+            pass
+
+    clean = _strip_thinking(raw).strip()
+    parsed = None
+    for candidate in _extract_json_objects(clean):
+        try:
+            parsed = json.loads(candidate)
+            break
+        except Exception:
+            continue
+    if not isinstance(parsed, dict):
+        logger.warning("verify_detection_part: unparseable response → skip")
+        return empty
+
+    part = str(parsed.get("part", "")).strip().lower()
+    try:
+        conf = float(parsed.get("confidence", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        conf = 0.0
+
+    if part not in VALID_PARTS or conf < _PART_VERIFY_CONF_FLOOR:
+        return empty
+
+    return {"part": part, "confidence": round(conf, 4)}
+
+
 def _zoom_region(image_path: str, bbox: List[float], padding: float = 0.12) -> str:
     """
     PIL crop + upscale to min 320px, max 512px.
