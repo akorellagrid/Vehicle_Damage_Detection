@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, TrendingUp, Zap, ShieldCheck } from "lucide-react";
-import { ClaimImageViewer, ClaimAnalysisExtras, type ClaimImageTab } from "../inspections/ClaimReportSections";
+import { ClipboardCheck, Plus, ArrowLeft, Trash2, AlertTriangle, CheckCircle, Clock, Search, Zap, ShieldCheck } from "lucide-react";
+import { ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
+import { ConfidenceScoreBadge } from "../../components/ConfidenceScoreBadge";
+import { PhotoGalleryWithAnnotations } from "../../components/PhotoGalleryWithAnnotations";
+import { ClaimStatusTimeline } from "../../components/ClaimStatusTimeline";
 import { ClaimChatWidget } from "./ClaimChatWidget";
 import { formatCostRange, prettyDecisionReason } from "../../lib/api";
 import {
@@ -8,6 +11,7 @@ import {
   deleteClaim,
   subscribeClaims,
   claimSeverity,
+  claimSeverityScore,
   claimConfidence,
   relativeTime,
   type Claim,
@@ -16,6 +20,7 @@ import {
 } from "../../lib/claimsStore";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
 import { useNarrow } from "../../lib/useNarrow";
+import { DamageSeverityGauge } from "../../components/DamageSeverityGauge";
 import type { VehicleRegistration } from "../../types/vehicle";
 
 interface ClaimsPageProps {
@@ -24,13 +29,13 @@ interface ClaimsPageProps {
 }
 
 const STATUS_META: Record<ClaimStatus, { label: string; bg: string; fg: string; icon: React.ReactNode }> = {
-  "auto-approved": { label: "Auto-Approved", bg: "#d1fae5", fg: "#065f46", icon: <CheckCircle size={12} /> },
+  "auto-approved": { label: "Auto-Approved", bg: "#eaf3ec", fg: "#3d7a52", icon: <CheckCircle size={12} /> },
   "pending-review": { label: "Pending Review", bg: "#fef9c3", fg: "#854d0e", icon: <Clock size={12} /> },
   "no-damage": { label: "No Damage", bg: "#EFE8DC", fg: "#685D54", icon: <AlertTriangle size={12} /> },
 };
 
 const SEVERITY_META: Record<SeverityLevel, { bg: string; fg: string }> = {
-  Low: { bg: "#d1fae5", fg: "#047857" },
+  Low: { bg: "#eaf3ec", fg: "#3d7a52" },
   Med: { bg: "#fff7ed", fg: "#c2410c" },
   High: { bg: "#fee2e2", fg: "#b91c1c" },
 };
@@ -41,18 +46,6 @@ function StatusBadge({ status }: { status: ClaimStatus }) {
     <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: m.bg, color: m.fg, fontSize: "10px", fontWeight: 700, padding: "3px 8px", borderRadius: "20px", whiteSpace: "nowrap" }}>
       {m.icon} {m.label}
     </span>
-  );
-}
-
-function ConfidenceBar({ value }: { value: number }) {
-  const color = value >= 90 ? "#10b981" : value >= 75 ? "#6366f1" : "#f97316";
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-      <span style={{ fontSize: "12px", color: "#232323", fontWeight: 600, minWidth: "34px" }}>{value > 0 ? `${value}%` : "--"}</span>
-      <div style={{ width: "70px", height: "5px", background: "#ececea", borderRadius: "3px", overflow: "hidden" }}>
-        <div style={{ width: `${value}%`, height: "100%", background: value > 0 ? color : "#d4d4d0", borderRadius: "3px" }} />
-      </div>
-    </div>
   );
 }
 
@@ -71,9 +64,6 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   const [vehicles, setVehicles] = useState<VehicleRegistration[]>(getVehicles());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  // Which image tab the claim detail shows. Lifted here because the 3D view needs
-  // the full width (a narrow column makes its canvas shake) — see grid below.
-  const [imgTab, setImgTab] = useState<ClaimImageTab>("boxes");
   const narrow = useNarrow(720);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "all">("all");
@@ -95,11 +85,6 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   useEffect(() => {
     if (activeVehicle) setVehicleFilter(activeVehicle.id);
   }, [activeVehicle?.id]);
-
-  // Reset the image tab when a different claim is opened.
-  useEffect(() => {
-    setImgTab("boxes");
-  }, [selectedId]);
 
   const selected = claims.find((c) => c.id === selectedId) ?? null;
 
@@ -133,6 +118,10 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
 
   // ── Detail view ──────────────────────────────────────────────────────────
   if (selected) {
+    // Shared section-card + label styling for a consistent, uncluttered layout.
+    const card: React.CSSProperties = { background: "#ffffff", borderRadius: "16px", border: "1px solid #ECE3D6", padding: "22px 24px", boxShadow: "0 1px 2px rgba(80,60,40,0.05)" };
+    const sectionLabel: React.CSSProperties = { fontSize: "11px", fontWeight: 700, color: "#232323", textTransform: "uppercase", letterSpacing: "0.09em", marginBottom: "16px" };
+    const hasAnalysis = !!(selected.impactZones?.length || selected.contradictions?.length || (selected.corroborationMap && Object.keys(selected.corroborationMap).length));
     return (
       <>
       <div className="anim-page" style={{
@@ -144,8 +133,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
         // shifts left and the chat never overlaps it. The 3D no longer shakes on
         // resize — the canvas now measures in integer px (SeverityHeatmap3D).
         paddingRight: chatOpen && !narrow ? "424px" : "24px",
+        paddingBottom: "44px",
         transition: "padding-right 0.22s ease",
-        display: "flex", flexDirection: "column", gap: "18px",
+        display: "flex", flexDirection: "column", gap: "16px", maxWidth: "1280px",
       }}>
         <button
           onClick={() => setSelectedId(null)}
@@ -158,7 +148,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           const rejected = selected.adminDecision === "ADMIN_REJECTED";
           const c = rejected
             ? { bg: "#fef2f2", border: "#fecaca", icon: "#dc2626", title: "#b91c1c", body: "#dc2626" }
-            : { bg: "#f0fdf4", border: "#bbf7d0", icon: "#16a34a", title: "#15803d", body: "#16a34a" };
+            : { bg: "#eaf3ec", border: "#c3ddca", icon: "#5c9e70", title: "#3d7a52", body: "#5c9e70" };
           return (
             <div style={{ display: "flex", alignItems: "center", gap: "10px", background: c.bg, border: `1px solid ${c.border}`, borderRadius: "10px", padding: "12px 16px" }}>
               <ShieldCheck size={18} color={c.icon} />
@@ -185,50 +175,55 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           );
         })()}
 
-        <div style={{ background: "#ffffff", borderRadius: "12px", border: selected.humanRevised ? "1px solid #bbf7d0" : "1px solid rgba(0,0,0,0.06)", padding: "28px" }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+        <div style={{ ...card, ...(selected.humanRevised ? { border: "1px solid #c3ddca" } : {}) }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
-                <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#232323" }}>{selected.id}</h2>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "5px", flexWrap: "wrap" }}>
+                <h2 style={{ fontSize: "22px", fontWeight: 800, color: "#232323", letterSpacing: "-0.02em" }}>{selected.id}</h2>
                 <StatusBadge status={selected.status} />
                 {selected.humanRevised && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 700, background: "#d1fae5", color: "#065f46", padding: "3px 8px", borderRadius: "20px" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 700, background: "#eaf3ec", color: "#3d7a52", padding: "3px 8px", borderRadius: "20px" }}>
                     <ShieldCheck size={10} /> Adjuster Verified
                   </span>
                 )}
               </div>
-              <p style={{ fontSize: "12px", color: "#685D54" }}>{selected.vehicle} · {fmtDate(selected.createdAt)}</p>
+              <p style={{ fontSize: "13px", color: "#685D54" }}>{selected.vehicle} · {fmtDate(selected.createdAt)}</p>
             </div>
-            <button
-              onClick={() => { deleteClaim(selected.id); setSelectedId(null); }}
-              style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "8px 14px", fontSize: "12px", fontWeight: 600, color: "#b91c1c", cursor: "pointer" }}
-            >
-              <Trash2 size={13} /> Delete
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+              <ConfidenceScoreBadge
+                variant="expanded"
+                value={claimConfidence(selected)}
+                breakdown={selected.findings.map((f) => ({ label: f.area, value: f.confidence }))}
+              />
+              <button
+                onClick={() => { deleteClaim(selected.id); setSelectedId(null); }}
+                style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "8px 14px", fontSize: "12px", fontWeight: 600, color: "#b91c1c", cursor: "pointer" }}
+              >
+                <Trash2 size={13} /> Delete
+              </button>
+            </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: imgTab === "3d" ? "1fr" : (selected.detections.length || selected.views?.length ? "1.6fr 1fr" : "1fr"), gap: "20px", alignItems: "start" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <ClaimImageViewer claim={selected} tab={imgTab} onTabChange={setImgTab} />
-              {/* Detection legend: number badge ↔ damage label, matches boxes on image (single-photo claims only — multi-view grids already label per-view counts) */}
-              {!selected.views?.length && selected.detections.length > 0 && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                  {selected.detections.map((d, i) => {
-                    const COLORS: Record<string, string> = { dent: "#dd8a37", scratch: "#759e1d", crack: "#1775ba", glass_shatter: "#7e53d4", lamp_broken: "#305ad8", tire_flat: "#808788" };
-                    const color = COLORS[d.damage] ?? "#ef4444";
-                    return (
-                      <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 600, color: "#463d34", background: "#EFE8DC", border: "1px solid rgba(0,0,0,0.07)", borderRadius: "5px", padding: "2px 7px 2px 3px" }}>
-                        <span style={{ background: color, color: "var(--accent-foreground, #ffffff)", fontWeight: 800, fontSize: "10px", borderRadius: "3px", padding: "1px 4px", fontFamily: "monospace" }}>{i + 1}</span>
-                        {d.damage.replace(/_/g, " ")} · {d.part.replace(/_/g, " ")}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+        </div>
 
+        {/* Claim lifecycle */}
+        <div style={card}>
+          <div style={sectionLabel}>Claim Lifecycle</div>
+          <ClaimStatusTimeline claim={selected} />
+        </div>
+
+        {/* Damage photos */}
+        <div style={card}>
+          <div style={sectionLabel}>Damage Photos</div>
+          <PhotoGalleryWithAnnotations claim={selected} />
+        </div>
+
+        {/* Assessment & cost */}
+        <div style={card}>
+          <div style={sectionLabel}>Assessment &amp; Cost</div>
+          <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "minmax(0, 1.6fr) minmax(240px, 1fr)", gap: "24px", alignItems: "start" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#232323", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#685D54", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "2px" }}>
                 Findings ({selected.findings.length})
               </div>
               {selected.findings.length === 0 ? (
@@ -255,16 +250,29 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                   </div>
                 ))
               )}
+            </div>
 
-              <div style={{ marginTop: "8px", padding: "12px 16px", background: "#fffbeb", border: "1px solid #232323", borderRadius: "8px" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "#232323", marginBottom: "2px" }}>Estimated Total Repair Cost</div>
-                <div style={{ fontSize: "20px", fontWeight: 800, color: "#232323" }}>{formatCostRange(selected.totalMin, selected.totalMax)}</div>
+            {/* Severity gauge + total cost */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              {selected.findings.length > 0 && (
+                <div style={{ display: "flex", justifyContent: "center", padding: "16px 8px", background: "#EFE8DC", borderRadius: "12px", border: "1px solid #E5DED2" }}>
+                  <DamageSeverityGauge value={claimSeverityScore(selected)} size={240} />
+                </div>
+              )}
+              <div style={{ padding: "18px", background: "linear-gradient(135deg, #FFF6DE, #FCEEC4)", border: "1px solid #F0D98A", borderRadius: "14px" }}>
+                <div style={{ fontSize: "10px", fontWeight: 700, color: "#8a6d1e", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "5px" }}>Estimated Total Repair Cost</div>
+                <div style={{ fontSize: "24px", fontWeight: 800, color: "#232323", letterSpacing: "-0.02em", lineHeight: 1.1 }}>{formatCostRange(selected.totalMin, selected.totalMax)}</div>
               </div>
             </div>
           </div>
-
-          <ClaimAnalysisExtras claim={selected} />
         </div>
+
+        {hasAnalysis && (
+          <div style={card}>
+            <div style={sectionLabel}>Impact Analysis</div>
+            <ClaimAnalysisExtras claim={selected} />
+          </div>
+        )}
       </div>
 
       {/* Docked AI assistant, grounded in this claim's findings. Rendered OUTSIDE
@@ -296,9 +304,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
   // ── Dashboard (list) view ─────────────────────────────────────────────────
   const statCards = [
     { label: "Total claims", value: String(stats.total), sub: "From inspections", icon: <ClipboardCheck size={17} />, color: "#232323", bg: "#EFE8DC" },
-    { label: "Auto-approved", value: String(stats.auto), sub: `${stats.rate}% approval rate`, icon: <CheckCircle size={17} />, color: "#16a34a", bg: "#eef7f0" },
+    { label: "Auto-approved", value: String(stats.auto), sub: `${stats.rate}% approval rate`, icon: <CheckCircle size={17} />, color: "#5c9e70", bg: "#eaf3ec" },
     { label: "Avg assessment", value: fmtAvg(stats.avg), sub: "Per claim", icon: <Zap size={17} />, color: "#232323", bg: "#EFE8DC" },
-    { label: "Pending review", value: String(stats.pending), sub: stats.pending ? `${stats.pending} escalated` : "All clear", icon: <Clock size={17} />, color: stats.pending ? "#ea8a16" : "#16a34a", bg: stats.pending ? "#fdf3e3" : "#eef7f0" },
+    { label: "Pending review", value: String(stats.pending), sub: stats.pending ? `${stats.pending} escalated` : "All clear", icon: <Clock size={17} />, color: stats.pending ? "#ea8a16" : "#5c9e70", bg: stats.pending ? "#fdf3e3" : "#eaf3ec" },
   ];
 
   return (
@@ -424,7 +432,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                           <span style={{ fontSize: "13px", fontWeight: 700, color: "#2563eb" }}>{c.id}</span>
                           {c.humanRevised && (
-                            <span title="Reviewed by human adjuster" style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "9px", fontWeight: 700, background: "#d1fae5", color: "#065f46", padding: "2px 6px", borderRadius: "20px", whiteSpace: "nowrap" }}>
+                            <span title="Reviewed by human adjuster" style={{ display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "9px", fontWeight: 700, background: "#eaf3ec", color: "#3d7a52", padding: "2px 6px", borderRadius: "20px", whiteSpace: "nowrap" }}>
                               <ShieldCheck size={9} /> Verified
                             </span>
                           )}
@@ -442,7 +450,7 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
                       <td style={{ padding: "14px 20px", fontSize: "13px", fontWeight: 600, color: "#232323", whiteSpace: "nowrap" }}>
                         {c.totalMin || c.totalMax ? formatCostRange(c.totalMin, c.totalMax) : "--"}
                       </td>
-                      <td style={{ padding: "14px 20px" }}><ConfidenceBar value={conf} /></td>
+                      <td style={{ padding: "14px 20px" }}><ConfidenceScoreBadge variant="minimal" value={conf} size={34} /></td>
                       <td style={{ padding: "14px 20px", fontSize: "12px", color: "#685D54", whiteSpace: "nowrap" }}>{relativeTime(c.createdAt)}</td>
                     </tr>
                   );

@@ -6,7 +6,7 @@ export const SEV_SCORE: Record<string, number> = { minor: 1, moderate: 2, severe
 
 export const SEV = {
   none:     { fill: "transparent", stroke: "transparent", dot: "#d1d5db", label: "No Damage", textColor: "#6b7280", bg: "#f9fafb",  border: "#e5e7eb" },
-  minor:    { fill: "#86efac",     stroke: "#16a34a",     dot: "#22c55e", label: "Minor",     textColor: "#15803d", bg: "#f0fdf4",  border: "#86efac" },
+  minor:    { fill: "#cfe4d5",     stroke: "#5c9e70",     dot: "#5c9e70", label: "Minor",     textColor: "#3d7a52", bg: "#eaf3ec",  border: "#c3ddca" },
   moderate: { fill: "#fdba74",     stroke: "#c2410c",     dot: "#f97316", label: "Moderate",  textColor: "#c2410c", bg: "#fff7ed",  border: "#fdba74" },
   severe:   { fill: "#fca5a5",     stroke: "#b91c1c",     dot: "#ef4444", label: "Severe",    textColor: "#991b1b", bg: "#fef2f2",  border: "#fca5a5" },
 } as const;

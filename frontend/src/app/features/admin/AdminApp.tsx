@@ -26,13 +26,14 @@ import { AdminUsersPage }         from "./AdminUsersPage";
 import { AdminCorrectionPage }    from "./AdminCorrectionPage";
 import { AdminClaimDetailPage }   from "./AdminClaimDetailPage";
 import { AdminAnalyticsPage }     from "./AdminAnalyticsPage";
+import { AdminPipelinePage }      from "./AdminPipelinePage";
 import { AdminExportPage }        from "./AdminExportPage";
 import { AdminNotificationsPage } from "./AdminNotificationsPage";
 import { AdminSettingsPage }      from "./AdminSettingsPage";
 import { AdminChatPage }          from "./AdminChatPage";
 import { AdminComparativePage }   from "./AdminComparativePage";
 
-type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "export" | "notifications" | "settings" | "chats" | "comparative";
+type AdminPage = "login" | "overview" | "jobs" | "users" | "correction" | "claim-detail" | "analytics" | "pipeline" | "export" | "notifications" | "settings" | "chats" | "comparative";
 
 // The /admin and /users portals must never hold two live identities in the
 // same browser at once — otherwise editing the URL silently rides on
@@ -204,6 +205,10 @@ export function AdminApp() {
 
   if (page === "analytics") {
     return <AdminAnalyticsPage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
+  }
+
+  if (page === "pipeline") {
+    return <AdminPipelinePage adminName={adminName} onNavigate={handleNavigate} onLogout={handleLogout} />;
   }
 
   if (page === "notifications") {

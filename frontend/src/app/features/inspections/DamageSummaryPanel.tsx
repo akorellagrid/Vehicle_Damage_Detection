@@ -21,7 +21,7 @@ export function DamageSummaryPanel({ detections, hovered, onHoverPart }: DamageS
   const hovDets = hovered ? dets.filter((d) => d.part === hovered) : [];
 
   return (
-    <div style={{ flex: "0 1 320px", minWidth: "300px", display: "flex", flexDirection: "column", gap: "12px" }}>
+    <div style={{ flex: "1 1 240px", minWidth: "230px", display: "flex", flexDirection: "column", gap: "12px" }}>
 
       <div>
         <div style={{ fontSize: "13px", fontWeight: 700, color: "#232323" }}>

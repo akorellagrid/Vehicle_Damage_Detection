@@ -103,6 +103,21 @@ export function claimSeverity(c: Claim): SeverityLevel | null {
   return max >= 3 ? "High" : max === 2 ? "Med" : "Low";
 }
 
+/**
+ * Overall damage-severity score (0–100) for the gauge. Based on the worst
+ * finding's severity, escalated by how many panels are damaged and how many are
+ * severe (spreading structural damage → toward "total loss").
+ */
+export function claimSeverityScore(c: Claim): number {
+  if (!c.findings.length) return 0;
+  const BASE: Record<string, number> = { minor: 28, moderate: 58, severe: 80 };
+  const base = Math.max(...c.findings.map((f) => BASE[f.severity.toLowerCase()] ?? 40));
+  const severeCount = c.findings.filter((f) => f.severity.toLowerCase() === "severe").length;
+  const panelBonus = Math.min(12, (c.findings.length - 1) * 4);        // more panels → higher
+  const severeBonus = Math.min(10, Math.max(0, severeCount - 1) * 5);  // multiple severe → total loss
+  return Math.min(100, Math.round(base + panelBonus + severeBonus));
+}
+
 /** Average detection confidence (0–100) across a claim. */
 export function claimConfidence(c: Claim): number {
   const scored = c.findings.filter((f) => f.confidence > 0);

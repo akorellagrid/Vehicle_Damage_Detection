@@ -226,7 +226,7 @@ export default function App() {
           {page === "inspections" && <InspectionPage onNavigate={handleNavigate} activeVehicle={activeVehicle} />}
           {page === "claims" && <ClaimsPage onNavigate={handleNavigate} activeVehicle={activeVehicle} />}
           {page === "reports" && <ReportsPage activeVehicle={activeVehicle} onNavigate={handleNavigate} />}
-          {page === "comparative" && <ComparativeAnalysisPage />}
+          {page === "comparative" && <ComparativeAnalysisPage activeVehicle={activeVehicle} />}
           {page === "insurance" && <InsurancePage activeVehicle={activeVehicle} user={user} />}
           {page === "notifications" && <NotificationsPage onNavigate={handleNavigate} />}
           {page === "settings" && <SettingsPage />}

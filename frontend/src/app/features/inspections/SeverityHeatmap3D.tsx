@@ -227,7 +227,7 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
       {/* Smaller flex-basis + max-width so the canvas doesn't balloon (car stays
           filled, not floating in empty space) and the summary reliably sits
           beside it instead of wrapping below at common widths. */}
-      <div style={{ flex: "1 1 320px", minWidth: "300px", maxWidth: "620px" }}>
+      <div style={{ flex: "1 1 280px", minWidth: "260px", maxWidth: "560px" }}>
 
         {/* Severity legend pills */}
         <div style={{ display: "flex", gap: "5px", marginBottom: "12px", flexWrap: "wrap" }}>
@@ -244,7 +244,7 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
         </div>
 
         <div style={{
-          position: "relative", width: "100%", height: "420px", borderRadius: "12px",
+          position: "relative", width: "100%", height: "360px", borderRadius: "12px",
           background: "linear-gradient(160deg, #eef2f8 0%, #e3e9f1 60%, #dbe2ec 100%)",
           border: "1px solid #cfd8e3", overflow: "hidden",
         }}>
@@ -252,7 +252,7 @@ export function SeverityHeatmap3D({ detections }: SeverityHeatmap3DProps) {
               the fractional bounding rect. The app shell's zoom (1.12) produces
               sub-pixel widths that make the default observer oscillate → the canvas
               "shakes". Integer sizing removes the feedback loop at any width. */}
-          <Canvas frameloop="demand" resize={{ offsetSize: true }} camera={{ position: [4.2, 2.4, 4.2], fov: 40 }} dpr={[1, 2]} gl={{ antialias: true }}>
+          <Canvas frameloop="demand" resize={{ offsetSize: true }} camera={{ position: [3.7, 2.1, 3.7], fov: 38 }} dpr={[1, 2]} gl={{ antialias: true }}>
             <ambientLight intensity={0.9} />
             <directionalLight position={[5, 6, 4]} intensity={1.2} castShadow />
             <directionalLight position={[-5, 3, -4]} intensity={0.4} />

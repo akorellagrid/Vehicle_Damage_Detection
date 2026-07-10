@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   CheckCircle, Camera, X, Zap, FileText,
-  ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft, MapPin,
+  ChevronRight, AlertTriangle, Gauge, Layers, ShieldCheck, ArrowLeft,
   Loader2, Circle,
 } from "lucide-react";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
@@ -1234,7 +1234,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
         </div>
 
         <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: CARD, border: `1px solid ${LINE}`, borderRadius: "999px", padding: "8px 14px", flexShrink: 0 }}>
-          <MapPin size={14} color={INK} />
+          <img src="/logo.png" alt="CrashLens" style={{ width: "20px", height: "20px", objectFit: "contain", flexShrink: 0 }} />
           <div style={{ lineHeight: 1.1 }}>
             <div style={{ fontSize: "9px", color: SUB, letterSpacing: "0.04em" }}>Vehicle</div>
             <div style={{ fontSize: "12px", fontWeight: 600, color: INK }}>{selectedVehicle ? `${selectedVehicle.make} ${selectedVehicle.model}` : "None"}</div>
