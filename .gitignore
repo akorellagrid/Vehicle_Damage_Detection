@@ -74,7 +74,10 @@ data/synthetic/*.csv
 /experiments/
 /datasets/
 
-*.jpg 
-*.png 
+*.jpg
+*.png
 *.jpeg
 *.json
+
+# App logo must be committed (it's served at /logo.png) — exempt from the blanket image ignore above.
+!frontend/public/logo.png
