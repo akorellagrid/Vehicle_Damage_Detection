@@ -237,6 +237,15 @@ export function ClaimChatWidget({ title, jobId, claimId, context, claim, onOpenC
   // whether a reply might arrive.
   const isEscalated = status === "escalated";
 
+  // Reuses the existing deterministic escalation path (_wants_operator in
+  // backend/app/routers/chat.py) rather than a dedicated endpoint — sending
+  // this exact phrasing always matches it, so it hands off to the admin
+  // Live Chats inbox (AdminChatPage) immediately, no model judgment call.
+  function connectToAdjuster() {
+    if (isEscalated || busy) return;
+    send("I'd like to speak with a human adjuster, please.");
+  }
+
   // ── Launcher bubble (closed) ────────────────────────────────────────────────
   if (!open) {
     return createPortal(
@@ -348,6 +357,21 @@ export function ClaimChatWidget({ title, jobId, claimId, context, claim, onOpenC
             {title} · grounded in this claim's analysis
           </div>
         </div>
+        {!isEscalated && (
+          <button
+            onClick={connectToAdjuster}
+            disabled={busy}
+            title="Connect with a human adjuster"
+            style={{
+              display: "flex", alignItems: "center", gap: "6px", flexShrink: 0,
+              padding: "6px 11px", borderRadius: "999px", border: "1px solid rgba(255,255,255,0.25)",
+              background: "rgba(255,255,255,0.08)", color: "var(--accent-foreground, #ffffff)",
+              fontSize: "11px", fontWeight: 700, cursor: busy ? "default" : "pointer",
+            }}
+          >
+            <Headphones size={13} /> Adjuster
+          </button>
+        )}
         <button
           onClick={() => setOpen(false)}
           aria-label="Close"

@@ -15,10 +15,12 @@
  * page. Visiting /admin without a valid session shows only the login form.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { watchIdle } from "../../lib/idleLogout";
-import { AdminAuthOut, adminLogout, adminMe } from "./adminApi";
+import { AdminAuthOut, adminLogout, adminMe, listChatInbox } from "./adminApi";
 import { applyAdminAccent } from "./adminTheme";
+import { toast } from "../../lib/toast";
+import { ToastHost } from "../../layouts/ToastHost";
 import { AdminLoginPage }         from "./AdminLoginPage";
 import { AdminOverviewPage }      from "./AdminOverviewPage";
 import { AdminJobsPage }          from "./AdminJobsPage";
@@ -97,6 +99,40 @@ export function AdminApp() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verifying, page === "login"]);
 
+  // App-wide toast the moment a customer clicks "Connect with adjuster" (or is
+  // otherwise escalated) — polls regardless of which admin page is open, so the
+  // admin doesn't have to be sitting on the Live Chats tab to notice a customer
+  // is waiting. `seenChatIds` is seeded (not toasted) on the first successful
+  // fetch so reopening the admin panel doesn't replay every already-waiting chat.
+  const seenChatIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (verifying || page === "login") return;
+    let cancelled = false;
+    async function tick() {
+      try {
+        const rooms = await listChatInbox();
+        if (cancelled) return;
+        const waiting = rooms.filter((r) => r.status === "escalated" && !r.operator_joined);
+        if (seenChatIds.current === null) {
+          seenChatIds.current = new Set(waiting.map((r) => r.room_id));
+          return;
+        }
+        for (const r of waiting) {
+          if (!seenChatIds.current.has(r.room_id)) {
+            seenChatIds.current.add(r.room_id);
+            toast(`${r.claim_id ?? "A customer"} wants to connect with a human adjuster`, "info");
+          }
+        }
+      } catch {
+        // transient poll failure — try again next tick
+      }
+    }
+    tick();
+    const id = setInterval(tick, 6000);
+    return () => { cancelled = true; clearInterval(id); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verifying, page === "login"]);
+
   function handleAuth(auth: AdminAuthOut) {
     setAdminName(auth.name);
     setPage("overview");
@@ -127,6 +163,8 @@ export function AdminApp() {
   }
 
   // ── Auth gates ──────────────────────────────────────────────────────────────
+
+  function renderPage() {
 
   // While verifying the stored token with the server, show a minimal spinner
   // so no admin UI flashes before the check completes.
@@ -238,5 +276,13 @@ export function AdminApp() {
       onLogout={handleLogout}
       onSelectJob={(id) => handleSelectJob(id, "overview")}
     />
+  );
+  }
+
+  return (
+    <>
+      {renderPage()}
+      <ToastHost />
+    </>
   );
 }

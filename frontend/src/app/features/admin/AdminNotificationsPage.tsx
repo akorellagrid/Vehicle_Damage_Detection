@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bell, ShieldAlert, Clock, XCircle, X } from "lucide-react";
+import { Bell, ShieldAlert, Clock, XCircle, X, Headphones } from "lucide-react";
 import { AdminSidebar } from "./AdminSidebar";
-import { getAdminStats, AdminStats, listFraudFlags, FraudFlag, getDismissedNotifs, dismissNotifs } from "./adminApi";
+import { getAdminStats, AdminStats, listFraudFlags, FraudFlag, getDismissedNotifs, dismissNotifs, listChatInbox } from "./adminApi";
 
 const INK = "#232323", SUB = "#685D54", FAINT = "#9a978f", LINE = "#EAE0D2", SOFT = "#EFE8DC";
 const RED = "#dc2626", AMBER = "#ea8a16", GREEN = "#16a34a";
@@ -14,8 +14,9 @@ interface Props {
 }
 
 interface Notif {
-  id: string; kind: "escalation" | "fraud" | "failed";
+  id: string; kind: "escalation" | "fraud" | "failed" | "chat";
   title: string; desc: string; ts: string | null; jobId?: string; tone: string;
+  roomId?: string;
 }
 
 const DISMISSED_KEY = "vda_admin_notif_dismissed";
@@ -37,11 +38,13 @@ const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSelectJob }: Props) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [fraud, setFraud] = useState<FraudFlag[]>([]);
+  const [chats, setChats] = useState<Awaited<ReturnType<typeof listChatInbox>>>([]);
   const [dismissed, setDismissed] = useState<Set<string>>(getDismissed);
 
   useEffect(() => {
     getAdminStats().then(setStats).catch(() => {});
     listFraudFlags().then((r) => setFraud(r.flags)).catch(() => {});
+    listChatInbox().then(setChats).catch(() => {});
     // Server is the source of truth for dismissals so "clear all" survives
     // logout/login and works across browsers/devices. Merge with local cache.
     getDismissedNotifs()
@@ -66,6 +69,14 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
   fraud.filter((f) => f.status === "OPEN").forEach((f) => {
     all.push({ id: "fraud-" + f.id, kind: "fraud", title: `Fraud flag — ${f.flag_type === "PLATE_MISMATCH" ? "plate mismatch" : "RC mismatch"}`, desc: `User ${f.user_id.slice(0, 10)}… · ${Math.round(f.confidence * (f.confidence <= 1 ? 100 : 1))}% confidence`, ts: f.created_at, tone: RED });
   });
+  chats.filter((c) => c.status === "escalated" && !c.operator_joined).forEach((c) => {
+    all.push({
+      id: "chat-" + c.room_id, kind: "chat",
+      title: `${c.claim_id ?? "Chat " + c.room_id.slice(0, 10)} wants a human adjuster`,
+      desc: c.summary || c.last_message || "Customer requested a human operator.",
+      ts: c.updated_at, roomId: c.room_id, tone: AMBER,
+    });
+  });
   all.sort((a, b) => (b.ts ?? "").localeCompare(a.ts ?? ""));
   const notifs = all.filter((n) => !dismissed.has(n.id));
 
@@ -81,7 +92,7 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
     persist(n, ids);
   };
 
-  const icon = (k: string) => k === "fraud" ? <ShieldAlert size={16} /> : k === "failed" ? <XCircle size={16} /> : <Clock size={16} />;
+  const icon = (k: string) => k === "fraud" ? <ShieldAlert size={16} /> : k === "failed" ? <XCircle size={16} /> : k === "chat" ? <Headphones size={16} /> : <Clock size={16} />;
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'Inter', system-ui, sans-serif", background: "#FBF7F4" }}>
@@ -123,8 +134,8 @@ export function AdminNotificationsPage({ adminName, onNavigate, onLogout, onSele
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {notifs.map((n) => (
-                <div key={n.id} onClick={() => n.jobId && onSelectJob(n.jobId)}
-                  style={{ display: "flex", alignItems: "center", gap: "14px", background: "#fff", border: `1px solid ${LINE}`, borderRadius: "14px", padding: "16px 18px", cursor: n.jobId ? "pointer" : "default", transition: "border-color 0.14s" }}
+                <div key={n.id} onClick={() => n.jobId ? onSelectJob(n.jobId) : n.roomId ? onNavigate("chats") : undefined}
+                  style={{ display: "flex", alignItems: "center", gap: "14px", background: "#fff", border: `1px solid ${LINE}`, borderRadius: "14px", padding: "16px 18px", cursor: n.jobId || n.roomId ? "pointer" : "default", transition: "border-color 0.14s" }}
                   onMouseEnter={(e) => (e.currentTarget.style.borderColor = INK)}
                   onMouseLeave={(e) => (e.currentTarget.style.borderColor = LINE)}>
                   <span style={{ width: "40px", height: "40px", borderRadius: "11px", background: SOFT, color: n.tone, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon(n.kind)}</span>

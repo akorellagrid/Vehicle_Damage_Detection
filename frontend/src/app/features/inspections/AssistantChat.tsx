@@ -90,6 +90,15 @@ export function AssistantChat({ jobId, claimId, context }: AssistantChatProps) {
   // whether a reply might arrive.
   const isEscalated = status === "escalated";
 
+  // Reuses the existing deterministic escalation path (_wants_operator in
+  // backend/app/routers/chat.py) rather than a dedicated endpoint — this exact
+  // phrasing always matches it, handing off to the admin Live Chats inbox
+  // (AdminChatPage) immediately, no model judgment call.
+  function connectToAdjuster() {
+    if (isEscalated || busy) return;
+    send("I'd like to speak with a human adjuster, please.");
+  }
+
   return (
     <div style={{ marginTop: "16px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "12px", overflow: "hidden" }}>
       {/* Header */}
@@ -101,6 +110,21 @@ export function AssistantChat({ jobId, claimId, context }: AssistantChatProps) {
           <div style={{ fontSize: "13px", fontWeight: 700, color: "#ffffff" }}>Ask the AI Assistant</div>
           <div style={{ fontSize: "10px", color: "#888882" }}>Answers are based only on this vehicle's AI analysis</div>
         </div>
+        {!isEscalated && (
+          <button
+            onClick={connectToAdjuster}
+            disabled={busy}
+            title="Connect with a human adjuster"
+            style={{
+              display: "flex", alignItems: "center", gap: "6px", flexShrink: 0,
+              padding: "6px 11px", borderRadius: "999px", border: "1px solid rgba(255,255,255,0.2)",
+              background: "rgba(255,255,255,0.06)", color: "#ffffff",
+              fontSize: "11px", fontWeight: 700, cursor: busy ? "default" : "pointer",
+            }}
+          >
+            <Headphones size={13} /> Adjuster
+          </button>
+        )}
         <Sparkles size={15} color="var(--accent)" />
       </div>
 
