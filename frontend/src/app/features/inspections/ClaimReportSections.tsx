@@ -54,20 +54,23 @@ export function ClaimImages({ claim }: { claim: Claim }) {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-      {claim.views.map((v) => (
-        <div key={v.name}>
-          <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
-            {v.name} view · {v.detections.length} region{v.detections.length === 1 ? "" : "s"}
+      {claim.views.map((v) => {
+        const label = v.classifiedView ? prettifyLabel(v.classifiedView) : v.name;
+        return (
+          <div key={v.name}>
+            <div style={{ fontSize: "10px", fontWeight: 700, color: "#0a0a0a", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
+              {label} view · {v.detections.length} region{v.detections.length === 1 ? "" : "s"}
+            </div>
+            <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
+            {claim.jobId && (
+              <>
+                <OverlayImage label="SAM2 Damage Mask" src={jobMaskedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${label} SAM2 mask`} />
+                <OverlayImage label="Merged (VLM ∪ SAM2)" src={jobMergedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${label} merged overlay`} />
+              </>
+            )}
           </div>
-          <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
-          {claim.jobId && (
-            <>
-              <OverlayImage label="SAM2 Damage Mask" src={jobMaskedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} SAM2 mask`} />
-              <OverlayImage label="Merged (VLM ∪ SAM2)" src={jobMergedImageUrl(claim.jobId, v.name.toLowerCase())} alt={`${v.name} merged overlay`} />
-            </>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

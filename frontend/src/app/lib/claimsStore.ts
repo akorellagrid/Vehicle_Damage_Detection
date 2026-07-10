@@ -34,7 +34,8 @@ export interface ClaimFinding {
 
 // One uploaded photo within a multi-view claim (2–4 views: front/left/right/rear).
 export interface ClaimView {
-  name: string; // "front" | "left" | "right" | "rear"
+  name: string; // "front" | "left" | "right" | "rear" — upload slot, NOT the analyzed angle
+  classifiedView?: string; // e.g. "front_left" — Stage-0 classified corner view actually analyzed
   thumbnail: string; // downscaled data URL of this view's photo
   imgW: number;
   imgH: number;

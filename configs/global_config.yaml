@@ -152,6 +152,34 @@ embeddings:
   dim: 768              # nomic-embed-text output size — must match claim_vectors.embedding column
   top_k: 2               # default number of comparable claims to surface (2 nearest)
 
+# Background-removal preprocessing (rembg, local/offline u2net ONNX model). Off by
+# default — this is a foreground CUTOUT, not noise reduction: it strips everything
+# behind the vehicle (ground shadows, scale/environmental context) before the VLM ever
+# sees the image, and there's no measured evidence yet that it improves detection
+# accuracy here. Opt-in, fail-open — see pipeline/bg_removal.py.
+#
+# Prominent-part box relocation fallback (Grounding DINO, local/offline, HF cache).
+# Off by default — mentor directive is "Qwen sole brain, no DINO in the decision path".
+# Opt-in only: a prominent part (bumper, hood, headlight, ...) can be correctly
+# IDENTIFIED but wrongly BOXED (VLM box drifts onto a connected crumple cluster, or two
+# damage items share one oversized box). Stage 1f probes ONLY implausible/oversized
+# prominent-part boxes with a single-phrase Grounding DINO query and accepts the result
+# only if it lands inside the part's expected geometric ROI
+# (pipeline/geometric_coverage.py) — fail-open, bounded.
+perception:
+  remove_background: true
+  bg_removal_model: "u2net"
+  bg_removal_color: [255, 255, 255, 255]   # flat RGBA fill for the stripped background
+
+  dino_localize: true
+  dino_model: "IDEA-Research/grounding-dino-tiny"
+  dino_box_thr: 0.25
+  dino_text_thr: 0.20
+  dino_max_area: 0.70        # drop whole-image DINO boxes (fraction of frame)
+  dino_min_area: 0.004       # drop speck DINO boxes
+  dino_relocate_max: 4       # cap DINO calls per report
+  dino_shrink_area: 0.15     # box this big spans neighbouring parts — eligible to tighten
+
 # Qwen (VLM) is the SOLE brain. SAM2 below runs ONLY in the backend to produce the
 # segmentation masks and the merged-union (VLM ∪ SAM2) boxes shown in the UI — it is
 # NOT a decision tool and carries no damage labels. (No YOLO, no DINOv2 in the path.)

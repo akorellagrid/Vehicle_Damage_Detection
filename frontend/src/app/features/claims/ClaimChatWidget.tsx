@@ -10,6 +10,7 @@ import {
 import { Markdown } from "../../components/Markdown";
 import { useNarrow } from "../../lib/useNarrow";
 import { AnnotatedImage } from "../inspections/AnnotatedImage";
+import { prettifyLabel } from "../../lib/api";
 import type { Claim } from "../../lib/claimsStore";
 
 const SUGGESTIONS = [
@@ -50,7 +51,7 @@ function MediaImageCard({ claim }: { claim: Claim }) {
         {views ? (
           views.map((v) => (
             <div key={v.name} style={{ marginBottom: "8px" }}>
-              <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px", textTransform: "capitalize" }}>{v.name} view</div>
+              <div style={{ fontSize: "10px", color: "#685D54", marginBottom: "4px", textTransform: "capitalize" }}>{v.classifiedView ? prettifyLabel(v.classifiedView) : v.name} view</div>
               <AnnotatedImage src={v.thumbnail} detections={v.detections} naturalSize={{ w: v.imgW, h: v.imgH }} />
             </div>
           ))

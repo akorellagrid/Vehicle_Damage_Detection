@@ -6,10 +6,10 @@ import {
 import type { VehicleRegistration } from "../../types/vehicle";
 import { ClaimImages, ClaimAnalysisExtras } from "../inspections/ClaimReportSections";
 import { CostEstimationTable, DecisionBadge } from "../inspections/CostEstimationTable";
-import { formatCostRange, prettyDecisionReason } from "../../lib/api";
+import { formatCostRange, prettyDecisionReason, prettifyLabel } from "../../lib/api";
 import { getClaims, subscribeClaims, type Claim } from "../../lib/claimsStore";
 import { getVehicles, subscribeVehicles } from "../../lib/vehiclesStore";
-import { exportReportPdf, exportReportWord } from "../../lib/reportExport";
+import { exportReportPdf, exportReportWord, buildExecutiveSummary } from "../../lib/reportExport";
 import { toast } from "../../lib/toast";
 
 // ── Editorial palette ────────────────────────────────────────────────────────
@@ -272,18 +272,16 @@ export function ReportsPage({ activeVehicle, onNavigate }: ReportsPageProps) {
       return (
         <div>
           {h("Executive Summary")}
-          <p style={{ fontFamily: serif, fontSize: "16px", color: "#2a2a2a", lineHeight: 1.8, margin: 0 }}>
-            This report presents an AI-assisted damage assessment for a {c.vehicle}. {c.findings.length} damaged component
-            {c.findings.length === 1 ? " was" : "s were"} identified, with an estimated total repair cost of{" "}
-            <strong>{formatCostRange(c.totalMin, c.totalMax)}</strong>. The claim was{" "}
-            {c.status === "pending-review" ? "flagged for human review" : c.status === "no-damage" ? "assessed with no visible damage" : "auto-approved"} by the assessment pipeline.
-          </p>
+          <p
+            style={{ fontFamily: serif, fontSize: "16px", color: "#2a2a2a", lineHeight: 1.8, margin: 0 }}
+            dangerouslySetInnerHTML={{ __html: buildExecutiveSummary(c) }}
+          />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0", marginTop: "30px", borderTop: `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
             {[
               { label: "Total Repair Cost", value: formatCostRange(c.totalMin, c.totalMax) },
               { label: "AI Confidence", value: conf > 0 ? `${conf}%` : "—" },
               { label: "Damage Regions", value: String(c.detections.length) },
-              ...(c.viewsProcessed?.length ? [{ label: "Views Processed", value: c.viewsProcessed.join(", ") }] : []),
+              ...(c.viewsProcessed?.length ? [{ label: "Views Processed", value: c.viewsProcessed.map(prettifyLabel).join(", ") }] : []),
               ...(c.inferenceS ? [{ label: "Inference Time", value: `${c.inferenceS.toFixed(1)}s` }] : []),
             ].map((s, i) => (
               <div key={s.label} style={{ padding: "20px 16px", textAlign: "center", borderLeft: i ? `1px solid ${LINE}` : "none" }}>

@@ -32,6 +32,14 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 const SEV_COLOR: Record<string, string> = { Severe: "#b91c1c", Moderate: "#c2410c", Minor: "#854d0e" };
+const SEV_RANK: Record<string, number> = { severe: 3, moderate: 2, minor: 1 };
+
+/** "a, b, c" → "a, b and c" (Oxford-less, matches the rest of this report's tone). */
+function joinList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
 
 /** Annotated photo: the image with percent-positioned boxes over it. */
 function annotatedImg(thumbnail: string, detections: ClaimDetection[], imgW: number, imgH: number): string {
@@ -68,7 +76,7 @@ function photoBlock(c: Claim): string {
       .map(
         (v: ClaimView) =>
           `<div>` +
-          `<div style="font-size:10px;font-weight:700;color:#0a0a0a;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">${esc(v.name)} view · ${v.detections.length} region${v.detections.length === 1 ? "" : "s"}</div>` +
+          `<div style="font-size:10px;font-weight:700;color:#0a0a0a;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">${esc(v.classifiedView ? prettifyLabel(v.classifiedView) : v.name)} view · ${v.detections.length} region${v.detections.length === 1 ? "" : "s"}</div>` +
           annotatedImg(v.thumbnail, v.detections, v.imgW, v.imgH) +
           `</div>`,
       )
@@ -373,9 +381,13 @@ function internalDamageTable(c: Claim): string {
   );
 }
 
-/** Build the full report as a standalone HTML document. */
-export function buildReportHtml(c: Claim, forPrint = false): string {
-  const conf = avgConfidence(c);
+/**
+ * Executive Summary paragraph (HTML string) — the SINGLE source of truth for both the
+ * exported PDF/Word report (buildReportHtml below) and the in-app Reports preview
+ * (ReportsPage.tsx). Written from the claim's actual data — named findings, the real
+ * analyzed angles, structural/contradiction flags — not a fill-in-the-blank template.
+ */
+export function buildExecutiveSummary(c: Claim): string {
   const statusText = STATUS_TEXT[c.status] ?? c.status;
   const internalTotals = internalExpectedTotals(c.internalInferences ?? []);
   const internalCount = internalTotals.count;
@@ -394,12 +406,59 @@ export function buildReportHtml(c: Claim, forPrint = false): string {
       : ` This assessment was reviewed and <strong>approved${reviewedByText}</strong> after human inspection.`
     : ` The claim was ${esc(statusText.toLowerCase())} by the assessment pipeline.`;
 
-  const summary =
-    `This report presents an AI-assisted damage assessment for a ${esc(c.vehicle)}. ` +
-    `${c.findings.length} damaged component${c.findings.length === 1 ? " was" : "s were"} identified, with an ` +
-    `estimated total repair cost of <strong>${esc(formatCostRange(c.totalMin, c.totalMax))}</strong>.` +
+  // Multi-view claims: name the actual analyzed angles (front_left, back_right, …),
+  // not the upload slot — this is the same per_view_views data the photo captions use.
+  const viewsPhrase = c.viewsProcessed?.length
+    ? `, assessed from ${c.viewsProcessed.length} angle${c.viewsProcessed.length === 1 ? "" : "s"} (${c.viewsProcessed.map(prettifyLabel).join(", ")})`
+    : "";
+
+  // Name the actual damage instead of just a count — the 3 most severe/costly findings,
+  // by part and damage type, so the summary reads as THIS claim, not a template.
+  const ranked = [...c.findings].sort((a, b) =>
+    (SEV_RANK[b.severity.toLowerCase()] ?? 0) - (SEV_RANK[a.severity.toLowerCase()] ?? 0) || b.costMax - a.costMax,
+  );
+  const named = ranked.slice(0, 3).map((f) => `${esc(f.area)} (${esc(f.damage.toLowerCase())})`);
+  const remainder = ranked.length - named.length;
+  const damageList = named.length
+    ? joinList(named) + (remainder > 0 ? `, plus ${remainder} more item${remainder === 1 ? "" : "s"}` : "")
+    : "";
+
+  const findingsSentence = c.findings.length
+    ? `${c.findings.length} damaged component${c.findings.length === 1 ? " was" : "s were"} identified — ${damageList} — with an estimated total repair cost of <strong>${esc(formatCostRange(c.totalMin, c.totalMax))}</strong>.`
+    : `No damage was identified in this inspection.`;
+
+  // Structural risk callout — the highest-severity impact zone flagged as structural.
+  const structuralZone = (c.impactZones ?? []).find((z) => z.zoneSeverity === "structural");
+  const structuralSentence = structuralZone
+    ? ` Damage centred on the <strong>${esc(prettifyLabel(structuralZone.epicenter))}</strong> shows signs of structural involvement` +
+      (structuralZone.connectedDamage.length
+        ? `, extending to ${esc(joinList(structuralZone.connectedDamage.map(prettifyLabel)))}`
+        : "") +
+      `.`
+    : "";
+
+  // Cross-view corroboration flag — only surfaces for multi-view claims with a genuine
+  // disagreement between angles (e.g. one view shows damage another view contradicts).
+  const contradictionSentence = c.contradictions?.length
+    ? ` ${c.contradictions.length} cross-view inconsistenc${c.contradictions.length === 1 ? "y was" : "ies were"} flagged for review, involving ${esc(joinList(c.contradictions.slice(0, 3).map((ct) => prettifyLabel(ct.part))))}.`
+    : "";
+
+  return (
+    `This report presents an AI-assisted damage assessment for a ${esc(c.vehicle)}${viewsPhrase}. ` +
+    findingsSentence +
+    structuralSentence +
+    contradictionSentence +
     decisionSentence +
-    internalSentence;
+    internalSentence
+  );
+}
+
+/** Build the full report as a standalone HTML document. */
+export function buildReportHtml(c: Claim, forPrint = false): string {
+  const conf = avgConfidence(c);
+  const summary = buildExecutiveSummary(c);
+  const rejected = c.adminDecision === "ADMIN_REJECTED";
+  const reviewedByText = c.reviewedBy ? ` by ${esc(c.reviewedBy)}` : "";
 
   // Prominent verdict banner placed at the top of the report body.
   const verdictBanner = (() => {
@@ -472,7 +531,7 @@ ${printScript}
     ${stat(conf > 0 ? `${conf}%` : "—", "AI Confidence")}
     <td style="width:10px;"></td>
     ${stat(String(c.detections.length), "Damage Regions")}
-    ${c.viewsProcessed?.length ? `<td style="width:10px;"></td>${stat(c.viewsProcessed.join(", "), "Views Processed")}` : ""}
+    ${c.viewsProcessed?.length ? `<td style="width:10px;"></td>${stat(c.viewsProcessed.map(prettifyLabel).join(", "), "Views Processed")}` : ""}
     ${c.inferenceS ? `<td style="width:10px;"></td>${stat(`${c.inferenceS.toFixed(1)}s`, "Inference Time")}` : ""}
   </tr></table>
 

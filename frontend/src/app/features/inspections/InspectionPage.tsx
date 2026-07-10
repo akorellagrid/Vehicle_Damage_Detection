@@ -218,12 +218,14 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       // detection set per uploaded view so Claims/Reports can show every photo.
       try {
         const perViewDets = report.per_view_detections ?? {};
+        const perViewViews = report.per_view_views ?? {};
         const views: ClaimView[] = await Promise.all(
           (Object.entries(provided) as [string, File][]).map(async ([name, viewFile]) => {
             const thumb = await makeThumbnail(viewFile);
             const dets: DetectionWithBBox[] = perViewDets[name] ?? [];
             return {
               name,
+              classifiedView: perViewViews[name],
               thumbnail: thumb.dataUrl,
               imgW: thumb.w,
               imgH: thumb.h,
@@ -259,7 +261,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           teardownRequired: (report.warnings ?? []).some((w) => w.includes("TEARDOWN_REQUIRED") || w.includes("teardown")),
           warnings: report.warnings ?? [],
           views,
-          viewsProcessed: report.views_processed,
+          // The real Stage-0 classified corner views (e.g. "front_left"), not the raw
+          // upload-slot names ("front"/"left"/…) — those are just where the photo was
+          // dropped, not what angle the pipeline actually determined it to be.
+          viewsProcessed: Object.keys(perViewViews).length > 0
+            ? Array.from(new Set(Object.values(perViewViews)))
+            : report.views_processed,
           impactZones: report.impact_zones.map((z) => ({
             epicenter: z.epicenter, connectedDamage: z.connected_damage, zoneSeverity: z.zone_severity,
           })),
@@ -530,7 +537,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
                     pointerEvents: "none",
                   }} />
                   <span style={{ position: "absolute", top: "8px", left: "10px", fontSize: "10px", fontWeight: 700, background: "rgba(35,35,35,0.65)", color: "#fff", padding: "2px 8px", borderRadius: "20px" }}>
-                    {p.side}
+                    {t.viewLabel ?? p.side}
                   </span>
                   <div
                     style={{
@@ -606,10 +613,12 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
   function MultiViewGrid() {
     if (!namedPhotos.length) return null;
     const perViewDets = multiReport?.per_view_detections ?? {};
+    const perViewViews = multiReport?.per_view_views ?? {};
     return (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
         {namedPhotos.map((p) => {
           const view = p.side.toLowerCase();
+          const classified = perViewViews[view];
           const dets: DetectionWithBBox[] = (perViewDets[view] ?? []).map((d: any, i: number) => ({
             index: d.index ?? i,
             bbox: d.bbox ?? [],
@@ -621,7 +630,7 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           return (
             <div key={p.id}>
               <div style={{ fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
-                {p.side} · {dets.length} region{dets.length !== 1 ? "s" : ""}
+                {classified ? prettifyLabel(classified) : p.side} · {dets.length} region{dets.length !== 1 ? "s" : ""}
               </div>
               <AnnotatedImage src={p.preview} detections={dets} />
             </div>
@@ -637,17 +646,20 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
     if (!jobId) {
       return <div style={{ textAlign: "center", padding: "18px", fontSize: "12px", color: SUB }}>{kind === "masked" ? "Mask" : "Union"} overlays aren't available for this assessment.</div>;
     }
+    const perViewViews = multiReport?.per_view_views ?? {};
     return (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
         {namedPhotos.map((p) => {
           const view = p.side.toLowerCase();
+          const classified = perViewViews[view];
+          const label = classified ? prettifyLabel(classified) : p.side;
           const url = kind === "masked" ? jobMaskedImageUrl(jobId, view) : jobMergedImageUrl(jobId, view);
           return (
             <div key={p.id}>
               <div style={{ fontSize: "10px", fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "6px" }}>
-                {p.side} · {kind === "masked" ? "mask" : "union"}
+                {label} · {kind === "masked" ? "mask" : "union"}
               </div>
-              <img src={url} alt={`${p.side} ${kind}`} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", background: "#0a0f14", borderRadius: "14px", display: "block", border: `1px solid ${LINE}` }} />
+              <img src={url} alt={`${label} ${kind}`} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", background: "#0a0f14", borderRadius: "14px", display: "block", border: `1px solid ${LINE}` }} />
             </div>
           );
         })}
@@ -709,10 +721,11 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
           style={{ position: "absolute", top: "11px", right: "11px", width: "32px", height: "32px", background: "rgba(10,15,20,0.7)", backdropFilter: "blur(4px)", border: "none", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "var(--accent-foreground, #ffffff)" }}>
           <X size={15} />
         </button>
-        <div style={{ position: "absolute", left: "12px", bottom: "12px", display: "flex", gap: "7px", alignItems: "center" }}>
-          <span style={{ background: "rgba(255,255,255,0.92)", color: INK, fontSize: "11px", fontWeight: 700, padding: "4px 11px", borderRadius: "999px" }}>{p.side}</span>
-          {p.id === primaryId && <span style={{ background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", fontSize: "9px", fontWeight: 700, letterSpacing: "0.05em", padding: "4px 9px", borderRadius: "999px" }}>PRIMARY</span>}
-        </div>
+        {p.id === primaryId && (
+          <div style={{ position: "absolute", left: "12px", bottom: "12px", display: "flex", gap: "7px", alignItems: "center" }}>
+            <span style={{ background: "var(--accent, #232323)", color: "var(--accent-foreground, #ffffff)", fontSize: "9px", fontWeight: 700, letterSpacing: "0.05em", padding: "4px 9px", borderRadius: "999px" }}>PRIMARY</span>
+          </div>
+        )}
       </div>
     );
 
@@ -720,7 +733,6 @@ export function InspectionPage({ onNavigate, activeVehicle }: InspectionPageProp
       <button key={side} className="ptile-add" onClick={() => openPicker(side)}
         style={{ height: "clamp(140px, 28vh, 280px)", borderRadius: "20px", border: `2px dashed #d4d0c7`, background: SOFT, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "11px", color: SUB, ...anim(i) }}>
         <span style={{ width: "48px", height: "48px", borderRadius: "15px", background: CARD, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(17,33,45,0.06)" }}><Camera size={21} color={INK} /></span>
-        <span style={{ fontSize: "14px", fontWeight: 600, color: INK }}>{side}</span>
         <span style={{ fontSize: "11px", color: "#A39382" }}>Click to add photo</span>
       </button>
     );

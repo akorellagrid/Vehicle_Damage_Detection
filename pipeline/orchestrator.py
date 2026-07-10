@@ -863,6 +863,92 @@ def _build_iterations(trajectory_steps: list) -> list:
     return iters
 
 
+def _box_centroid_in_roi(box_px: list, roi_px: list, slack: float = 0.25) -> bool:
+    """True if the box centre falls inside the part's geometric ROI (expanded by slack)."""
+    if not box_px or not roi_px:
+        return True
+    cx = (box_px[0] + box_px[2]) / 2.0
+    cy = (box_px[1] + box_px[3]) / 2.0
+    rx1, ry1, rx2, ry2 = roi_px
+    pw, ph = (rx2 - rx1) * slack, (ry2 - ry1) * slack
+    return (rx1 - pw) <= cx <= (rx2 + pw) and (ry1 - ph) <= cy <= (ry2 + ph)
+
+
+def _relocate_prominent_boxes(image_path, damage_items, view_label, config,
+                              img_w, img_h, warnings_list):
+    """
+    For PROMINENT parts whose VLM box is geometrically implausible (whole-image,
+    degenerate, or centroid OUTSIDE the part's expected ROI — e.g. a front_bumper box
+    pulled up onto the hood/grill crumple cluster), re-localize with a single-phrase
+    Grounding DINO query and rewrite the box. Fail-open: any miss keeps the original
+    box. Bounded + opt-in (config: perception.dino_localize).
+    """
+    try:
+        from pipeline.dino_localizer import localize_part
+        from pipeline.geometric_coverage import (
+            _PRIORITY as PROMINENT, _car_box, _roi_for_view, _roi_px)
+        from pipeline.view_parts import allowed_parts
+    except Exception as e:
+        warnings_list.append(f"DINO_RELOCATE_UNAVAILABLE: {e}")
+        return
+
+    prominent = set(PROMINENT)
+    targets = [it for it in damage_items if str(it.get("part", "")) in prominent]
+    if not targets:
+        return
+    try:
+        img = Image.open(image_path).convert("RGB")
+        W, H = img.size
+    except Exception:
+        return
+    car = _car_box(img) or [0.03 * W, 0.03 * H, 0.97 * W, 0.97 * H]
+    roi_table = _roi_for_view(view_label, allowed_parts(view_label))
+    pcfg = config.get("perception", {})
+    cap = int(pcfg.get("dino_relocate_max", 4))
+    shrink_area = float(pcfg.get("dino_shrink_area", 0.15))   # box this big spans neighbours
+
+    def _area(b):
+        return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1]) / max(1.0, W * H)
+
+    done = 0
+    for it in targets:
+        if done >= cap:
+            break
+        part = str(it["part"])
+        frac = roi_table.get(part)
+        if not frac:
+            continue
+        roi = _roi_px(frac, car)
+        box_px = _pct_to_px(it.get("bbox_pct", [5, 5, 95, 95]), img_w, img_h)
+        # scale the current box (in img_w/img_h space) to the DINO image space (W/H)
+        cur = [box_px[0] / img_w * W, box_px[1] / img_h * H,
+               box_px[2] / img_w * W, box_px[3] / img_h * H]
+        area = _area(cur)
+        misplaced  = (area > 0.70 or area < 0.005 or not _box_centroid_in_roi(cur, roi))
+        oversized  = area > shrink_area          # spans into neighbouring parts - swallows them
+        if not (misplaced or oversized):
+            continue
+        dino = localize_part(img, part, config)
+        # Trust DINO only if its box lands where the part geometrically should be.
+        if not dino or not _box_centroid_in_roi(dino, roi):
+            continue
+        # A misplaced box -> always take DINO (relocation). A merely-oversized box -> take
+        # DINO ONLY if it is genuinely TIGHTER (never replace a box with a bigger one).
+        if not misplaced and _area(dino) >= area:
+            continue
+        it["bbox_pct"] = [dino[0] / W * 100, dino[1] / H * 100,
+                          dino[2] / W * 100, dino[3] / H * 100]
+        it["_dino_relocated"] = True
+        done += 1
+        why = "was implausible (wrong place)" if misplaced else "was oversized (spanned neighbours)"
+        warnings_list.append(
+            f"DINO_RELOCATE: '{part}' box {why} -> re-localized tighter via Grounding DINO "
+            f"(single-phrase '{part.replace('_', ' ')}')."
+        )
+    if done:
+        warnings_list.append(f"DINO_RELOCATE: relocated/tightened {done} prominent part box(es).")
+
+
 # ── Main entry point ──────────────────────────────────────────────────────────
 
 def run(
@@ -899,6 +985,15 @@ def run(
                 log_cb(msg)
             except Exception:
                 pass
+
+    # ── Background removal (rembg, opt-in, fail-open) ───────────────────────────
+    # Off by default (config: perception.remove_background). Strips the background
+    # BEFORE the VLM ever sees the image — see pipeline/bg_removal.py for why this is
+    # not "denoising" and why it defaults off (loses environmental context).
+    from pipeline.bg_removal import remove_background
+    image_path = remove_background(image_path, config, warnings_list)
+    if "_nobg_" in Path(image_path).name:
+        _log("✂️ Background removed (rembg) — VLM will see the cutout")
 
     try:
         with Image.open(image_path) as img:
@@ -1004,6 +1099,16 @@ def run(
                     f"VIEW_PART_MISMATCH: '{item['part']}' cannot normally appear in "
                     f"view '{view_label}' — kept but flagged for review."
                 )
+
+    # ── Stage 1f: Grounding DINO relocation fallback for prominent parts ───────
+    # A prominent part (bumper, hood, headlight, ...) can be correctly IDENTIFIED but
+    # wrongly BOXED — the VLM box drifts, or a multi-part crumple's box lands on the
+    # whole connected cluster. Single-phrase Grounding DINO re-localizes JUST that part
+    # and the box is accepted only if it lands inside the part's expected geometric
+    # region (pipeline/geometric_coverage.py). Opt-in, fail-open, bounded.
+    if config.get("perception", {}).get("dino_localize", False) and vlm_damage_items:
+        _relocate_prominent_boxes(image_path, vlm_damage_items, view_label, config,
+                                   img_w, img_h, warnings_list)
 
     # ── Stage 2-3: BACKEND cost — hours-forward, PART-LEVEL (repair/replace) ─────
     # Damages are grouped by part: a part is one physical unit, so it gets ONE
