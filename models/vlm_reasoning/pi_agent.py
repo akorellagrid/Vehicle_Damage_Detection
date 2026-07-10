@@ -247,6 +247,11 @@ OPTIONAL TOOLS (use any, none, or repeat — your choice):
   }
 
 VERIFY BEFORE YOU FINISH (do not just detect-then-terminate):
+  • Before calling Terminate, mentally sweep EVERY visible panel — hood, both
+    fenders, both bumpers, every visible door, grille, headlights/taillights,
+    mirrors, wheels — not just the first 1-2 obvious damages you noticed. A
+    photo often has more than one damaged panel; stopping after the most
+    severe hit is the most common way real damage gets missed.
   • After run_damage_detection, look at each damage you found. For any that is
     small, faint, partially hidden, or whose SEVERITY or CLASS you are not sure of,
     call zoom_region on it and look closer before you decide. Resolve your

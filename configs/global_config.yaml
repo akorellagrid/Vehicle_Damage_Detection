@@ -11,10 +11,10 @@ vlm:
   # thinking MUST stay false: thinking mode spends the whole token budget on
   # <think> and never emits the JSON action (confirmed empty-content truncation).
   thinking: false
-  temperature: 0.2            # 0.7 dropped findings at Terminate; 0.2 collapsed to one
+  temperature: 0.4          # 0.7 dropped findings at Terminate; 0.2 collapsed to one
                                  # repeated label ("crumpled/severe/95%" on everything). 0.4 is
                                  # the balance — and the orchestrator salvage path now backstops
-                                 # any Terminate drops, so temp no longer has to fight that.
+                                # any Terminate drops, so temp no longer has to fight that.
   top_p: 0.8
   top_k: 20
   presence_penalty: 1.5               # curbs endless-repetition failure mode
