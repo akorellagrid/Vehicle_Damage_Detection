@@ -95,6 +95,9 @@ Rules:
   short sentence, say you can only help with this claim's damage assessment.
 - Questions about the detected damage, parts, severities, repair costs, totals, or
   the approval decision ARE in scope — answer those directly, never escalate them.
+- If the analysis has a "Human adjuster changes" section, a human reviewer edited
+  this claim: when asked what the admin/adjuster changed or added, describe those
+  changes exactly as listed. Never say no changes were made if that section lists any.
 
 === CLAIM ANALYSIS (the only source you may use) ===
 {grounding}

@@ -23,6 +23,15 @@ function slaText(createdAt: string | null, status: string): { text: string; colo
   return { text: `${Math.floor(h / 24)}d`, color: "#991b1b" };
 }
 
+// A pending review older than the 72h SLA is "overdue". We surface these with an
+// alert instead of auto-expiring them, so an admin can still find and approve
+// them (approval remains possible past 72h).
+const SLA_HOURS = 72;
+function isOverdue(job: JobSummary): boolean {
+  if (job.status !== "pending_review" || !job.created_at) return false;
+  return Date.now() - new Date(job.created_at).getTime() > SLA_HOURS * 3600000;
+}
+
 // ── Row border color ──────────────────────────────────────────────────────────
 
 function rowBorderColor(job: JobSummary): string {
@@ -122,6 +131,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
   const [searchQuery,     setSearchQuery]     = useState("");
   const [statusFilter,    setStatusFilter]    = useState("");
   const [decisionFilter,  setDecisionFilter]  = useState("");
+  const [overdueOnly,     setOverdueOnly]     = useState(false);
 
   async function loadJobs() {
     setLoading(true);
@@ -141,6 +151,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
   // ── Filter + sort ─────────────────────────────────────────────────────────
 
   let filtered = jobs.filter((j) => {
+    if (overdueOnly && !isOverdue(j)) return false;
     if (statusFilter && j.status !== statusFilter) return false;
     if (decisionFilter && j.approval_decision !== decisionFilter) return false;
     if (searchQuery) {
@@ -172,6 +183,7 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
     corrected:  jobs.filter((j) => j.corrected).length,
     pending:    jobs.filter((j) => !j.corrected && j.status === "complete").length,
     processing: jobs.filter((j) => j.status === "processing" || j.status === "queued").length,
+    overdue:    jobs.filter(isOverdue).length,
   };
 
   return (
@@ -186,6 +198,13 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
             <div style={{ fontSize: "11px", color: "#685D54" }}>Review and manage assessment jobs</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {stats.overdue > 0 && (
+              <button onClick={() => setOverdueOnly((v) => !v)}
+                title="Escalations awaiting review for more than 72 hours — click to filter. You can still approve them."
+                style={{ display: "inline-flex", alignItems: "center", gap: "7px", background: overdueOnly ? "#991b1b" : "#fee2e2", color: overdueOnly ? "#ffffff" : "#991b1b", border: `1px solid ${overdueOnly ? "#991b1b" : "#fca5a5"}`, borderRadius: "999px", padding: "7px 14px", fontSize: "12px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                <AlertTriangle size={13} /> {stats.overdue} overdue &gt;72h{overdueOnly ? " · showing" : ""}
+              </button>
+            )}
             {loading && <RefreshCw size={14} style={{ animation: "spin 1s linear infinite", color: "#aaaaaa", flexShrink: 0 }} />}
           </div>
         </div>
@@ -198,10 +217,11 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
           )}
 
           {/* Stats */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "14px" }}>
             <StatCard label="Total Jobs"     value={stats.total}      icon={<ClipboardList size={16} />} sub="All time" accent={PASTEL.blue} tint={PASTEL_TINT.blue} />
             <StatCard label="Pending Review" value={stats.pending}    icon={<Clock size={16} />}         sub="Awaiting decision" accent={PASTEL.gold} tint={PASTEL_TINT.gold} />
             <StatCard label="Processing"     value={stats.processing} icon={<RefreshCw size={16} />}     sub="In pipeline" accent={PASTEL.purple} tint={PASTEL_TINT.purple} />
+            <StatCard label="Overdue >72h"   value={stats.overdue}    icon={<AlertTriangle size={16} />} sub="Past SLA — still approvable" accent={PASTEL.pink} tint={PASTEL_TINT.pink} />
           </div>
 
           {/* Table */}
@@ -280,7 +300,17 @@ export function AdminJobsPage({ onSelectJob, onNavigate, adminName, onLogout }: 
                         </td>
 
                         <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323" }}>{job.claim_id ?? <span style={{ color: "#aaaaaa" }}>—</span>}</td>
-                        <td style={{ padding: "12px 16px" }}><StatusBadge status={job.status} /></td>
+                        <td style={{ padding: "12px 16px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            <StatusBadge status={job.status} />
+                            {isOverdue(job) && (
+                              <span title="Awaiting review more than 72h — you can still approve it"
+                                style={{ display: "inline-flex", alignItems: "center", gap: "3px", background: "#fee2e2", color: "#991b1b", fontSize: "10px", fontWeight: 800, padding: "2px 7px", borderRadius: "20px", textTransform: "uppercase", letterSpacing: "0.3px" }}>
+                                <AlertTriangle size={10} /> Overdue
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323", textAlign: "center", fontWeight: 600 }}>{job.detection_count}</td>
                         <td style={{ padding: "12px 16px" }}><DecisionBadge decision={job.approval_decision} /></td>
                         <td style={{ padding: "12px 16px", fontSize: "13px", color: "#232323", fontWeight: 600, whiteSpace: "nowrap" }}>

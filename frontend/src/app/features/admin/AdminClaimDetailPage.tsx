@@ -1252,6 +1252,58 @@ export function AdminClaimDetailPage({ jobId, adminName, onBack }: AdminClaimDet
           </div>
         </div>
       </div>
+
+      {/* ── User-picker modal (shown when sync can't auto-resolve the owner) ── */}
+      {userPickerOpen && (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999,
+        }}>
+          <div style={{
+            background: "#fff", borderRadius: "12px", padding: "28px 24px",
+            width: "360px", boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+          }}>
+            <div style={{ fontWeight: 700, fontSize: "15px", marginBottom: "6px" }}>
+              Select user to sync to
+            </div>
+            <div style={{ fontSize: "12px", color: "#888", marginBottom: "16px" }}>
+              This job has no vehicle or user linked. Pick the account that owns this claim.
+            </div>
+            <select
+              value={pickedUserId}
+              onChange={(e) => setPickedUserId(e.target.value)}
+              style={{ ...selectStyle, marginBottom: "16px" }}
+            >
+              <option value="">— choose a user —</option>
+              {appUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name || "Unnamed"}{u.phone ? ` · ${u.phone}` : ""}
+                </option>
+              ))}
+            </select>
+            <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+              <button
+                onClick={() => setUserPickerOpen(false)}
+                style={{ padding: "7px 16px", borderRadius: "7px", border: "1px solid #ccc", background: "#fff", fontSize: "13px", cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                disabled={!pickedUserId}
+                onClick={async () => { setUserPickerOpen(false); await doSync(pickedUserId); }}
+                style={{
+                  padding: "7px 16px", borderRadius: "7px", border: "none",
+                  background: pickedUserId ? "#2D6CDF" : "#ccc",
+                  color: "#fff", fontSize: "13px", fontWeight: 600,
+                  cursor: pickedUserId ? "pointer" : "not-allowed",
+                }}
+              >
+                Sync
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1451,57 +1503,6 @@ function DetCard({ det, number, selected, expanded, onSelect, onDelete, onRestor
         </div>
       )}
 
-      {/* ── User-picker modal (shown when sync can't auto-resolve the owner) ── */}
-      {userPickerOpen && (
-        <div style={{
-          position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
-          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999,
-        }}>
-          <div style={{
-            background: "#fff", borderRadius: "12px", padding: "28px 24px",
-            width: "360px", boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
-          }}>
-            <div style={{ fontWeight: 700, fontSize: "15px", marginBottom: "6px" }}>
-              Select user to sync to
-            </div>
-            <div style={{ fontSize: "12px", color: "#888", marginBottom: "16px" }}>
-              This job has no vehicle or user linked. Pick the account that owns this claim.
-            </div>
-            <select
-              value={pickedUserId}
-              onChange={(e) => setPickedUserId(e.target.value)}
-              style={{ ...selectStyle, marginBottom: "16px" }}
-            >
-              <option value="">— choose a user —</option>
-              {appUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name || "Unnamed"}{u.phone ? ` · ${u.phone}` : ""}
-                </option>
-              ))}
-            </select>
-            <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
-              <button
-                onClick={() => setUserPickerOpen(false)}
-                style={{ padding: "7px 16px", borderRadius: "7px", border: "1px solid #ccc", background: "#fff", fontSize: "13px", cursor: "pointer" }}
-              >
-                Cancel
-              </button>
-              <button
-                disabled={!pickedUserId}
-                onClick={async () => { setUserPickerOpen(false); await doSync(pickedUserId); }}
-                style={{
-                  padding: "7px 16px", borderRadius: "7px", border: "none",
-                  background: pickedUserId ? "#2D6CDF" : "#ccc",
-                  color: "#fff", fontSize: "13px", fontWeight: 600,
-                  cursor: pickedUserId ? "pointer" : "not-allowed",
-                }}
-              >
-                Sync
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

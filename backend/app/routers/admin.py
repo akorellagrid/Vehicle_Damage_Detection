@@ -1019,7 +1019,18 @@ def override_decision(
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
 
+    was_pending = job.status == "pending_review"
     job.approval_decision = body.decision
+
+    # A terminal admin decision resolves the review here and now. Make it
+    # authoritative in the DB instead of depending on the Temporal workflow to
+    # flip the status: old escalations whose workflow was terminated/purged
+    # would otherwise stay stuck in pending_review forever even after approval.
+    # The workflow (if still alive) is still signalled below and will no-op on
+    # an already-terminal job.
+    if was_pending and body.decision != "ESCALATE_TO_HUMAN":
+        job.status = "complete"
+        job.completed_at = datetime.now(timezone.utc)
 
     if job.report:
         patched = dict(job.report)
@@ -1048,7 +1059,7 @@ def override_decision(
 
     # A terminal override on an escalated job is the human review — resolve the
     # workflow's durable HITL wait so it closes instead of sitting in pending_review.
-    if job.status == "pending_review" and body.decision != "ESCALATE_TO_HUMAN":
+    if was_pending and body.decision != "ESCALATE_TO_HUMAN":
         from ..temporal.client import signal_human_review
         signal_human_review(job_id, body.decision)
 
@@ -1480,6 +1491,14 @@ def get_admin_stats(
         AssessmentJob.created_at < week_ago,
     ).count()
 
+    # Escalations awaiting review for more than the 72h SLA. Surfaced as an
+    # alert in the admin UI so they can still be found and approved (they are
+    # NOT auto-expired).
+    overdue_jobs = db.query(AssessmentJob).filter(
+        AssessmentJob.status == "pending_review",
+        AssessmentJob.created_at < now - timedelta(hours=72),
+    ).count()
+
     total_reasoning_comments = db.query(AdminReasoningComment).count()
 
     # Correction type breakdown across all corrections
@@ -1520,6 +1539,7 @@ def get_admin_stats(
             "complete": complete_jobs,
             "this_week": jobs_this_week,
             "last_week": jobs_last_week,
+            "overdue": overdue_jobs,
         },
         "approvals": {
             "auto_approved": auto_approved,

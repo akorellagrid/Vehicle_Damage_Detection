@@ -21,6 +21,7 @@ import { AdminAuthOut, adminLogout, adminMe, listChatInbox } from "./adminApi";
 import { applyAdminAccent } from "./adminTheme";
 import { toast } from "../../lib/toast";
 import { ToastHost } from "../../layouts/ToastHost";
+import { AdminErrorBoundary } from "./AdminErrorBoundary";
 import { AdminLoginPage }         from "./AdminLoginPage";
 import { AdminOverviewPage }      from "./AdminOverviewPage";
 import { AdminJobsPage }          from "./AdminJobsPage";
@@ -281,7 +282,12 @@ export function AdminApp() {
 
   return (
     <>
-      {renderPage()}
+      <AdminErrorBoundary
+        resetKey={`${page}:${selectedJobId ?? ""}`}
+        onReset={() => { setSelectedJobId(null); setPage("overview"); }}
+      >
+        {renderPage()}
+      </AdminErrorBoundary>
       <ToastHost />
     </>
   );

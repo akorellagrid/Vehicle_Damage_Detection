@@ -90,6 +90,7 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const pendingTop = stats ? (stats.jobs.by_status["pending_review"] ?? 0) : 0;
+  const overdueTop = stats ? (stats.jobs.overdue ?? 0) : 0;
   const openFraudTop = fraud.filter((f) => f.status === "OPEN").length;
 
   return (
@@ -104,6 +105,12 @@ export function AdminOverviewPage({ adminName, onNavigate, onLogout, onSelectJob
           <span style={{ fontSize: "12px", color: FAINT }}>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
           <div style={{ flex: 1 }} />
           {/* Useful quick-actions: jump straight to what needs attention */}
+          {overdueTop > 0 && (
+            <button onClick={() => onNavigate("jobs")} title="Escalations awaiting review for more than 72 hours — review and approve them in the Job Queue"
+              style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#fee2e2", border: "1px solid #fca5a5", borderRadius: "999px", padding: "7px 14px", fontSize: "12px", fontWeight: 700, color: "#991b1b", cursor: "pointer" }}>
+              <AlertTriangle size={13} /> {overdueTop} overdue &gt;72h <ArrowRight size={13} />
+            </button>
+          )}
           {openFraudTop > 0 && (
             <button onClick={() => onNavigate("notifications")} title="Open fraud flags"
               style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#fdecec", border: "1px solid #f5b5b5", borderRadius: "999px", padding: "7px 14px", fontSize: "12px", fontWeight: 700, color: "#b91c1c", cursor: "pointer" }}>

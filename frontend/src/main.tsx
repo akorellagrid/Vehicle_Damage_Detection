@@ -26,16 +26,21 @@ const hasAdminSession = !!localStorage.getItem("admin_token");
 const hasUserSession = !!getCurrentUser();
 
 let isAdmin = path.startsWith("/admin");
-if (isAdmin && !hasAdminSession && hasUserSession) {
-  // Signed-in regular user typed /admin — back to the user portal.
-  window.history.replaceState({}, "", "/users");
-  isAdmin = false;
-} else if (path.startsWith("/users") && !hasUserSession && hasAdminSession) {
-  // Signed-in admin typed /users — back to the admin portal.
-  window.history.replaceState({}, "", "/admin");
-  isAdmin = true;
-}
+if (isAdmin && !hasAdminSession) {
+  // The standalone /admin login page is disabled as an entry point. Hitting
+  // /admin without a valid admin session sends you to the main page (/), where
+  // the "Admin Login" tab is the single place to sign in as an admin. An
+  // already-authenticated admin (has admin_token) still falls through and
+  // lands straight on the admin console below.
+  window.location.replace("/");
+} else {
+  if (path.startsWith("/users") && !hasUserSession && hasAdminSession) {
+    // Signed-in admin typed /users — back to the admin portal.
+    window.history.replaceState({}, "", "/admin");
+    isAdmin = true;
+  }
 
-createRoot(document.getElementById("root")!).render(
-  isAdmin ? <AdminApp /> : <App />
-);
+  createRoot(document.getElementById("root")!).render(
+    isAdmin ? <AdminApp /> : <App />
+  );
+}

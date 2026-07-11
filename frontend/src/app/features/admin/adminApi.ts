@@ -412,6 +412,7 @@ export interface AdminStats {
     complete: number;
     this_week: number;
     last_week: number;
+    overdue?: number;
   };
   approvals: { auto_approved: number; escalated: number; rate_pct: number };
   corrections: {

@@ -137,7 +137,7 @@ export async function apiChangePassword(currentPassword: string, newPassword: st
 /** Inline assessment summary used to ground the assistant when no job_id is on hand. */
 export interface AssistantClaimContext {
   vehicle?: string;
-  findings?: { area: string; damage: string; severity: string; confidence: number; costMin: number; costMax: number }[];
+  findings?: { area: string; damage: string; severity: string; confidence: number; costMin: number; costMax: number; adminEdited?: boolean; editKind?: string }[];
   total_min?: number;
   total_max?: number;
   approval?: string;

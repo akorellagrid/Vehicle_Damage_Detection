@@ -290,6 +290,9 @@ export function ClaimsPage({ onNavigate, activeVehicle }: ClaimsPageProps) {
           findings: selected.findings.map((f) => ({
             area: f.area, damage: f.damage, severity: f.severity,
             confidence: f.confidence, costMin: f.costMin, costMax: f.costMax,
+            // Forward human-adjuster provenance so the chat AI can explain what
+            // an admin added/changed (drives the "ADMIN ASSESSMENT" badge above).
+            adminEdited: f.adminEdited, editKind: f.editKind,
           })),
           total_min: selected.totalMin,
           total_max: selected.totalMax,

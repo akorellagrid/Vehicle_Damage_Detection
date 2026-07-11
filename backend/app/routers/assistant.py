@@ -37,6 +37,11 @@ class AssistantFinding(BaseModel):
     confidence: float = 0.0
     costMin: int = 0
     costMax: int = 0
+    # Human-adjuster provenance — mirrors the "ADMIN ASSESSMENT" badge in the UI.
+    # adminEdited=True means a human reviewer added or changed this finding;
+    # editKind describes how (e.g. "added", "reclassified", "bbox").
+    adminEdited: bool = False
+    editKind: str = ""
 
 
 class AssistantContext(BaseModel):
@@ -90,12 +95,38 @@ def _build_grounding(ctx: Optional[AssistantContext], claim_id: Optional[str]) -
         lines.append(f"\nFindings ({len(findings)}):")
         for i, f in enumerate(findings, 1):
             conf = f" ({int(f.confidence)}% confidence)" if f.confidence else ""
+            tag = ""
+            if f.adminEdited:
+                kind = f.editKind or "adjusted"
+                tag = f"  [human adjuster: {kind}]"
             lines.append(
                 f"  {i}. {f.area or 'unknown part'} — {f.damage or 'damage'}"
-                f"{conf} — INR {f.costMin:,}-{f.costMax:,}"
+                f"{conf} — INR {f.costMin:,}-{f.costMax:,}{tag}"
             )
     else:
         lines.append("\nNo individual damage findings are recorded for this claim.")
+
+    # Dedicated summary of what a human reviewer changed, so the assistant can
+    # answer "what did the admin change?" precisely instead of denying any changes.
+    edited = [f for f in findings if f.adminEdited]
+    if edited:
+        lines.append(f"\nHuman adjuster changes ({len(edited)}):")
+        for f in edited:
+            kind = f.editKind or "adjusted"
+            lines.append(
+                f"  - {f.area or 'unknown part'}: {kind} — now recorded as "
+                f"{f.damage or 'damage'} ({f.severity or 'unknown'} severity), "
+                f"INR {f.costMin:,}-{f.costMax:,}"
+            )
+        lines.append(
+            "This claim was reviewed and updated by a human adjuster; the changes "
+            "above are part of the current assessment."
+        )
+    else:
+        lines.append(
+            "\nHuman adjuster changes: none — every finding above is the AI's "
+            "original assessment, not altered by a human reviewer."
+        )
 
     return "\n".join(lines)
 
@@ -112,6 +143,9 @@ Rules:
   advice, policy terms, or any fact not in the findings), say you can only discuss
   this claim's damage assessment and suggest contacting a human agent.
 - Do not re-run or second-guess the assessment; explain what it already found.
+- If the analysis has a "Human adjuster changes" section, a human reviewer edited
+  this claim: when asked what the admin/adjuster changed or added, describe those
+  changes exactly as listed. Never say no changes were made if that section lists any.
 
 === CLAIM ANALYSIS (the only source you may use) ===
 {grounding}
