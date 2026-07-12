@@ -147,11 +147,6 @@ export function TopBar({ title, breadcrumb, onNavigate }: TopBarProps) {
           </span>
         )}
       </button>
-
-      {/* Date */}
-      <div style={{ padding: "8px 15px", background: "var(--accent, #232323)", borderRadius: "999px", color: "var(--accent-foreground, #ffffff)", fontSize: "11px", fontWeight: 600, letterSpacing: "0.02em", whiteSpace: "nowrap" }}>
-        {new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
-      </div>
     </header>
   );
 }

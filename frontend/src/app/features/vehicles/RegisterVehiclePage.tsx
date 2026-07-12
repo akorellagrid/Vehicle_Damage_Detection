@@ -361,15 +361,6 @@ export function RegisterVehiclePage({ onNavigate }: RegisterVehiclePageProps) {
             {rcResult.match_result === "MISMATCH" && "Field Mismatch Detected"}
           </div>
           <div style={{ fontSize: "11px", color: c.color, opacity: 0.85 }}>{rcResult.message}</div>
-          {rcResult.ocr_fields && Object.keys(rcResult.ocr_fields).length > 0 && (
-            <div style={{ marginTop: "8px", display: "flex", flexWrap: "wrap", gap: "6px" }}>
-              {Object.entries(rcResult.ocr_fields).slice(0, 6).map(([k, v]) => (
-                <span key={k} style={{ fontSize: "10px", background: "rgba(0,0,0,0.06)", borderRadius: "4px", padding: "2px 6px", color: c.color }}>
-                  <strong>{k}:</strong> {String(v)}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     );

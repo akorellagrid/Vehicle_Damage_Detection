@@ -242,14 +242,14 @@ export function Sidebar({ currentPage, onNavigate, userVehicles, activeVehicle, 
                     style={{
                       width: "32px",
                       height: "32px",
-                      background: isActive ? "#232323" : "#EFE8DC",
+                      background: isActive ? "var(--accent, #232323)" : "#EFE8DC",
                       borderRadius: "6px",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       fontSize: "11px",
                       fontWeight: 800,
-                      color: isActive ? "#ffffff" : "#685D54",
+                      color: isActive ? "var(--accent-foreground, #ffffff)" : "#685D54",
                       flexShrink: 0,
                     }}
                   >
@@ -263,7 +263,7 @@ export function Sidebar({ currentPage, onNavigate, userVehicles, activeVehicle, 
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                     <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: statusDot[v.status] ?? "#A39382", flexShrink: 0 }} />
-                    {isActive && <Check size={14} color="#232323" />}
+                    {isActive && <Check size={14} color="var(--accent, #232323)" />}
                   </div>
                 </button>
               );
