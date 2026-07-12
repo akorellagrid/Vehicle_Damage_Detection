@@ -80,20 +80,48 @@ class PlatePipeline:
         return cv2.bilateralFilter(crop, 5, 50, 50)
 
     def _run_ocr_on_crop(self, crop: np.ndarray) -> tuple[str, float]:
-        """Run EasyOCR on a single plate crop. Returns (text, mean_conf)."""
+        """Run EasyOCR on a single plate crop. Returns (text, mean_conf).
+
+        EasyOCR returns each detected text box in its own internal order, which
+        is NOT guaranteed to be left-to-right / top-to-bottom reading order. For
+        a plate split across boxes (e.g. "AV58" + "OBY") that meant the pieces
+        could be concatenated backwards ("OBYAV58"). We reorder the boxes into
+        proper reading order using each box's top-left corner before joining.
+        """
         preprocessed = self._preprocess_crop(crop)
         reader = _get_reader()
 
         results = reader.readtext(preprocessed, detail=1, paragraph=False)
 
-        texts, confs = [], []
-        for (_, text, conf) in results:
+        boxes = []
+        for (bbox, text, conf) in results:
             text = str(text).strip()
-            if text:
-                texts.append(text)
-                confs.append(conf)
+            if not text:
+                continue
+            xs = [float(pt[0]) for pt in bbox]
+            ys = [float(pt[1]) for pt in bbox]
+            boxes.append({
+                "text": text,
+                "conf": float(conf),
+                "x": min(xs),          # left edge
+                "y": min(ys),          # top edge
+                "h": max(ys) - min(ys),
+            })
 
-        combined  = "".join(texts).strip()
+        if not boxes:
+            return "", 0.0
+
+        # Reading order: group boxes into rows (top-to-bottom), then sort
+        # left-to-right within each row. Row tolerance = ~60% of the median box
+        # height, so slight vertical jitter on a single-line plate does not
+        # spuriously split it into two rows.
+        heights = sorted(b["h"] for b in boxes)
+        med_h   = heights[len(heights) // 2] or 1.0
+        tol     = max(med_h * 0.6, 1.0)
+        boxes.sort(key=lambda b: (round(b["y"] / tol), b["x"]))
+
+        combined  = "".join(b["text"] for b in boxes).strip()
+        confs     = [b["conf"] for b in boxes]
         mean_conf = sum(confs) / len(confs) if confs else 0.0
         return combined, mean_conf
 

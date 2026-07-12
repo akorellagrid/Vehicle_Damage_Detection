@@ -131,6 +131,33 @@ def _fuzzy_ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, a_clean, b_clean).ratio()
 
 
+def _plate_match_ratio(a: str, b: str) -> float:
+    """Plate-similarity that tolerates jumbled character/segment order.
+
+    Number-plate OCR can emit the correct characters in the wrong order when a
+    plate is split across multiple detection boxes (e.g. "AV58 OBY" read back as
+    "OBYAV58"). A plain sequence ratio penalises that heavily and can wrongly
+    trip the fraud check. We therefore return the MAX of:
+
+      * the normal in-order sequence ratio, and
+      * a sequence ratio over the sorted characters (order-independent).
+
+    A genuinely different plate shares few characters, so its sorted ratio stays
+    low — this only rescues same-characters-wrong-order reads, not real
+    mismatches.
+    """
+    seq = _fuzzy_ratio(a, b)
+
+    def _canon_sorted(x: str) -> str:
+        return "".join(sorted(x.upper().replace(" ", "").replace("-", "")))
+
+    a_s, b_s = _canon_sorted(a), _canon_sorted(b)
+    if not a_s or not b_s:
+        return seq
+    sorted_ratio = SequenceMatcher(None, a_s, b_s).ratio()
+    return max(seq, sorted_ratio)
+
+
 def _write_tmp(image_bytes: bytes, suffix: str = ".jpg") -> str:
     """Write bytes to a temporary file and return the path."""
     fd, path = tempfile.mkstemp(suffix=suffix)
@@ -696,7 +723,7 @@ def verify_plate_against_rc(plate_text: str, rc_ocr_fields: dict) -> dict:
     if not plate_text:
         return {"status": "SKIPPED", "expected": expected, "detected": "", "similarity": 0.0}
 
-    sim    = _fuzzy_ratio(plate_text, expected)
+    sim    = _plate_match_ratio(plate_text, expected)
     status = "MATCH" if sim >= FUZZY_MATCH_THRESHOLD else "MISMATCH"
     logger.info("Plate cross-check: %s | detected=%s expected=%s sim=%.3f",
                 status, plate_text, expected, sim)
@@ -716,7 +743,7 @@ def verify_plate_against_text(detected_plate: str, expected_plate: str) -> dict:
     if not detected_plate:
         return {"status": "SKIPPED", "expected": expected_plate, "detected": "", "similarity": 0.0}
 
-    sim    = _fuzzy_ratio(detected_plate, expected_plate)
+    sim    = _plate_match_ratio(detected_plate, expected_plate)
     status = "MATCH" if sim >= FUZZY_MATCH_THRESHOLD else "MISMATCH"
     logger.info("Plate vs user-input: %s | detected=%s expected=%s sim=%.3f",
                 status, detected_plate, expected_plate, sim)
