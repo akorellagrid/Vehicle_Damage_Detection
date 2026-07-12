@@ -35,7 +35,7 @@ from typing import Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw
 
-from models.vlm_reasoning.ollama_client import chat as ollama_chat, encode_image
+from models.vlm_reasoning.ollama_client import chat as ollama_chat, encode_image, set_vlm_log_context
 from models.vlm_reasoning.internal_damage_db import lookup_internal_likelihoods
 from pipeline.schema import CodeActTurn, CodeActAction, TrajectoryStep
 
@@ -1370,6 +1370,12 @@ class PiAgent:
         # Reset per-run side-channels.
         self._vlm_detections = []
         self._internal_inferences = []
+
+        # Tag token-usage CSV rows with this image's basename as the job identifier.
+        set_vlm_log_context(
+            job_id=Path(image_path).stem,
+            call_type="agent_loop",
+        )
 
         def _log(msg: str) -> None:
             if self._log_cb:

@@ -378,3 +378,40 @@ CREATE INDEX IF NOT EXISTS idx_claim_vectors_user_id ON claim_vectors (user_id);
 -- ivfflat), which suits this MVP's small, steadily-growing claim volume.
 CREATE INDEX IF NOT EXISTS idx_claim_vectors_embedding
     ON claim_vectors USING hnsw (embedding vector_cosine_ops);
+
+-- =====================================================
+-- RC REFERENCE
+-- Seeded from the best RC scan results (composite_conf >= 0.9, all 6 fields
+-- found). Used as a local replacement for the RC API — any OCR field that
+-- fuzzy-matches a row here causes the verification to pass with VERIFIED.
+-- =====================================================
+-- =====================================================
+-- RC REFERENCE — pre-scanned RC data seeded from rc_reference_seed.json
+-- Used by verify_rc_against_db() in ocr_service.py: any OCR-extracted
+-- field that fuzzy-matches a row here → VERIFIED (no external API needed).
+-- =====================================================
+CREATE TABLE IF NOT EXISTS rc_reference (
+    id                  SERIAL PRIMARY KEY,
+    registration_number VARCHAR(30)  NOT NULL,
+    chassis_number      VARCHAR(100),
+    engine_number       VARCHAR(100),
+    owner               VARCHAR(200),
+    fuel_type           VARCHAR(30),
+    source_confidence   DOUBLE PRECISION DEFAULT 1.0,
+    created_at          TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Safe migration: add source_confidence if a teammate has the old schema without it
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name='rc_reference' AND column_name='source_confidence'
+    ) THEN
+        ALTER TABLE rc_reference ADD COLUMN source_confidence DOUBLE PRECISION DEFAULT 1.0;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_rc_reference_reg_no      ON rc_reference (registration_number);
+CREATE INDEX IF NOT EXISTS idx_rc_reference_chassis_no  ON rc_reference (chassis_number);
+CREATE INDEX IF NOT EXISTS idx_rc_reference_engine_no   ON rc_reference (engine_number);
+

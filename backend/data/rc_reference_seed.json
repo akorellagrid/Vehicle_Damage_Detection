@@ -1,0 +1,162 @@
+[
+  {
+    "registration_number": "PB10DP7836",
+    "chassis_number": "MBLHAI6AB5CHC13291",
+    "engine_number": "HA16ELCHC15640",
+    "owner": "KAMAL SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10GT4312",
+    "chassis_number": "MBLHAR074J4A04065",
+    "engine_number": "HA10AGJ4A06340",
+    "owner": "HARMEET PASSION",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10DJ4934",
+    "chassis_number": "MEJIC40C1",
+    "engine_number": "JC40E5076454",
+    "owner": "SUKHDEEP KAUR",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10GC0881",
+    "chassis_number": "MD628BG40G3N28571",
+    "engine_number": "BG4NG2376042",
+    "owner": "SANDEEP DAVID",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB91J3428",
+    "chassis_number": "ME4JF922MKW015006",
+    "engine_number": "JF92EW1015027",
+    "owner": "JAGTAR SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10HF0885",
+    "chassis_number": "MELHAWG85KHP26317",
+    "engine_number": "HA10AUKHF02307",
+    "owner": "SRL1",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB19S2093",
+    "chassis_number": "MEAJF50AAK7310612",
+    "engine_number": "JF50E77310626",
+    "owner": "JASVIR KAUR",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10GM2832",
+    "chassis_number": "HEACES/HAN/100/154",
+    "engine_number": "JOSEFY120948",
+    "owner": "GAGANDEEP SINGH DUA",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10FL6699",
+    "chassis_number": "MD626BG48F3L36183",
+    "engine_number": "BG4LF2087850",
+    "owner": "ATINDER KUMAR",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10GH6640",
+    "chassis_number": "MBLHAR087HHD10253",
+    "engine_number": "HAK10GHHDAB245",
+    "owner": "JAI SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB91K8539",
+    "chassis_number": "MD28374X3LPH22463",
+    "engine_number": "PFXPLH10766",
+    "owner": "PRITPAL SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 1.0
+  },
+  {
+    "registration_number": "PB10JMB486",
+    "chassis_number": "HA11ECR9B03712",
+    "engine_number": "HA11ECR9B03712",
+    "owner": "MAMTA",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10EU8439",
+    "chassis_number": "MD2A14A2NERC50897",
+    "engine_number": "JBZREC71439",
+    "owner": "GAGANDEEP SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB91U0663",
+    "chassis_number": "EMT072V2VNA0FZ0269",
+    "engine_number": "EMT072V2VNA0FZ0269",
+    "owner": "SINGJA TRADERS",
+    "fuel_type": "ELECTRIC",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10JT6374",
+    "chassis_number": "MD2B63AXXRPH03496",
+    "engine_number": "PFXPRH46505",
+    "owner": "NIHARIKA GUPTA",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10FB5496",
+    "chassis_number": "MBLHA11AJF4B01019",
+    "engine_number": "HA11EHF4B00836",
+    "owner": "ON TRAINING",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10JS2060",
+    "chassis_number": "",
+    "engine_number": "",
+    "owner": "MANOJ KUMAR SHARMA",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB28J1436",
+    "chassis_number": "BK4KP1007275",
+    "engine_number": "BK4KP1007275",
+    "owner": "MOHD AKHTER",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10HY2042",
+    "chassis_number": "",
+    "engine_number": "",
+    "owner": "PARDEEP KUMAR",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  },
+  {
+    "registration_number": "PB10JP2280",
+    "chassis_number": "PFXPRC21127",
+    "engine_number": "PFXPRC21127",
+    "owner": "HARSIMRAN SINGH",
+    "fuel_type": "PETROL",
+    "source_confidence": 0.8333
+  }
+]

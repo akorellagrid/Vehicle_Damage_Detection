@@ -81,3 +81,9 @@ data/synthetic/*.csv
 
 # App logo must be committed (it's served at /logo.png) — exempt from the blanket image ignore above.
 !frontend/public/logo.png
+
+# RC cross-verification seed — 20 pre-selected best-confidence RC OCR outputs.
+# Seeded into the rc_reference table on boot and used to cross-verify the single
+# RC image a user uploads at registration. Ground truth, MUST be committed
+# (exempt from the blanket *.json ignore above).
+!backend/data/rc_reference_seed.json

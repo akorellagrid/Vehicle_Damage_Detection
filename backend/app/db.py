@@ -52,6 +52,7 @@ def init_db() -> None:
     _run_schema_migrations()
     Base.metadata.create_all(bind=engine)
     _seed_default_admin()
+    _seed_rc_reference()
 
 
 def _run_schema_migrations() -> None:
@@ -119,5 +120,69 @@ def _seed_default_admin() -> None:
     except Exception as e:
         db.rollback()
         log.error(f"Failed to seed default admin: {e}")
+    finally:
+        db.close()
+
+
+def _seed_rc_reference() -> None:
+    """
+    Insert the 20 pre-scanned RC reference records on first startup.
+
+    Reads backend/data/rc_reference_seed.json (committed to the repo so every
+    teammate gets the same reference data after a git pull). Idempotent — each
+    row is skipped if its registration_number already exists in the table, so
+    re-running on every startup is safe and cheap.
+    """
+    import json
+    import logging
+    from pathlib import Path
+    from .models import RcReference
+
+    log = logging.getLogger(__name__)
+
+    # Locate seed file relative to this file OR the server working directory
+    candidates = [
+        Path(__file__).resolve().parents[2] / "data" / "rc_reference_seed.json",  # backend/data/
+        Path("backend") / "data" / "rc_reference_seed.json",                       # server cwd
+    ]
+    seed_path = next((p for p in candidates if p.exists()), None)
+    if not seed_path:
+        log.warning("RC reference seed file not found — skipping RC reference seeding.")
+        return
+
+    try:
+        records = json.loads(seed_path.read_text())
+    except Exception as e:
+        log.error(f"Failed to read RC reference seed file: {e}")
+        return
+
+    db = SessionLocal()
+    inserted = 0
+    try:
+        for rec in records:
+            reg = (rec.get("registration_number") or "").strip().upper()
+            if not reg:
+                continue
+            exists = db.query(RcReference).filter(
+                RcReference.registration_number == reg
+            ).first()
+            if not exists:
+                db.add(RcReference(
+                    registration_number = reg,
+                    chassis_number      = (rec.get("chassis_number") or "").strip().upper() or None,
+                    engine_number       = (rec.get("engine_number") or "").strip().upper() or None,
+                    owner               = (rec.get("owner") or "").strip().upper() or None,
+                    fuel_type           = (rec.get("fuel_type") or "").strip().upper() or None,
+                    source_confidence   = rec.get("source_confidence", 1.0),
+                ))
+                inserted += 1
+        if inserted:
+            db.commit()
+            log.info(f"Seeded {inserted} RC reference record(s) from {seed_path.name}.")
+        else:
+            log.debug("RC reference table already populated — no new records inserted.")
+    except Exception as e:
+        db.rollback()
+        log.error(f"Failed to seed RC reference records: {e}")
     finally:
         db.close()

@@ -49,3 +49,14 @@ protobuf<7.0.0,>=3.20
 
 # SMS notifications (Twilio — analysis-complete alerts)
 twilio
+
+# OCR pipeline (backend/app/services/ocr_service.py -> ocr/ package)
+# easyocr is the required OCR backend for RC / plate / chassis pipelines.
+# Without it, RCPipeline/PlatePipeline/ChassisPipeline raise
+# "No module named 'easyocr'" and all OCR is disabled.
+easyocr
+# PaddleOCR-VL backend (mlx-vlm) — primary RC OCR reader, far more accurate on
+# noisy/rotated RC scans than easyocr (vl_ocr.py). Apple-Silicon / macOS only;
+# the environment marker skips it automatically on Linux/Windows, where vl_ocr.py
+# falls back to easyocr.
+mlx-vlm; sys_platform == "darwin" and platform_machine == "arm64"

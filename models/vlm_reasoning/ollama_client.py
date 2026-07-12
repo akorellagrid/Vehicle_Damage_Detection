@@ -19,15 +19,73 @@ The 'images' key is optional and only valid on user messages.
 """
 
 import base64
+import csv
 import json
 import logging
+import os
+import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
 logger = logging.getLogger(__name__)
+
+# ── Token-usage CSV logging ────────────────────────────────────────────────────
+# Written on every chat() call. Path is relative to the server working directory
+# (repo root when uvicorn is started normally, /app when running inside Docker).
+# The backend/data/ directory is bind-mounted in docker-compose so the file is
+# accessible from the host at veh_dmg_detection/backend/data/vlm_token_usage.csv.
+_TOKEN_CSV_PATH = Path("backend/data/vlm_token_usage.csv")
+_TOKEN_CSV_LOCK = threading.Lock()      # guard concurrent writes (multi-thread FastAPI)
+_TOKEN_CSV_COLUMNS = [
+    "timestamp", "model", "job_id", "call_type",
+    "prompt_tokens", "new_tokens", "total_tokens", "wall_time_s",
+]
+
+# Optional context that callers can set so the CSV row is annotated with the
+# current job and call type without needing to change every call site.
+_vlm_job_id:   str = ""
+_vlm_call_type: str = ""
+
+
+def set_vlm_log_context(job_id: str = "", call_type: str = "") -> None:
+    """Set job-level metadata logged on the next token-usage CSV row."""
+    global _vlm_job_id, _vlm_call_type
+    _vlm_job_id    = job_id
+    _vlm_call_type = call_type
+
+
+def _append_token_row(
+    model: str,
+    prompt_tokens: int,
+    new_tokens: int,
+    wall_time_s: float,
+) -> None:
+    """Append one row to the VLM token-usage CSV. Thread-safe, best-effort."""
+    try:
+        _TOKEN_CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
+        write_header = not _TOKEN_CSV_PATH.exists()
+        row = {
+            "timestamp":     datetime.now(timezone.utc).isoformat(),
+            "model":         model,
+            "job_id":        _vlm_job_id,
+            "call_type":     _vlm_call_type,
+            "prompt_tokens": prompt_tokens,
+            "new_tokens":    new_tokens,
+            "total_tokens":  prompt_tokens + new_tokens,
+            "wall_time_s":   round(wall_time_s, 3),
+        }
+        with _TOKEN_CSV_LOCK:
+            with open(_TOKEN_CSV_PATH, "a", newline="") as fh:
+                writer = csv.DictWriter(fh, fieldnames=_TOKEN_CSV_COLUMNS)
+                if write_header:
+                    writer.writeheader()
+                writer.writerow(row)
+    except Exception as exc:
+        logger.warning("Token CSV write failed: %s", exc)
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL    = "qwen3.5:9b"
@@ -178,6 +236,14 @@ def chat(
         f"| new_tok={n_eval} | wall={elapsed}s | model_time={total_dur:.1f}s"
     )
     logger.debug(f"Ollama raw response (first 200): {content[:200]}")
+
+    _append_token_row(
+        model=model,
+        prompt_tokens=n_prompt,
+        new_tokens=n_eval,
+        wall_time_s=elapsed,
+    )
+
     return content
 
 

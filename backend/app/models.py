@@ -381,6 +381,33 @@ class FraudFlag(Base):
     rc_ocr: Mapped["VehicleRcOcr"] = relationship(back_populates="fraud_flags")
 
 
+class RcReference(Base):
+    """
+    Seeded RC vehicle reference records (from pre-run OCR scans on test images).
+
+    Used as a local substitute for the RC API: when the user uploads an RC
+    document, OCR fields are fuzzy-matched against every row here. A single
+    field match (registrationNumber, chassisNumber, or engineNumber) is enough
+    to mark the verification as VERIFIED.
+
+    Populated once on startup by db._seed_rc_reference() from a hardcoded list
+    derived from the best-quality RC scan outputs (composite_conf ≥ 0.9, all
+    six fields extracted). The seeder is idempotent — it checks
+    registration_number uniqueness before inserting.
+    """
+    __tablename__ = "rc_reference"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    registration_number: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    chassis_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    engine_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    owner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    fuel_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    maker_description: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    source_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class PlateOcrResult(Base):
     """
     Number plate OCR result per damage assessment job.
@@ -431,3 +458,29 @@ class PlateOcrResult(Base):
 
     # Relationship
     user: Mapped["User"] = relationship()
+
+
+class RcReference(Base):
+    """
+    Pre-scanned RC reference data committed to the repo in
+    backend/data/rc_reference_seed.json and seeded into Postgres on first boot.
+
+    Used by verify_rc_against_db() (ocr_service.py) as an offline replacement
+    for the RC government API — when a user uploads an RC image, the OCR
+    output is cross-checked against this table. Any one matching field
+    (registrationNumber, chassisNumber, or engineNumber, fuzzy ≥ 82%)
+    across *any* row gives a VERIFIED result.
+
+    The table is intentionally small (20 best-quality records). It covers the
+    20 RC images from the capstone dataset that produced the cleanest OCR output.
+    """
+    __tablename__ = "rc_reference"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    registration_number: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    chassis_number: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    engine_number: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    owner: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    fuel_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    source_confidence: Mapped[float | None] = mapped_column(nullable=True, default=1.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

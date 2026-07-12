@@ -29,8 +29,8 @@ from sqlalchemy.orm import Session as DBSession
 from .. import state
 from ..auth import optional_user
 from ..core import config
-from ..db import get_db
-from ..models import ClaimImage, AssessmentJob, User
+from ..db import get_db, SessionLocal
+from ..models import ClaimImage, AssessmentJob, FraudFlag, PlateOcrResult, User, Vehicle
 from ..services.assessment import run_assessment_job
 
 logger = logging.getLogger(__name__)
@@ -90,6 +90,21 @@ async def assess_damage(
     await run_in_threadpool(_save_original)
     logger.info(f"Job {job_id}: original image saved ({len(image_bytes):,} bytes)")
 
+    # ── Plate OCR check (best-effort, non-blocking) ────────────────────────────
+    # Run automatically whenever a vehicle_id is linked to the assessment.
+    # Compares the number plate detected in the uploaded image against the
+    # registration number the user entered during vehicle registration.
+    # Failures are logged but never block the assessment pipeline.
+    if vehicle_id:
+        asyncio.create_task(
+            _run_plate_check(
+                job_id=job_id,
+                image_bytes=image_bytes,
+                vehicle_id=vehicle_id,
+                user_id=user.id if user else None,
+            )
+        )
+
     if _temporal_enabled():
         await _start_workflow(job_id, claim_id, vehicle_id, incident_description)
     else:
@@ -123,6 +138,124 @@ async def assess_damage(
         )
 
     return {"job_id": job_id, "status": "processing"}
+
+
+async def _run_plate_check(
+    job_id: str,
+    image_bytes: bytes,
+    vehicle_id: str,
+    user_id: str | None,
+) -> None:
+    """
+    Background task: detect the number plate in the uploaded damage image and
+    compare it to the registration plate the user entered at vehicle signup.
+
+    Behaviour:
+      • No plate detected in image  → silently skip (nothing written to DB)
+      • Plate detected, no stored plate for vehicle → write NO_RC row
+      • Plate detected, matches stored plate → write MATCH, log "number plate verified"
+      • Plate detected, doesn't match → write MISMATCH, log "number plate not verified",
+        create a FraudFlag (PLATE_MISMATCH) for admin review
+
+    Runs in a threadpool — never blocks Temporal or the asyncio event loop.
+    """
+    def _sync_plate_check() -> None:
+        from ..services.ocr_service import run_plate_ocr, verify_plate_against_text
+
+        db = SessionLocal()
+        try:
+            # ── Run plate OCR ──────────────────────────────────────────────────
+            plate_result = run_plate_ocr(image_bytes)
+            detected     = plate_result.get("best_plate", "")
+
+            if not detected:
+                # No plate found in the image — silently skip
+                logger.info("[PlateCheck] job=%s: no plate detected in image — skipping", job_id)
+                return
+
+            # ── Resolve the plate the user registered with ─────────────────────
+            expected_plate = ""
+            if user_id:
+                vehicle = (
+                    db.query(Vehicle)
+                    .filter(Vehicle.user_id == user_id, Vehicle.client_id == vehicle_id)
+                    .first()
+                )
+                if vehicle and vehicle.data:
+                    expected_plate = str(vehicle.data.get("licenseplate", "") or "").strip()
+
+            if not expected_plate:
+                # Plate was detected in the image but the user never registered a plate
+                logger.info(
+                    "[PlateCheck] job=%s: plate detected (%s) but no registered plate for vehicle=%s",
+                    job_id, detected, vehicle_id,
+                )
+                db.add(PlateOcrResult(
+                    job_id             = job_id,
+                    user_id            = user_id,
+                    detections         = plate_result.get("detections", []),
+                    best_plate         = detected,
+                    best_confidence    = plate_result.get("best_confidence"),
+                    valid_format       = plate_result.get("valid_format"),
+                    cross_check_status = "NO_RC",
+                    expected_plate     = None,
+                ))
+                db.commit()
+                return
+
+            # ── Compare detected vs registered ────────────────────────────────
+            cross       = verify_plate_against_text(detected, expected_plate)
+            status_code = cross["status"]   # MATCH | MISMATCH | SKIPPED
+
+            db.add(PlateOcrResult(
+                job_id             = job_id,
+                user_id            = user_id,
+                detections         = plate_result.get("detections", []),
+                best_plate         = detected,
+                best_confidence    = plate_result.get("best_confidence"),
+                valid_format       = plate_result.get("valid_format"),
+                cross_check_status = status_code,
+                expected_plate     = expected_plate,
+            ))
+
+            if status_code == "MATCH":
+                logger.info(
+                    "[PlateCheck] job=%s: number plate VERIFIED — detected=%s expected=%s sim=%.3f",
+                    job_id, detected, expected_plate, cross.get("similarity", 0),
+                )
+
+            elif status_code == "MISMATCH":
+                # Flag the user for fraud
+                db.add(FraudFlag(
+                    user_id         = user_id,
+                    rc_ocr_id       = None,
+                    flag_type       = "PLATE_MISMATCH",
+                    confidence      = plate_result.get("best_confidence") or 0.0,
+                    mismatch_detail = {
+                        "job_id":          job_id,
+                        "detected_plate":  detected,
+                        "expected_plate":  expected_plate,
+                        "similarity":      cross.get("similarity", 0),
+                    },
+                ))
+                logger.warning(
+                    "[PlateCheck] job=%s: number plate NOT VERIFIED — detected=%s expected=%s "
+                    "sim=%.3f — FRAUD FLAG raised for user=%s",
+                    job_id, detected, expected_plate, cross.get("similarity", 0), user_id,
+                )
+
+            db.commit()
+
+        except Exception as exc:
+            logger.error("[PlateCheck] job=%s failed: %s", job_id, exc, exc_info=True)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        finally:
+            db.close()
+
+    await run_in_threadpool(_sync_plate_check)
 
 
 async def _start_workflow(
